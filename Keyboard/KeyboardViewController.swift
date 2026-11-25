@@ -1094,11 +1094,8 @@ final class KeyboardViewController: UIInputViewController {
             guard let text = bibleRepository.text(
                 book: match.book, chapter: match.chapter, verse: match.verse
             ) else { return nil }
-            return BibleSearchRow(
-                match: match,
-                // ★ 머리부터 자르지 않는다 — 「사랑」 결과의 68%는 앞 12자 안에 검색어가 없다
-                preview: BibleVersePreview.window(of: text, matching: result.matchedQuery)
-            )
+            // 창은 패널이 자기 폭에서 자른다(백로그 21 — 넓은 아이패드에서 28자에서 끊겼다)
+            return BibleSearchRow(match: match, text: text)
         }
         if viewState.showsEmojiPanel { viewState.showsEmojiPanel = false }
         if viewState.showsClipboardPanel { viewState.showsClipboardPanel = false }

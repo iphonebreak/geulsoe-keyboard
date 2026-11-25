@@ -1,21 +1,25 @@
 import TadakDomain
 
-/// 검색 패널이 그릴 준비가 **끝난** 행 하나.
+/// 검색 패널의 결과 행 하나 — 절 주소와 본문.
 ///
 /// 주소와 본문을 붙이는 일은 조립 지점(익스텐션)이 한다 — `BibleVerseRepository`를 아는 쪽이
-/// 거기뿐이기 때문이다. KeyboardUI는 완성된 문자열만 받는다.
+/// 거기뿐이기 때문이다.
+///
+/// **본문은 자르지 않고 넘긴다**(백로그 21, v1.5.0). 예전에는 조립 지점이 28자 창으로 잘라 넘겨
+/// 넓은 아이패드에서도 28자에서 「...」로 끊겼다. 창은 패널이 **자기 폭에서** 자른다
+/// (`BibleVersePreview.Fit(panelWidth:)`) — 회전·Split View로 폭이 바뀌어도 따라간다.
 public struct BibleSearchRow: Equatable, Sendable, Identifiable {
 
     /// 절 주소 — 삽입할 때 본문을 다시 읽는 열쇠이자 행의 id.
     public let match: BibleVerseMatch
-    /// **맞은 자리 창** — 검색어가 보이도록 자른 미리보기 (`BibleVersePreview`).
-    public let preview: String
+    /// 절 본문 전체 — 미리보기 창은 패널이 폭에 맞춰 자른다.
+    public let text: String
 
     public var id: BibleVerseMatch { match }
 
-    public init(match: BibleVerseMatch, preview: String) {
+    public init(match: BibleVerseMatch, text: String) {
         self.match = match
-        self.preview = preview
+        self.text = text
     }
 
     /// 행 머리의 주소 표기.
@@ -125,21 +129,72 @@ public enum BibleVersePreview {
 
     /// 검색어 앞에 남겨 둘 글자 수.
     public static let leadingContext = 4
-    /// 창 전체 길이(글자).
+    /// 창 전체 길이(글자) — **가장 짧은 창**이다. 폭을 모를 때(첫 배치 전)와 좁은 아이폰은 이 값이다.
     public static let windowLength = 28
+
+    /// 행 안에서 본문이 못 쓰는 폭(pt) — 고정 36(패널 좌우 4·4, 행 좌우 10·10, 주소와 본문 사이 8)에
+    /// 주소 표기 몫(13pt 굵게 — 실측 「13:30」 27.6 ~ 「전체」 탭 「창 13:30」 62.4)을 넉넉히 더한 값.
+    static let reservedRowWidth = 100.0
+    /// 창 **끝**을 정할 때 글자 하나에 잡는 폭(pt) — 성경 본문 14pt의 평균(한글 12.1·공백 3.8 → 10.06,
+    /// macOS 시스템 글꼴 실측 2026-11-25 리뷰). 창이 실제 들어갈 양보다 조금 길면 화면 끝은 SwiftUI 말줄임
+    /// (`truncationMode(.tail)`)이 자르고, 짧으면 빈자리를 두고 「...」로 끊긴다(백로그 21의 그 모습).
+    /// 여유는 주소 몫(`reservedRowWidth`)을 실제보다 크게 잡은 데서 나온다.
+    static let averageCharacterWidth = 10.0
+    /// 검색어가 절 끝 가까이 있어 창을 **앞으로 당길 때** 글자 하나에 잡는 폭(pt) — 한글만 이어지는 가장 넓은 경우(12.1)보다 크게.
+    /// 당김을 평균 폭으로 하면 검색어가 SwiftUI 말줄임 뒤로 숨는다(리뷰 실측 — 삼하 12:24 「사랑」이 패널 396~738pt에서 숨음).
+    static let widestCharacterWidth = 12.5
+    /// 창 길이 상한. 지금 패널 폭 상한(`contentMaxWidth` 900 − 6)에서는 79자까지만 닿는다 —
+    /// 자판이 화면을 꽉 채우게 되면(백로그 23) 가장 넓은 아이패드 가로(1376pt, 127자)도 덮는다. 형광펜 탐색이 행마다 이 길이를 넘지 않는다.
+    static let maximumWindowLength = 160
+
+    /// 패널 폭에 맞춘 창(백로그 21, v1.5.0) — 넓은 아이패드에서 28자에서 끊기지 않게 한다.
+    ///
+    /// 폭은 패널이 `GeometryReader`로 잰다(KeyboardUI는 idiom을 모른다 — 이모지 열 수와 같은 방식).
+    /// 0·음수·무한·NaN(첫 배치 전)이면 가장 짧은 창(`minimum` — 28·28, 예전 동작).
+    public struct Fit: Equatable, Sendable {
+        /// 창 전체 길이 — 넉넉히(평균 글자 폭). 끝은 화면 말줄임이 자른다.
+        public let windowLength: Int
+        /// 검색어가 반드시 보이는 앞쪽 길이 — 보수적으로(가장 넓은 글자 폭). 창을 앞으로 당길 때 쓴다. `windowLength` 이하.
+        public let visibleLength: Int
+
+        public static let minimum = Fit(windowLength: BibleVersePreview.windowLength, visibleLength: BibleVersePreview.windowLength)
+
+        init(windowLength: Int, visibleLength: Int) {
+            self.windowLength = windowLength
+            self.visibleLength = visibleLength
+        }
+
+        public init(panelWidth: Double) {
+            guard panelWidth.isFinite, panelWidth > reservedRowWidth else {
+                self = .minimum
+                return
+            }
+            let textWidth = panelWidth - reservedRowWidth
+            let window = min(maximumWindowLength, max(BibleVersePreview.windowLength, Int(textWidth / averageCharacterWidth)))
+            self.windowLength = window
+            self.visibleLength = min(window, max(1, Int(textWidth / widestCharacterWidth)))
+        }
+    }
+
+    /// 폭에 맞춘 창으로 자른다 — `window(of:matching:)`과 같은 규칙에 길이만 `fit`에서.
+    public static func window(of text: String, matching query: String, fit: Fit) -> String {
+        window(of: text, matching: query, windowLength: fit.windowLength, visibleLength: fit.visibleLength)
+    }
 
     /// - Parameters:
     ///   - text: 절 본문 전체.
     ///   - query: 스캔에 쓴 검색어. 본문에 없으면(있을 수 없지만 방어) 앞에서부터 자른다.
-    /// - Returns: 잘린 쪽에 `…`이 붙은 한 줄.
+    ///   - visibleLength: 창을 앞으로 당길 때 쓰는 길이(nil이면 `windowLength`) — 검색어가 이 길이 안에 들어온다.
+    /// - Returns: 잘린 쪽에 `...`이 붙은 한 줄.
     public static func window(
         of text: String,
         matching query: String,
         leadingContext: Int = leadingContext,
-        windowLength: Int = windowLength
+        windowLength: Int = windowLength,
+        visibleLength: Int? = nil
     ) -> String {
         let characters = Array(text)
-        guard characters.count > windowLength else { return text }
+        let pullLength = min(windowLength, visibleLength ?? windowLength)
 
         // 검색어가 시작하는 자리 — 없으면 0(머리부터).
         // `firstIndex`가 정확 탐색에 실패하면 공백을 건너뛰며 한 번 더 본다 —
@@ -147,7 +202,12 @@ public enum BibleVersePreview {
         let matchStart = firstIndex(of: Array(query.filter { !$0.isWhitespace }), in: characters)
             ?? firstIndex(of: Array(query), in: characters)
             ?? 0
-        let start = max(0, min(matchStart - leadingContext, characters.count - windowLength))
+        // 절 전체가 창에 들어가고 검색어도 보이는 앞쪽 안이면 그대로 — 창(평균 폭)에는 들어가도
+        // 검색어가 보이는 앞쪽(가장 넓은 폭) 밖이면 화면 말줄임 뒤로 숨을 수 있어 아래에서 당긴다
+        let matchEnd = matchStart + query.count
+        if characters.count <= windowLength, matchEnd <= pullLength { return text }
+        // 끝 가까운 검색어는 창을 당겨 **보이는 앞쪽(`pullLength`) 안**에 들인다 — 창 끝은 그대로 본문 끝까지
+        let start = max(0, min(matchStart - leadingContext, characters.count - pullLength))
         let end = min(characters.count, start + windowLength)
 
         var window = String(characters[start..<end])
@@ -166,13 +226,13 @@ public enum BibleVersePreview {
     ///
     /// ## 왜 본문이 아니라 **창** 위에서 찾나
     ///
-    /// `window(of:matching:)`이 만든 창은 앞뒤에 `…`이 붙을 수 있어 **절 본문의 인덱스와
+    /// `window(of:matching:)`이 만든 창은 앞뒤에 `...`이 붙을 수 있어 **절 본문의 인덱스와
     /// 어긋난다.** 그래서 칠할 자리는 반드시 화면에 그릴 그 문자열 위에서 찾는다.
     ///
     /// ## 성능
     ///
-    /// 창이 28자로 짧다는 점에 기댄다 — 목록은 `LazyVStack`이라 보이는 행만 그리고,
-    /// 행마다 도는 것은 28자 탐색이다. **절 본문 전체를 다시 훑지 않는다.**
+    /// 창이 짧다는 점에 기댄다 — 목록은 `LazyVStack`이라 보이는 행만 그리고,
+    /// 행마다 도는 것은 창 길이(28자 ~ `maximumWindowLength`) 탐색이다.
     ///
     /// - Returns: 겹치지 않는 구간들. 검색어가 비었거나 창에 없으면 **빈 배열**(아무 것도 안 칠한다).
     public static func highlightRanges(of query: String, in preview: String) -> [Range<String.Index>] {

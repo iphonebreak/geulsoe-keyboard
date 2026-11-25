@@ -69,15 +69,19 @@ struct BibleSearchPanelView: View {
 
     var body: some View {
         GeometryReader { geometry in
-            body(rowMinHeight: KeyboardMetrics.listRowMinHeight(panelWidth: geometry.size.width))
+            body(
+                rowMinHeight: KeyboardMetrics.listRowMinHeight(panelWidth: geometry.size.width),
+                // 백로그 21 — 창 길이를 패널 폭에서 낸다(넓은 아이패드에서 28자에서 끊기지 않게)
+                previewFit: BibleVersePreview.Fit(panelWidth: Double(geometry.size.width))
+            )
         }
     }
 
-    private func body(rowMinHeight: CGFloat) -> some View {
+    private func body(rowMinHeight: CGFloat, previewFit: BibleVersePreview.Fit) -> some View {
         VStack(spacing: 4) {
             bookFilterBar
             Divider().overlay(theme.keyText.opacity(0.15))
-            resultList(rowMinHeight: rowMinHeight)
+            resultList(rowMinHeight: rowMinHeight, previewFit: previewFit)
             PanelBarButton(theme: theme, label: BibleSearchText.backToKeyboardLabel, action: onClose) {
                 Text("돌아가기")
                     .font(.system(size: 14, weight: .medium))
@@ -274,7 +278,7 @@ struct BibleSearchPanelView: View {
     // MARK: - 결과
 
     @ViewBuilder
-    private func resultList(rowMinHeight: CGFloat) -> some View {
+    private func resultList(rowMinHeight: CGFloat, previewFit: BibleVersePreview.Fit) -> some View {
         if visibleRows.isEmpty {
             Spacer()
             Text("결과가 없어요.")
@@ -285,7 +289,7 @@ struct BibleSearchPanelView: View {
             ScrollView {
                 LazyVStack(spacing: 4) {
                     ForEach(visibleRows) { row in
-                        resultRow(row, minHeight: rowMinHeight)
+                        resultRow(row, minHeight: rowMinHeight, previewFit: previewFit)
                     }
                 }
                 .padding(.top, 2)
@@ -295,9 +299,11 @@ struct BibleSearchPanelView: View {
         }
     }
 
-    private func resultRow(_ row: BibleSearchRow, minHeight: CGFloat) -> some View {
+    private func resultRow(_ row: BibleSearchRow, minHeight: CGFloat, previewFit: BibleVersePreview.Fit) -> some View {
         // 「전체」 탭에서만 책 이름을 붙인다 (UX-2)
         let reference = row.reference(includingBook: effectiveBook == nil)
+        // ★ 머리부터 자르지 않는다 — 「사랑」 결과의 68%는 앞 12자 안에 검색어가 없다(findings C-3)
+        let preview = BibleVersePreview.window(of: row.text, matching: query, fit: previewFit)
         return Button {
             onRowTap(row)
         } label: {
@@ -308,7 +314,7 @@ struct BibleSearchPanelView: View {
                     .foregroundStyle(theme.keyText.opacity(0.7))
                     .lineLimit(1)
                     .layoutPriority(1)
-                Text(highlighted(row.preview))
+                Text(highlighted(preview))
                     .font(.system(size: 14))
                     .foregroundStyle(theme.keyText)
                     .lineLimit(1)
@@ -321,7 +327,7 @@ struct BibleSearchPanelView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(row.reference(includingBook: true)), \(row.preview)")
+        .accessibilityLabel("\(row.reference(includingBook: true)), \(preview)")
         .background(theme.characterKey, in: RoundedRectangle(cornerRadius: theme.keyCornerRadius))
     }
 }

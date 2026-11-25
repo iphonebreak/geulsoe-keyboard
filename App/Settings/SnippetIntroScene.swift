@@ -175,7 +175,7 @@ enum SnippetIntroBibleDemo {
     static let words = ["사랑해", "사랑하는"]
     /// mirror: KeyboardUI/BibleSearchPanelView.swift `chipLabel` — 「이름(건수)」
     static let filters = ["전체(517)", "아가(54)", "시편(40)", "요한복음(39)"]
-    /// mirror: `BibleSearchRow.reference(includingBook: true)` · `BibleVersePreview.window` (28자 창 + … — `windowLength = 28`)
+    /// mirror: `BibleSearchRow.reference(includingBook: true)` · `BibleVersePreview.window` (아이폰 폭 창 28자 + … — 최소 `windowLength = 28`. 넓은 패널은 `BibleVersePreview.Fit(panelWidth:)`로 길어진다, v1.5.0)
     static let rows: [(reference: String, preview: String)] = [
         ("요일 4:10", "사랑은 여기 있으니 우리가 하나님을 사랑한 것이 아..."),
         ("고전 13:4", "사랑은 오래 참고 사랑은 온유하며 투기하는 자가 되..."),
