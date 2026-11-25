@@ -77,6 +77,13 @@ public final class KeyboardViewState {
     /// (칩은 개수만 들고 본문은 들지 않는다 — 10-6 ① · ⑧ 메모리). 첫 행 = 칩 후보(순서 계약).
     public var snippetCandidates: [SnippetCandidate]
 
+    // MARK: - 자판 위치 (v1.5.0 W·P)
+
+    /// 키패드를 어디에 그릴지 — 조립 지점이 `KeypadPlacementRule`(화면 판정)과 기억한 위치로 정해 넣는다.
+    /// `keypadWidth`가 있으면 키패드만 그 폭으로 한쪽에 붙이고 빈자리에 버튼 하나를 둔다. 툴바·패널은 화면 폭 그대로다.
+    /// 높이(`keyboardHeight`)는 조립 지점이 **같은 값**으로 다시 건다 — 넓은 화면 한쪽이면 아이폰 216 규칙(PDR 4-2).
+    public var keypadPlacement: KeypadPlacement
+
     public init(
         layout: LayoutDefinition,
         isShifted: Bool = false,
@@ -102,7 +109,8 @@ public final class KeyboardViewState {
         bibleSearchQuery: String = "",
         bibleSearchRows: [BibleSearchRow] = [],
         showsSnippetCandidatesPanel: Bool = false,
-        snippetCandidates: [SnippetCandidate] = []
+        snippetCandidates: [SnippetCandidate] = [],
+        keypadPlacement: KeypadPlacement = KeypadPlacement(position: .center, kind: .full, keypadWidth: nil)
     ) {
         self.layout = layout
         self.isShifted = isShifted
@@ -129,6 +137,7 @@ public final class KeyboardViewState {
         self.bibleSearchRows = bibleSearchRows
         self.showsSnippetCandidatesPanel = showsSnippetCandidatesPanel
         self.snippetCandidates = snippetCandidates
+        self.keypadPlacement = keypadPlacement
     }
 }
 

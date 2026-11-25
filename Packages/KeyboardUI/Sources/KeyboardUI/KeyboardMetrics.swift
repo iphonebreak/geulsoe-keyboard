@@ -164,6 +164,7 @@ public enum KeyboardMetrics {
 
     /// **아이폰 패널 폭의 천장.** 아이폰 자판 영역은 가장 넓은 기기(440pt)에서도 434pt다.
     /// 아이패드는 v1.5.0부터 자판이 뷰 폭을 꽉 채워 가장 좁은 화면(mini 세로 744pt)에서도 738pt다 — 500pt가 둘을 가른다.
+    /// 넓은 화면에서 키패드를 한쪽에 붙여도(393pt) 패널은 화면 폭 그대로라 아이패드 값을 쓴다(PDR `wide-screen-keypad.md` W3·4-2).
     /// Split View로 폭이 이 아래로 줄면 아이폰과 같은 값을 쓴다(폭이 좁으면 규칙도 같다).
     public static let phonePanelWidthCeiling: CGFloat = 500
 

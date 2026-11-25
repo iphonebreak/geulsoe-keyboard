@@ -19,8 +19,10 @@ public struct KeyboardRootView: View {
     /// 아이폰 폭(320~440pt)은 모든 자판의 상한 아래라 아이폰에는 아무 영향이 없다.
     /// 아이패드는 조립 지점이 `fillsAvailableWidth`를 켜 상한을 푼다(v1.5.0 A1 — 좌우 여백 없이 꽉 채운다).
     /// **조립 지점의 높이 계산이 같은 값을 되짚으므로 둘이 갈라지면 종횡비가 어긋난다.**
+    /// 키패드를 한쪽에 붙였으면 툴바·패널은 화면 폭 그대로다(PDR `wide-screen-keypad.md` 4-2 — 듀오처럼 꽉 채우기가 꺼진 넓은 화면 포함).
     private var areaMaxWidth: CGFloat {
-        KeyboardMetrics.areaMaxWidth(units: state.layout.referenceUnits, fills: state.fillsAvailableWidth)
+        KeyboardMetrics.areaMaxWidth(units: state.layout.referenceUnits,
+                                     fills: state.fillsAvailableWidth || state.keypadPlacement.keypadWidth != nil)
     }
 
     private let state: KeyboardViewState
@@ -46,6 +48,7 @@ public struct KeyboardRootView: View {
     private let onBackspaceHoldBegan: ((UInt64) -> Bool)?
     private let onBackspaceHoldEnded: ((UInt64) -> Void)?
     private let onBackspaceTick: ((UInt64, BackspaceRepeatPhase) -> Void)?
+    private let onKeypadSideButton: ((KeypadSideButtonEvent) -> Void)?
     private let inputModeSwitchButton: AnyView?
     /// 한영 키에 지구본을 합친 배열에서 한영 키의 터치를 시스템 키보드 목록으로 넘기는 통로 — iOS 조립 지점만 만든다
     private let inputModeListHandler: InputModeListHandler?
@@ -96,6 +99,7 @@ public struct KeyboardRootView: View {
     ///   - onBackspaceHoldBegan: ⌫ 터치다운(동기) — 누름 세대를 받고 단어 단계 허용 여부를 돌려준다(PDR `backspace-word-acceleration.md`).
     ///   - onBackspaceHoldEnded: ⌫ 누름 끝(동기) — 손 뗌·터치 잃음·사라짐.
     ///   - onBackspaceTick: ⌫ 반복 박자(글자·닻·단어). nil이면 현행 글자 반복만.
+    ///   - onKeypadSideButton: 한쪽 키패드 옆 빈자리 버튼(v1.5.0 W6) — 손 뗌·VoiceOver 동작. 판정·저장은 조립 지점이 한다.
     ///   - fillsContainer: 상자를 전부 채우고 내용을 **하단 정렬**한다 (14차 H1). 기본 `false` = 기존 동작.
     ///   - transparentAbove: 배경을 **내용 뒤에만** 칠하고 그 위는 투명하게 둔다 (16차). 기본 `false` = 기존 동작.
     public init(
@@ -124,6 +128,7 @@ public struct KeyboardRootView: View {
         onBackspaceHoldBegan: ((UInt64) -> Bool)? = nil,
         onBackspaceHoldEnded: ((UInt64) -> Void)? = nil,
         onBackspaceTick: ((UInt64, BackspaceRepeatPhase) -> Void)? = nil,
+        onKeypadSideButton: ((KeypadSideButtonEvent) -> Void)? = nil,
         fillsContainer: Bool = false,
         transparentAbove: Bool = false
     ) {
@@ -152,6 +157,7 @@ public struct KeyboardRootView: View {
         self.onBackspaceHoldBegan = onBackspaceHoldBegan
         self.onBackspaceHoldEnded = onBackspaceHoldEnded
         self.onBackspaceTick = onBackspaceTick
+        self.onKeypadSideButton = onKeypadSideButton
         self.fillsContainer = fillsContainer
         self.transparentAbove = transparentAbove
     }
@@ -257,26 +263,49 @@ public struct KeyboardRootView: View {
                 .padding(.bottom, 4)
                 .frame(maxWidth: areaMaxWidth)
             } else {
-                KeyboardLayoutView(
-                    state: state,
-                    theme: theme,
-                    inputModeSwitchButton: inputModeSwitchButton,
-                    onEvent: onEvent,
-                    onKeyPress: onKeyPress,
-                    onCursorDrag: onCursorDrag,  // 스페이스 길게 누른 뒤 드래그 — 트랙패드 커서 이동
-                    onBackspaceHoldBegan: onBackspaceHoldBegan,
-                    onBackspaceHoldEnded: onBackspaceHoldEnded,
-                    onBackspaceTick: onBackspaceTick,
-                    inputModeList: inputModeListHandler
-                )
-                .frame(height: state.keyboardHeight)
-                .padding(.horizontal, 3)
-                .padding(.bottom, 4)
-                .frame(maxWidth: areaMaxWidth)
+                keypadRow(theme: theme)
+                    .frame(maxWidth: areaMaxWidth)
             }
         }
         // 패널 ScrollView 위쪽의 그림자 같은 흐림을 없앤다 — 툴바·패널 전부에 한 번에 건다(`ScrollEdgeEffectSuppression`)
         .modifier(ScrollEdgeEffectSuppression())
+    }
+
+    /// 자판 한 줄 — 가운데면 지금 모습, 한쪽이면 키패드만 `keypadWidth`로 붙이고 빈자리에 버튼 하나(v1.5.0 W·P).
+    ///
+    /// **키패드는 언제나 가운데 자식이다** — 빈자리는 앞뒤의 `if`로만 생기고 사라진다. 그래서 위치가 바뀌어도
+    /// `KeyboardLayoutView`의 구조적 정체성이 그대로이고(폭만 바뀐다) 키캡 서브트리를 갈아끼우지 않는다(CLAUDE.md 하드 룰).
+    @ViewBuilder
+    private func keypadRow(theme: ResolvedTheme) -> some View {
+        let placement = state.keypadPlacement
+        let keypadWidth = placement.keypadWidth.map { CGFloat($0) }
+        let sideHeight = state.keyboardHeight + KeyboardMetrics.bottomPadding
+        HStack(spacing: 0) {
+            if keypadWidth != nil, placement.position == .right {
+                KeypadSideArea(keypadPosition: .right, height: sideHeight, theme: theme,
+                               onEvent: { onKeypadSideButton?($0) })
+            }
+            KeyboardLayoutView(
+                state: state,
+                theme: theme,
+                inputModeSwitchButton: inputModeSwitchButton,
+                onEvent: onEvent,
+                onKeyPress: onKeyPress,
+                onCursorDrag: onCursorDrag,  // 스페이스 길게 누른 뒤 드래그 — 트랙패드 커서 이동
+                onBackspaceHoldBegan: onBackspaceHoldBegan,
+                onBackspaceHoldEnded: onBackspaceHoldEnded,
+                onBackspaceTick: onBackspaceTick,
+                inputModeList: inputModeListHandler
+            )
+            .frame(height: state.keyboardHeight)
+            .padding(.horizontal, 3)
+            .padding(.bottom, KeyboardMetrics.bottomPadding)
+            .frame(width: keypadWidth)
+            if keypadWidth != nil, placement.position == .left {
+                KeypadSideArea(keypadPosition: .left, height: sideHeight, theme: theme,
+                               onEvent: { onKeypadSideButton?($0) })
+            }
+        }
     }
 
     // 툴바 구현은 SuggestionToolbar (별도 View) — 후보 프로퍼티 읽기 격리
