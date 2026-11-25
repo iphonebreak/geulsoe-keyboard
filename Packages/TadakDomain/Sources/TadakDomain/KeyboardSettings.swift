@@ -43,6 +43,17 @@ public struct KeyboardSettings: Codable, Equatable, Sendable {
     /// 문자 키 길게 누르기 기호는 **스타일과 무관하게** 쿼티형 기호 자판에서 파생된다.
     public var symbolKeyboardStyle: SymbolKeyboardStyle
 
+    // MARK: 자판 위치 (v1.5.0 W·P — PDR `wide-screen-keypad.md` 5절)
+
+    /// 설정 앱에서 고른 자판 위치(기본 가운데). **키보드가 실제로 쓰는 값은 아니다** — 키보드는 빈자리 버튼으로 옮긴 값을
+    /// 자기 전용 컨테이너에 따로 기억하고, `KeypadPositionResolver.resolve`가 둘 중 마지막으로 고른 쪽을 고른다.
+    /// 한쪽 위치를 쓸 수 없는 화면이면 저장값은 두고 가운데로 그린다(W4 — KeyboardCore `KeypadPlacementRule`).
+    public var keypadPosition: KeypadPosition
+    /// 설정 앱에서 **고를 때마다 +1**(같은 값을 다시 골라도 — `withKeypadPositionChosen`). 키보드 기억의 `seenRevision`과
+    /// 「≠」이면 앱 값이 이긴다. 설정을 기본값으로 되돌리는 경로가 생기면 0으로 되돌리지 말고 **이전 값 + 1**로 올린다 —
+    /// 키보드가 0을 본 기억을 들고 있으면 0 == 0이라 키보드 값이 이긴다.
+    public var keypadPositionRevision: Int
+
     // MARK: 툴바
 
     public var suggestionsEnabled: Bool
@@ -236,6 +247,8 @@ public struct KeyboardSettings: Codable, Equatable, Sendable {
         numberRowEnabled: Bool = false,
         longPressSymbolsEnabled: Bool = true,
         symbolKeyboardStyle: SymbolKeyboardStyle = .qwerty,
+        keypadPosition: KeypadPosition = .center,
+        keypadPositionRevision: Int = 0,
         suggestionsEnabled: Bool = true,
         emojiWordSuggestionsEnabled: Bool = true,
         englishSuggestionsEnabled: Bool = true,
@@ -285,6 +298,8 @@ public struct KeyboardSettings: Codable, Equatable, Sendable {
         self.numberRowEnabled = numberRowEnabled
         self.longPressSymbolsEnabled = longPressSymbolsEnabled
         self.symbolKeyboardStyle = symbolKeyboardStyle
+        self.keypadPosition = keypadPosition
+        self.keypadPositionRevision = keypadPositionRevision
         self.suggestionsEnabled = suggestionsEnabled
         self.emojiWordSuggestionsEnabled = emojiWordSuggestionsEnabled
         self.englishSuggestionsEnabled = englishSuggestionsEnabled
@@ -368,6 +383,9 @@ public struct KeyboardSettings: Codable, Equatable, Sendable {
         longPressSymbolsEnabled = try container.decodeIfPresent(Bool.self, forKey: .longPressSymbolsEnabled) ?? base.longPressSymbolsEnabled
         // 모르는 값(다음 버전 저장분)은 기본값으로 — 설정 전체가 디코딩 실패로 날아가면 안 된다
         symbolKeyboardStyle = (try? container.decodeIfPresent(SymbolKeyboardStyle.self, forKey: .symbolKeyboardStyle)) ?? base.symbolKeyboardStyle
+        // 같은 이유 — 모르는 위치 값(다음 버전 저장분)은 가운데로. 번호는 앱만 쓰는 정수라 다른 정수 필드와 같이 읽는다
+        keypadPosition = (try? container.decodeIfPresent(KeypadPosition.self, forKey: .keypadPosition)) ?? base.keypadPosition
+        keypadPositionRevision = try container.decodeIfPresent(Int.self, forKey: .keypadPositionRevision) ?? base.keypadPositionRevision
         suggestionsEnabled = try container.decodeIfPresent(Bool.self, forKey: .suggestionsEnabled) ?? base.suggestionsEnabled
         emojiWordSuggestionsEnabled = try container.decodeIfPresent(Bool.self, forKey: .emojiWordSuggestionsEnabled) ?? base.emojiWordSuggestionsEnabled
         englishSuggestionsEnabled = try container.decodeIfPresent(Bool.self, forKey: .englishSuggestionsEnabled) ?? base.englishSuggestionsEnabled
