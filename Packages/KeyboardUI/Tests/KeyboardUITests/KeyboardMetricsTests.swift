@@ -137,6 +137,60 @@ struct KeyboardMetricsTests {
     }
 }
 
+/// 자판 영역 폭 — 아이패드 꽉 채우기(v1.5.0 A1·A2, PDR `wide-screen-keypad.md` 4-1).
+/// 조립 지점의 높이 계산(`keyboardBaseHeight`)과 화면(`KeyboardRootView`)이 **같은 함수**를 본다.
+@Suite("자판 영역 폭 — 꽉 채우기")
+struct AreaWidthTests {
+
+    /// 배열에서 나오는 기준 열 수 전부 — 숫자 패드 3·천지인 4·키패드형 7·단모음 8·10열.
+    static let allUnits: [Double] = [3, 4, 7, 8, 10]
+    /// 아이폰 폭(SE 1세대 대비 320 ~ 프로 맥스 440).
+    static let phoneWidths: [CGFloat] = [320, 375, 393, 402, 440]
+    /// 아이패드·듀오 폭(mini 세로 744 ~ 13인치 가로 1376).
+    static let wideWidths: [CGFloat] = [744, 800, 820, 1133, 1180, 1376]
+
+    @Test("꽉 채우기가 꺼져 있으면 지금 폭 상한과 같다 (아이폰·듀오 무회귀)")
+    func notFillingKeepsCurrentCap() {
+        for units in Self.allUnits {
+            for width in Self.phoneWidths + Self.wideWidths {
+                let expected = min(width, KeyboardMetrics.contentMaxWidth(units: units))
+                #expect(KeyboardMetrics.areaWidth(viewWidth: width, units: units, fills: false) == expected,
+                        "\(units)열 \(width)pt")
+            }
+            #expect(KeyboardMetrics.areaMaxWidth(units: units, fills: false)
+                    == KeyboardMetrics.contentMaxWidth(units: units))
+        }
+    }
+
+    @Test("꽉 채우면 열 수와 상관없이 뷰 폭 전체다 (천지인·숫자 패드 포함 — A2)")
+    func fillingUsesWholeWidth() {
+        for units in Self.allUnits {
+            for width in Self.wideWidths {
+                #expect(KeyboardMetrics.areaWidth(viewWidth: width, units: units, fills: true) == width,
+                        "\(units)열 \(width)pt")
+            }
+            #expect(KeyboardMetrics.areaMaxWidth(units: units, fills: true) == .infinity)
+        }
+    }
+
+    @Test("아이폰 폭에서는 꽉 채우기를 켜도 폭이 같다 — 어떤 상한에도 걸리지 않으므로")
+    func phoneWidthIsUnaffected() {
+        for units in Self.allUnits {
+            for width in Self.phoneWidths {
+                #expect(KeyboardMetrics.areaWidth(viewWidth: width, units: units, fills: true)
+                        == KeyboardMetrics.areaWidth(viewWidth: width, units: units, fills: false))
+            }
+        }
+    }
+
+    @Test("배열에서 곧바로 낸다 — 아이패드 가로 1180에서 두벌식이 894에 잘리지 않는다")
+    func fromLayout() {
+        #expect(abs(KeyboardMetrics.areaWidth(viewWidth: 1180, layout: .dubeolsik, fills: false) - 900) < 0.5)
+        #expect(KeyboardMetrics.areaWidth(viewWidth: 1180, layout: .dubeolsik, fills: true) == 1180)
+        #expect(KeyboardMetrics.areaWidth(viewWidth: 820, layout: .cheonjiin, fills: true) == 820)
+    }
+}
+
 /// 확대 미리보기 크기 (REQ-5) — 아이폰 회귀 금지선을 단정문으로 박는다.
 @Suite("확대 미리보기 크기")
 struct KeyPreviewSizeTests {

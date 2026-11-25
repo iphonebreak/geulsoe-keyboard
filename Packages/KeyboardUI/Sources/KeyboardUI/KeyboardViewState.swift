@@ -19,6 +19,10 @@ public final class KeyboardViewState {
     public var keyboardHeight: CGFloat
     public var showsKeyPreview: Bool
     public var needsInputModeSwitchKey: Bool
+    /// 자판 영역(툴바·패널·자판)을 뷰 폭 끝까지 채울지 — 조립 지점이 **아이패드에서만** 켠다(v1.5.0 A1).
+    /// 끄면 열 수에서 낸 폭 상한(`KeyboardMetrics.contentMaxWidth`)에서 잘리고 가운데 정렬된다(아이폰 가로·듀오).
+    /// 조립 지점의 높이 계산이 같은 값으로 폭을 되짚는다(`KeyboardMetrics.areaWidth`).
+    public var fillsAvailableWidth: Bool
     /// 툴바에 띄울 채움글 후보. 단축어 근처에서만 nil↔값이 바뀌고
     /// 구독자는 툴바뿐이라 키캡 뷰 리빌드를 일으키지 않는다 (성능 규율 유지).
     public var snippetSuggestion: SnippetSuggestion?
@@ -81,6 +85,7 @@ public final class KeyboardViewState {
         keyboardHeight: CGFloat = 216,
         showsKeyPreview: Bool = true,
         needsInputModeSwitchKey: Bool = false,
+        fillsAvailableWidth: Bool = false,
         snippetSuggestion: SnippetSuggestion? = nil,
         wordSuggestions: [WordSuggestionCandidate] = [],
         pasteSuggestion: PasteSuggestion? = nil,
@@ -106,6 +111,7 @@ public final class KeyboardViewState {
         self.keyboardHeight = keyboardHeight
         self.showsKeyPreview = showsKeyPreview
         self.needsInputModeSwitchKey = needsInputModeSwitchKey
+        self.fillsAvailableWidth = fillsAvailableWidth
         self.snippetSuggestion = snippetSuggestion
         self.wordSuggestions = wordSuggestions
         self.pasteSuggestion = pasteSuggestion

@@ -251,6 +251,7 @@ final class KeyboardViewController: UIInputViewController {
             keyboardHeight: keyboardAreaHeight,
             showsKeyPreview: showsKeyPreview,
             needsInputModeSwitchKey: needsInputModeSwitchKey,
+            fillsAvailableWidth: fillsAvailableWidth,
             clipboardHistoryEnabled: settings.clipboardHistoryEnabled
         )
         viewState = state
@@ -313,6 +314,10 @@ final class KeyboardViewController: UIInputViewController {
             viewState.needsInputModeSwitchKey = needs
             refreshLayout()
         }
+        // 꽉 채우기 — 상태를 만드는 `viewDidLoad`의 `traitCollection`은 창이 붙기 전 값일 수 있는데
+        // 높이(`keyboardBaseHeight`)는 이 시점 값을 본다. 둘이 갈라지면 아이패드 키 종횡비가 어긋난다(리뷰 M1)
+        let fills = fillsAvailableWidth
+        if let viewState, viewState.fillsAvailableWidth != fills { viewState.fillsAvailableWidth = fills }
         // 높이를 다시 걸어야 하는 두 경우를 **계산 결과로** 판정한다 —
         //  (1) `viewDidLoad`에서는 창이 없어 화면 높이·폭을 몰라 보수값으로 걸어 뒀다.
         //      창이 붙는 이 시점이 첫 프레임 **전**이라, 여기서 바로잡으면 사용자는 못 본다.
@@ -2233,8 +2238,9 @@ final class KeyboardViewController: UIInputViewController {
     ///
     /// **세로 무회귀 확인**(전부 상한 아래라 값이 그대로다):
     /// 아이폰 세로 최대(120%+숫자 줄) 362pt = 41.4% · 아이패드 세로 최대 468pt = 39.7%.
-    /// 아이패드 **가로 기본값**(100%·숫자 줄 끔) 366pt = 44.6%도 상한 아래 —
-    /// REQ-1에서 맞춘 가로 종횡비 1.13:1이 그대로 남는다.
+    /// 아이패드 **가로 기본값**(100%·숫자 줄 끔)도 상한 아래다 — v1.5.0 꽉 채우기(A1) 뒤 11인치 가로는
+    /// 기준 높이 325pt(행 76pt 상한, 전체 375pt)·키 1.49:1이다. 높이는 애플 실측 키 영역 327pt에 맞췄다(A3 —
+    /// PDR `wide-screen-keypad.md` 4-1). REQ-1의 1.13:1은 폭 상한 900pt 시절 값이다.
     ///
     /// **창이 붙기 전에는 상한을 걸지 않는다.** 화면 높이를 모르는 채 고른 값은 어느 쪽으로든
     /// 추측이다 — 크게 잡으면 과대(2026-09-09 이전), 작게 잡으면 과소(보수값 170pt, 검증자 지적)다.
@@ -2269,7 +2275,7 @@ final class KeyboardViewController: UIInputViewController {
     ///
     /// 검증(`ip1-baseline.md` 3·4절이 before 값):
     /// SE3 세로 320 ≥ 312 ✅ · 17 Pro 가로 151 유지 ✅ · 아이패드 11" 가로 360 유지 ✅ ·
-    /// 아이패드 가로 기본 366pt 미도달 유지(REQ-1의 1.13:1 보존) ✅.
+    /// 아이패드 가로 기본값 상한 미도달 ✅(당시 366pt — v1.5.0 꽉 채우기 뒤 375pt도 미도달).
     private func screenFraction(for bounds: CGRect) -> CGFloat {
         let aspect = bounds.height / bounds.width
         let bonus = Self.tallScreenBonus * max(0, aspect - 1)
@@ -2298,10 +2304,13 @@ final class KeyboardViewController: UIInputViewController {
     private static let phoneBaseHeight: CGFloat = 216
     /// 아이패드 행 높이 하한·상한.
     ///
-    /// 상한 76은 **더 이상 실제로 걸리지 않는다** — 폭이 `KeyboardMetrics.contentMaxWidth`에서
-    /// 잘리므로 행 높이는 최대 73.8pt다. 상한을 남겨 두는 이유는 이것이 원래 "가로에서 자판이
-    /// 화면을 삼키지 않게" 하는 방어였는데, **그 역할은 이제 `maxKeyboardAreaHeight`가 맡기
-    /// 때문**이다 (상한을 폭 계산 안에 두면 배율이 그것을 곱해 뚫는다 — REQ-2).
+    /// 상한 76은 **v1.5.0 꽉 채우기(A1)로 다시 걸린다** — 아이패드 가로에서 폭 상한이 풀려 키 폭이
+    /// 112pt대가 되므로 행 높이는 76에서 멈춘다. 이 값이 애플 기본 키보드와 맞다(A3 실측 2026-11-25,
+    /// iPadOS 27 시뮬레이터 Air 11인치 가로 1180pt — 애플 키 79×72pt·행 간격 13 → 키 영역 327pt,
+    /// 우리 76×4 + 7×3 = 325pt). 세로(820pt)는 애플 54×54pt(키 영역 246pt) — 우리는 1.1.0 종횡비 1.15
+    /// 결정대로 66pt대로 더 높다(PDR `wide-screen-keypad.md` 4-1).
+    /// 가로에서 자판이 화면을 삼키지 않게 하는 방어는 `maxKeyboardAreaHeight`가 맡는다
+    /// (상한을 폭 계산 안에 두면 배율이 그것을 곱해 뚫는다 — REQ-2).
     /// 하한 52는 Split View·Slide Over로 폭이 320pt대까지 줄어도 아이폰(48.75pt)보다 작아지지 않게 한다.
     private static let padRowHeightRange: ClosedRange<CGFloat> = 52...76
 
@@ -2320,14 +2329,21 @@ final class KeyboardViewController: UIInputViewController {
     private var keyboardBaseHeight: CGFloat {
         guard traitCollection.userInterfaceIdiom == .pad else { return Self.phoneBaseHeight }
         let units = viewState?.layout.referenceUnits ?? 10
-        // KeyboardUI가 자판 영역을 이 폭에서 자르고 가운데 정렬한다 — 같은 값을 되짚는다
-        let width = min(layoutWidth, KeyboardMetrics.contentMaxWidth(units: units))
+        // KeyboardUI가 자판 영역을 그리는 폭과 같은 함수로 되짚는다 — 아이패드는 꽉 채운다(v1.5.0 A1)
+        let width = KeyboardMetrics.areaWidth(viewWidth: layoutWidth, units: units, fills: fillsAvailableWidth)
         guard width > 0 else { return Self.phoneBaseHeight }
         let keyWidth = KeyboardMetrics.keyWidth(availableWidth: width, units: units)
         let aspect = KeyboardMetrics.targetKeyAspect(units: units)
         let rowHeight = min(max(keyWidth / aspect, Self.padRowHeightRange.lowerBound),
                             Self.padRowHeightRange.upperBound)
         return (rowHeight * 4 + Self.rowSpacing * 3).rounded()
+    }
+
+    /// 자판 영역을 뷰 폭 끝까지 채울지 — **아이패드만**(v1.5.0 A1, PDR `wide-screen-keypad.md` 4-1).
+    /// idiom 분기는 조립 지점에만 둔다. 아이폰 가로·듀오(아이폰 idiom)는 열 수에서 낸 폭 상한 그대로다.
+    /// `KeyboardViewState`와 `keyboardBaseHeight`가 이 값 하나를 본다 — 갈라지면 키 종횡비가 어긋난다.
+    private var fillsAvailableWidth: Bool {
+        traitCollection.userInterfaceIdiom == .pad
     }
 
     /// 행 간격 — `KeyboardLayoutView`와 같은 값이어야 한다. 좌우 여백·키 간격은

@@ -104,9 +104,9 @@ public enum KeyboardMetrics {
 
     /// 이 열 수에서 자판 영역이 가질 수 있는 **최대 폭**. 넘으면 가운데 정렬하고 좌우는 배경색으로 둔다.
     ///
-    /// 10열에서 900pt가 나온다 — 아이패드 11인치 **세로**(834pt)는 이 아래라 이미 합의된 세로
-    /// 레이아웃이 그대로 남고, 가로에서만 키가 무한정 넓어지는 것을 막는다.
-    /// 4열(천지인)은 584pt, 8열(단모음) 720pt, 3열(숫자 패드) 587pt.
+    /// 10열에서 900pt가 나온다. 4열(천지인)은 584pt, 8열(단모음) 720pt, 3열(숫자 패드) 587pt.
+    /// **v1.5.0부터 아이패드는 이 상한을 쓰지 않는다**(꽉 채우기 A1 — `areaMaxWidth(units:fills:)`).
+    /// 지금 이 상한을 받는 화면은 아이폰 가로와 펼친 듀오(아이폰 idiom)다.
     public static func contentMaxWidth(units: Double) -> CGFloat {
         guard units > 0 else { return .greatestFiniteMagnitude }
         let u = CGFloat(units)
@@ -118,7 +118,7 @@ public enum KeyboardMetrics {
 
     /// 툴바 도구 버튼 하나의 최대 폭.
     ///
-    /// 도구 행은 남는 폭을 균등 분배하는데, 아이패드 가로(자판 폭 894pt)에서는 하나당 178pt가 돼
+    /// 도구 행은 남는 폭을 균등 분배하는데, 아이패드 가로(당시 자판 폭 894pt — v1.5.0 꽉 채우기 뒤로는 더 넓다)에서는 하나당 178pt가 돼
     /// **커서 ◀ 와 ▶ 사이가 181pt(약 4.8cm)까지 벌어진다** — 한 글자를 고치려고 손이 화면을
     /// 가로지르게 된다 (검증자 실측 REQ-4). 아이폰에서는 같은 두 버튼이 약 98pt다.
     ///
@@ -163,7 +163,7 @@ public enum KeyboardMetrics {
     // MARK: - 패널 목록 (UX-10)
 
     /// **아이폰 패널 폭의 천장.** 아이폰 자판 영역은 가장 넓은 기기(440pt)에서도 434pt다.
-    /// 아이패드는 가장 좁은 자판(천지인 584pt)에서도 578pt다 — 500pt가 둘을 가른다.
+    /// 아이패드는 v1.5.0부터 자판이 뷰 폭을 꽉 채워 가장 좁은 화면(mini 세로 744pt)에서도 738pt다 — 500pt가 둘을 가른다.
     /// Split View로 폭이 이 아래로 줄면 아이폰과 같은 값을 쓴다(폭이 좁으면 규칙도 같다).
     public static let phonePanelWidthCeiling: CGFloat = 500
 
@@ -323,5 +323,27 @@ public enum KeyboardMetrics {
     /// 자판 배열의 기준 열 수에서 곧바로 최대 폭을 낸다.
     public static func contentMaxWidth(for layout: LayoutDefinition) -> CGFloat {
         contentMaxWidth(units: layout.referenceUnits)
+    }
+
+    // MARK: - 자판 영역 폭 (아이패드 꽉 채우기 — v1.5.0 A1·A2)
+
+    /// 자판 영역(툴바·패널 4종·자판)이 가질 수 있는 최대 폭 — **화면(`KeyboardRootView`)이 쓰는 값.**
+    ///
+    /// `fills`(조립 지점이 아이패드에서 켠다 — idiom은 여기서 모른다)면 상한이 없다: 열이 적은 자판(천지인·숫자 패드)도
+    /// 화면 끝까지 찬다(A2 — 키가 넓적해지는 것을 감수, PDR `wide-screen-keypad.md` 4-1).
+    /// 끄면 지금 상한(`contentMaxWidth`) 그대로다 — 아이폰 가로·듀오는 이 길로 온다.
+    public static func areaMaxWidth(units: Double, fills: Bool) -> CGFloat {
+        fills ? .infinity : contentMaxWidth(units: units)
+    }
+
+    /// 이 뷰 폭에서 자판 영역이 실제로 그려지는 폭 — **조립 지점의 높이 계산이 되짚는 값.**
+    /// 화면과 같은 `areaMaxWidth`에서 나온다 — 둘이 갈라지면 키 종횡비가 어긋난다.
+    public static func areaWidth(viewWidth: CGFloat, units: Double, fills: Bool) -> CGFloat {
+        min(viewWidth, areaMaxWidth(units: units, fills: fills))
+    }
+
+    /// 배열에서 곧바로 낸다(기준 열 수 = `layout.referenceUnits`).
+    public static func areaWidth(viewWidth: CGFloat, layout: LayoutDefinition, fills: Bool) -> CGFloat {
+        areaWidth(viewWidth: viewWidth, units: layout.referenceUnits, fills: fills)
     }
 }

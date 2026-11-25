@@ -17,9 +17,10 @@ public struct KeyboardRootView: View {
     ///
     /// **idiom이 아니라 폭 규칙이다** — KeyboardUI는 아이패드를 모른다(의존성 규칙).
     /// 아이폰 폭(320~440pt)은 모든 자판의 상한 아래라 아이폰에는 아무 영향이 없다.
+    /// 아이패드는 조립 지점이 `fillsAvailableWidth`를 켜 상한을 푼다(v1.5.0 A1 — 좌우 여백 없이 꽉 채운다).
     /// **조립 지점의 높이 계산이 같은 값을 되짚으므로 둘이 갈라지면 종횡비가 어긋난다.**
     private var areaMaxWidth: CGFloat {
-        KeyboardMetrics.contentMaxWidth(for: state.layout)
+        KeyboardMetrics.areaMaxWidth(units: state.layout.referenceUnits, fills: state.fillsAvailableWidth)
     }
 
     private let state: KeyboardViewState
