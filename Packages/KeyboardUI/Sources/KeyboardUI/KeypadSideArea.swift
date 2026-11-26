@@ -14,7 +14,7 @@ public enum KeypadSideButtonEvent: Equatable, Sendable {
 ///
 /// 키보드 배경색이고, 눌러도 아무 일 없다(입력이 호스트로 넘어가지 않는다 — 지금 좌우 띠와 같다).
 /// 버튼은 **하나** — 빈자리의 **키패드에 붙은 쪽** 가장자리(엄지가 닿는 곳), 세로 가운데. 터치 영역 44pt.
-/// 아이콘은 두 번 누름의 결과(반대쪽)를 가리키는 한 손 키보드 기호다. 한 번 누름(가운데)은 그림에 없다 — 설정 앱 보조 글이 알린다.
+/// 아이콘은 두 번 누름의 결과(반대쪽)를 가리키는 한 손 키보드 기호다. 한 번 누름(가운데 = 끔)은 그림에 없다 — 설정 앱에 안내 문구도 없다(사장님 결정 2026-11-26).
 /// 진동·소리 없음(툴바 도구와 같다).
 struct KeypadSideArea: View {
 
@@ -48,9 +48,11 @@ struct KeypadSideArea: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("자판 위치")
-        .accessibilityHint("한 번 누르면 가운데로, 두 번 누르면 반대쪽으로 옮겨요")
-        .accessibilityAction(named: Text("가운데로")) { onEvent(.action(.moveToCenter)) }
+        // 보이는 이름은 애플과 같은 '한 손 키보드'(사장님 결정 2026-11-26 — 설정 앱 줄과 같은 말). 「가운데」 = 한 손 키보드 끔
+        .accessibilityLabel("한 손 키보드")
+        // VoiceOver에서는 두 번 탭이 곧 한 번 누름이라 「두 번 누르면」을 말하지 않는다 — 반대쪽은 사용자 지정 동작으로 고른다
+        .accessibilityHint("누르면 한 손 키보드를 꺼요")
+        .accessibilityAction(named: Text("끄기")) { onEvent(.action(.moveToCenter)) }
         .accessibilityAction(named: Text("반대쪽으로")) { onEvent(.action(.moveToOpposite)) }
     }
 

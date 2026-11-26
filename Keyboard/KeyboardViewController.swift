@@ -181,6 +181,17 @@ final class KeyboardViewController: UIInputViewController {
     ///   바꾼다(PDR `emoji-recent-persist.md` 6-3절 후퇴안 — 판정·테스트는 그대로 쓴다).
     ///   확인 절차: `docs/release/v1.2.0-emoji-recent-device-check.md`
     private let emojiHistoryRepository: EmojiHistoryRepository = KeyboardOwnEmojiHistoryRepository()
+    /// 자판 위치(v1.5.0 W·P) — 기억은 키보드 전용 컨테이너, 거울은 전체 접근일 때만 App Group(PDR `wide-screen-keypad.md` 5절)
+    private lazy var keypadPositionCoordinator: KeypadPositionCoordinator = {
+        let coordinator = KeypadPositionCoordinator(memoryStore: KeyboardOwnKeypadPositionStore(),
+                                                    mirrorStore: AppGroupKeypadPositionMirrorStore())
+        coordinator.onChange = { [weak self] in
+            guard let self else { return }
+            self.syncKeypadPlacement()
+            self.applyKeyboardHeight()
+        }
+        return coordinator
+    }()
     /// 기록에 넣은 마지막 클립보드 changeCount — 등장마다 읽어도 같은 복사를 두 번 읽지 않는다.
     ///
     /// **위 `pasteboardConsumption`와 같은 이유로 타입에 둔다** (2026-09-15).
@@ -314,10 +325,8 @@ final class KeyboardViewController: UIInputViewController {
             viewState.needsInputModeSwitchKey = needs
             refreshLayout()
         }
-        // 꽉 채우기 — 상태를 만드는 `viewDidLoad`의 `traitCollection`은 창이 붙기 전 값일 수 있는데
-        // 높이(`keyboardBaseHeight`)는 이 시점 값을 본다. 둘이 갈라지면 아이패드 키 종횡비가 어긋난다(리뷰 M1)
-        let fills = fillsAvailableWidth
-        if let viewState, viewState.fillsAvailableWidth != fills { viewState.fillsAvailableWidth = fills }
+        // 자판 위치 — 회전·Split View·플로팅으로 화면 판정이 바뀌면 배치도 바뀐다(높이도 — 아래에서 같이 건다)
+        syncKeypadPlacement()
         // 높이를 다시 걸어야 하는 두 경우를 **계산 결과로** 판정한다 —
         //  (1) `viewDidLoad`에서는 창이 없어 화면 높이·폭을 몰라 보수값으로 걸어 뒀다.
         //      창이 붙는 이 시점이 첫 프레임 **전**이라, 여기서 바로잡으면 사용자는 못 본다.
@@ -376,6 +385,9 @@ final class KeyboardViewController: UIInputViewController {
         // 재사용 호스트는 viewWillDisappear에서 떼어 둔 채로 갱신해 중간 상태를 렌더하지 않는다.
         clearSystemContainerBackground()
         reloadSettingsIfChanged()
+        // 자판 위치 — 설정 앱 값과 키보드 기억 중 마지막으로 고른 쪽(높이는 아래 `applyKeyboardHeight`가 함께 건다)
+        keypadPositionCoordinator.reconcile(settings: settings, hasFullAccess: hasFullAccess)
+        syncKeypadPlacement()
         exitTrace.willAppear(fullAccess: hasFullAccess, mode: exitTraceMode, panel: exitTracePanel,
                              width: view.bounds.width, screenWidth: ExitTraceHooks.screenWidth(of: view))
         // 키보드 크래시 보고(스위치·기본 켜짐, 백로그 14 (나)) — 판정은 KeyboardCore, SDK 호출은 `KeyboardDiagnostics` 한 파일(N4′)
@@ -564,7 +576,11 @@ final class KeyboardViewController: UIInputViewController {
         KeyboardDiagnostics.update(optedIn: settings.keyboardCrashReportEnabled, hasFullAccess: hasFullAccess)  // 끄면 그 자리에서 수집 정지
         rebuildSnippetMatcher()            // 내 채움글·외부 팩 저장도 같은 알림 — 키(세대·채움글 설정)가 같으면 0회(AC-9)
         rebuildSuggestionEngineIfNeeded()  // 학습 초기화 토큰
-        updateHeight()
+        keypadPositionCoordinator.reconcile(settings: settings, hasFullAccess: hasFullAccess)  // 설정 앱에서 자판 위치를 골랐다
+        syncKeypadPlacement()
+        // 제약과 SwiftUI 높이를 **함께** 건다 — 위 `reloadSettingsIfChanged`가 넣은 `viewState.keyboardHeight`는 위치를 맞추기 전 값이라
+        // 아이패드에서 한쪽 ↔ 가운데를 바꾸면 216 ↔ 325가 갈라진다(제약만 바꾸면 다음 레이아웃도 같다고 보고 넘어간다)
+        applyKeyboardHeight()
         refreshLayout()
         updateVisibleTools()
         updateSuggestionBar()
@@ -622,6 +638,7 @@ final class KeyboardViewController: UIInputViewController {
         closeSnippetCandidatesPanel()
         // ⌫ 길게 누르기 — 내려간 키보드에 큐로 남은 반복 박자가 지우지 않게 누름을 끝낸다(PDR backspace-word-acceleration 3-4)
         inputController?.endAllBackspaceHolds()
+        keypadPositionCoordinator.cancelPending()   // 빈자리 버튼 두 번 누름 대기를 버린다(아무 일 없음)
         exitTrace.willDisappear()           // 끝에서 지운다 — 퇴장 처리 중 크래시도 센다
     }
 
@@ -1980,7 +1997,10 @@ final class KeyboardViewController: UIInputViewController {
                 DispatchQueue.main.async { self?.handleEmojiTap(emoji) }
             },
             // 터치다운 즉시 — 지연 없이 동기 호출 (SwiftUI 제스처는 메인 스레드)
-            onKeyPress: { [weak self] in self?.playKeyFeedback() },
+            onKeyPress: { [weak self] in
+                self?.keypadPositionCoordinator.cancelPending()   // 빈자리 버튼 대기 중 키를 누르면 대기를 버린다(PDR 4-3)
+                self?.playKeyFeedback()
+            },
             onClipboardEntryTap: { [weak self] text in
                 DispatchQueue.main.async { self?.handleClipboardEntryTap(text) }
             },
@@ -2017,6 +2037,11 @@ final class KeyboardViewController: UIInputViewController {
             onBackspaceHoldEnded: { [weak self] hold in self?.inputController?.endBackspaceHold(hold) },
             onBackspaceTick: { [weak self] hold, phase in
                 DispatchQueue.main.async { self?.handleBackspaceTick(hold, phase) }
+            },
+            onKeypadSideButton: { [weak self] event in
+                guard let self else { return }
+                self.keypadPositionCoordinator.handle(
+                    event, current: self.viewState?.keypadPlacement.position ?? .center, hasFullAccess: self.hasFullAccess)
             },
             fillsContainer: Self.fillInputViewWithHost,   // 14차 H1 — 상자 전체 채움 + 하단 정렬
             transparentAbove: Self.transparentAboveContent  // 16차 — 자판 사각형 뒤에만 칠한다
@@ -2327,9 +2352,13 @@ final class KeyboardViewController: UIInputViewController {
     /// 폭 상한·목표 종횡비·키 폭 식은 전부 `KeyboardMetrics`에 있다 —
     /// **UI가 실제로 그리는 값과 여기가 갈라지면 종횡비가 어긋난다.**
     private var keyboardBaseHeight: CGFloat {
+        // 넓은 화면에서 키패드를 한쪽에 붙이면 키패드가 아이폰 크기다 — 높이도 아이폰 216 규칙(v1.5.0 W3).
+        // 키보드 전체가 낮아진다(툴바는 키패드 바로 위). 아이폰 세로 한쪽은 원래 216이라 따로 볼 것이 없다
+        let placement = keypadPlacement
+        if placement.kind == .wideScreen, placement.keypadWidth != nil { return Self.phoneBaseHeight }
         guard traitCollection.userInterfaceIdiom == .pad else { return Self.phoneBaseHeight }
         let units = viewState?.layout.referenceUnits ?? 10
-        // KeyboardUI가 자판 영역을 그리는 폭과 같은 함수로 되짚는다 — 아이패드는 꽉 채운다(v1.5.0 A1)
+        // KeyboardUI가 자판 영역을 그리는 폭과 같은 함수로 되짚는다 — 아이패드는 꽉 채운다(v1.5.0 A1, 숫자 패드만 1.4.0 폭 상한 그대로 — N4)
         let width = KeyboardMetrics.areaWidth(viewWidth: layoutWidth, units: units, fills: fillsAvailableWidth)
         guard width > 0 else { return Self.phoneBaseHeight }
         let keyWidth = KeyboardMetrics.keyWidth(availableWidth: width, units: units)
@@ -2339,11 +2368,34 @@ final class KeyboardViewController: UIInputViewController {
         return (rowHeight * 4 + Self.rowSpacing * 3).rounded()
     }
 
-    /// 자판 영역을 뷰 폭 끝까지 채울지 — **아이패드만**(v1.5.0 A1, PDR `wide-screen-keypad.md` 4-1).
+    /// 자판 영역을 뷰 폭 끝까지 채울지 — **아이패드만**(v1.5.0 A1, PDR `wide-screen-keypad.md` 4-1). 숫자 패드(3열)는 참이어도 채우지 않는다 —
+    /// 그 판정은 열 수를 아는 `KeyboardMetrics.areaMaxWidth`가 한다(4-1-1, 사장님 결정 2026-11-26 「애플과 같은 방향」).
     /// idiom 분기는 조립 지점에만 둔다. 아이폰 가로·듀오(아이폰 idiom)는 열 수에서 낸 폭 상한 그대로다.
     /// `KeyboardViewState`와 `keyboardBaseHeight`가 이 값 하나를 본다 — 갈라지면 키 종횡비가 어긋난다.
     private var fillsAvailableWidth: Bool {
         traitCollection.userInterfaceIdiom == .pad
+    }
+
+    /// 자판 위치 배치 — 화면 판정(`KeypadPlacementRule`, idiom 안 봄)과 기억한 위치에서 낸다(PDR `wide-screen-keypad.md` 3절).
+    /// **높이(`keyboardBaseHeight`)와 SwiftUI 상태(`syncKeypadPlacement`)가 이 값 하나를 본다** — 갈라지면 넓은 화면에서
+    /// 아이폰 크기 키패드가 아이패드 높이로 그려진다. 창이 붙기 전이면 화면을 몰라 가운데다.
+    private var keypadPlacement: KeypadPlacement {
+        let screen = view.window?.windowScene?.screen.bounds
+        let shortSide = screen.map { Double(min($0.width, $0.height)) }
+        return KeypadPlacementRule.placement(stored: keypadPositionCoordinator.position,
+                                             screenShortSide: shortSide, viewWidth: Double(layoutWidth))
+    }
+
+    /// 배치와 꽉 채우기를 SwiftUI 상태에 싣는다(바뀐 때만 — Observation은 같은 값 대입도 통지한다). 높이는 부르는 쪽이 건다.
+    ///
+    /// 꽉 채우기도 여기서 맞춘다 — 상태를 만드는 `viewDidLoad`의 `traitCollection`은 창이 붙기 전 값일 수 있는데
+    /// 높이(`keyboardBaseHeight`)는 레이아웃 때 값을 본다. 둘이 갈라지면 아이패드 키 종횡비가 어긋난다(리뷰 M1).
+    private func syncKeypadPlacement() {
+        guard let viewState else { return }
+        let placement = keypadPlacement
+        if viewState.keypadPlacement != placement { viewState.keypadPlacement = placement }
+        let fills = fillsAvailableWidth
+        if viewState.fillsAvailableWidth != fills { viewState.fillsAvailableWidth = fills }
     }
 
     /// 행 간격 — `KeyboardLayoutView`와 같은 값이어야 한다. 좌우 여백·키 간격은
