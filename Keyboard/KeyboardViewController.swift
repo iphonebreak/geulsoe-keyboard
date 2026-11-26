@@ -838,7 +838,7 @@ final class KeyboardViewController: UIInputViewController {
         appliedLearningResetToken = token
     }
 
-    /// 툴바 후보 갱신 — 채움글 칩이 있으면 칩만, 없으면 추천단어 최대 3개. ✕로 내린 후보는 억제.
+    /// 툴바 후보 갱신 — 채움글 칩이 있으면 칩만, 없으면 추천단어 최대 3개(넓은 화면 4개). ✕로 내린 후보는 억제.
     /// - Parameter userEdited: 사용자가 키·후보 탭으로 텍스트를 바꿨는가. 참일 때만 추천단어 ✕ 억제의
     ///   해제 조건(접두 이탈)을 평가한다. 커서 이동·textDidChange 같은 sync 경로는 꼬리가 바뀌어도 억제를
     ///   유지한다 — ✕ 뒤 ◀로 커서를 옮기면 단어가 짧아져 억제가 풀리고 후보가 되살아나던 문제
@@ -1024,11 +1024,14 @@ final class KeyboardViewController: UIInputViewController {
                 ? Self.emojiCandidateResolver : nil,
             isUserEdit: userEdited
         )
+        // 넓은 화면(아이패드·펼친 듀오)은 한 칸 더 — 한 손 키보드와 같은 화면 판정, 위치와 무관(v1.5.0 백로그 18, 안드로이드와 같다)
+        let isWideScreen = viewState.keypadPlacement.kind == .wideScreen
         var words: [String] = []
         if wordsAllowed, let suggestionEngine {
             words = suggestionEngine.suggestions(
                 forWord: currentWord,
-                limit: KeyboardMetrics.wordSuggestionLimit(hasBadge: badgeCount != nil, hasEmojiChips: emoji != nil)
+                limit: KeyboardMetrics.wordSuggestionLimit(
+                    hasBadge: badgeCount != nil, hasEmojiChips: emoji != nil, isWideScreen: isWideScreen)
             )
         }
         var candidates = WordSuggestionCandidate.row(words: words, emoji: emoji, sourceWord: currentWord)
@@ -1044,7 +1047,8 @@ final class KeyboardViewController: UIInputViewController {
                 englishSuggestionEngine = SuggestionEngine.english(dictionary: BundledWordDictionary(resource: "words-en"))
             }
             let english = englishSuggestionEngine?.suggestions(
-                forWord: latinRun, limit: KeyboardMetrics.wordSuggestionLimit(hasBadge: badgeCount != nil, hasEmojiChips: false)) ?? []
+                forWord: latinRun, limit: KeyboardMetrics.wordSuggestionLimit(
+                    hasBadge: badgeCount != nil, hasEmojiChips: false, isWideScreen: isWideScreen)) ?? []
             candidates = english.map { WordSuggestionCandidate.english($0, typedRun: latinRun) }
         }
 
@@ -2393,7 +2397,12 @@ final class KeyboardViewController: UIInputViewController {
     private func syncKeypadPlacement() {
         guard let viewState else { return }
         let placement = keypadPlacement
-        if viewState.keypadPlacement != placement { viewState.keypadPlacement = placement }
+        if viewState.keypadPlacement != placement {
+            let screenKindChanged = viewState.keypadPlacement.kind != placement.kind
+            viewState.keypadPlacement = placement
+            // 넓은 화면 ↔ 아닌 화면(회전·Split View·플로팅)이면 추천단어 개수가 바뀐다 — 다음 키를 기다리지 않고 다시 낸다(sync와 같은 경로)
+            if screenKindChanged { updateSuggestionBar() }
+        }
         let fills = fillsAvailableWidth
         if viewState.fillsAvailableWidth != fills { viewState.fillsAvailableWidth = fills }
     }

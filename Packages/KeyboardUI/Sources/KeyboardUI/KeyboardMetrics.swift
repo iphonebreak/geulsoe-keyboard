@@ -237,9 +237,18 @@ public enum KeyboardMetrics {
     ///
     /// 그래서 **게이트가 아니라 배지 유무**로 정한다. 켠 사용자라도 결과가 0건이면 3개다.
     /// 되살아난 위험(배지가 뜰 때 자리가 움직인다)은 `KeyboardRootView.bibleBadge` 주석의 표에 있다.
-    public static func wordSuggestionLimit(hasBadge: Bool) -> Int {
-        hasBadge ? 2 : 3
+    public static func wordSuggestionLimit(hasBadge: Bool, isWideScreen: Bool = false) -> Int {
+        (isWideScreen ? wideScreenWordSuggestionBase : phoneWordSuggestionBase) - (hasBadge ? 1 : 0)
     }
+
+    /// 추천단어 기준 개수 — 배지·이모지가 없을 때. 넓은 화면은 한 칸 더(v1.5.0 백로그 18).
+    ///
+    /// **안드로이드 글쇠와 같은 규칙이다**(그쪽 계획 `plan-wide-screen.md` — 「넓은 화면이면 정렬과 관계없이 4개」).
+    /// 넓은 화면 판정은 한 손 키보드와 **같은 판정**(KeyboardCore `KeypadPlacementRule` — 화면 짧은 변 ≥ 600 ∧ 키보드 뷰 폭 ≥ 600)을
+    /// 조립 지점이 넘긴다 — KeyboardUI는 idiom도 화면도 모른다. 한 손 키보드로 한쪽에 붙여도 추천 줄은 화면 폭이라 4개다.
+    /// 아이폰 가로·플로팅·좁은 창은 넓은 화면이 아니라 3개 그대로다. PDR `docs/design-reviews/wide-screen-suggestions.md`.
+    static let phoneWordSuggestionBase = 3
+    static let wideScreenWordSuggestionBase = 4
 
     /// 이모지 칩(혼합·전용)이 뜰 때의 단어 후보 개수 — **한 칸 적게**(PDR `emoji-word-suggestion.md` Q2).
     ///
@@ -247,8 +256,10 @@ public enum KeyboardMetrics {
     /// |---|---|---|
     /// | 배지 없음 | 단어 3 | 단어 2 + `[🚗 자동차][🚗]` = 4칸 |
     /// | 배지 있음 | 단어 2 | 단어 1 + `[🚗 자동차 │ 🚗]`(둘째 칸을 반으로) = 2칸 |
-    public static func wordSuggestionLimit(hasBadge: Bool, hasEmojiChips: Bool) -> Int {
-        wordSuggestionLimit(hasBadge: hasBadge) - (hasEmojiChips ? 1 : 0)
+    ///
+    /// 넓은 화면(`isWideScreen`)은 표의 단어 수에 하나씩 더한다 — 4 · 3 + 칩 둘(5칸) · 3 · 2 + 반 칸.
+    public static func wordSuggestionLimit(hasBadge: Bool, hasEmojiChips: Bool, isWideScreen: Bool = false) -> Int {
+        wordSuggestionLimit(hasBadge: hasBadge, isWideScreen: isWideScreen) - (hasEmojiChips ? 1 : 0)
     }
 
     /// 추천단어 칩 안쪽 좌우 여백 — **이모지 칩이 뜬 줄만 0**(D6 여백C: 칩 사이 간격 10pt는 그대로, 배지 반쪽 칩도 0).
