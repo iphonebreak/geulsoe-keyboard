@@ -105,8 +105,8 @@ public enum KeyboardMetrics {
     /// 이 열 수에서 자판 영역이 가질 수 있는 **최대 폭**. 넘으면 가운데 정렬하고 좌우는 배경색으로 둔다.
     ///
     /// 10열에서 900pt가 나온다. 4열(천지인)은 584pt, 8열(단모음) 720pt, 3열(숫자 패드) 587pt.
-    /// **v1.5.0부터 아이패드는 이 상한을 쓰지 않는다**(꽉 채우기 A1 — `areaMaxWidth(units:fills:)`).
-    /// 지금 이 상한을 받는 화면은 아이폰 가로와 펼친 듀오(아이폰 idiom)다.
+    /// **v1.5.0부터 아이패드는 이 상한을 쓰지 않는다**(꽉 채우기 A1 — `areaMaxWidth(units:fills:)`) — 숫자 패드만 아이패드에서도 받는다.
+    /// 지금 이 상한을 받는 화면은 아이폰 가로·펼친 듀오(아이폰 idiom)·아이패드 숫자 패드다.
     public static func contentMaxWidth(units: Double) -> CGFloat {
         guard units > 0 else { return .greatestFiniteMagnitude }
         let u = CGFloat(units)
@@ -328,13 +328,20 @@ public enum KeyboardMetrics {
 
     // MARK: - 자판 영역 폭 (아이패드 꽉 채우기 — v1.5.0 A1·A2)
 
+    /// 꽉 채우는 자판의 최소 기준 열 수 — 이보다 적으면(자동 숫자 패드 3열뿐) `fills`여도 지금 상한 그대로 가운데다.
+    ///
+    /// 13인치 가로(1376pt)에서 숫자 패드를 채우면 키가 약 450 × 76pt(6:1)·확대 미리보기 483pt가 된다.
+    /// 애플은 iPadOS 18까지 아이패드에 3열 숫자 패드가 없었고 iPadOS 26은 화면 폭을 채우지 않는 작은 숫자 패드를 띄운다 —
+    /// 사장님 결정 2026-11-26 「애플과 같은 방향」(PDR `wide-screen-keypad.md` 4-1-1, N4). 천지인(4열)은 그대로 채운다(A2).
+    static let fillMinimumUnits: Double = 4
+
     /// 자판 영역(툴바·패널 4종·자판)이 가질 수 있는 최대 폭 — **화면(`KeyboardRootView`)이 쓰는 값.**
     ///
-    /// `fills`(조립 지점이 아이패드에서 켠다 — idiom은 여기서 모른다)면 상한이 없다: 열이 적은 자판(천지인·숫자 패드)도
-    /// 화면 끝까지 찬다(A2 — 키가 넓적해지는 것을 감수, PDR `wide-screen-keypad.md` 4-1).
+    /// `fills`(조립 지점이 아이패드에서 켠다 — idiom은 여기서 모른다)면 상한이 없다: 열이 적은 자판(천지인)도
+    /// 화면 끝까지 찬다(A2 — 키가 넓적해지는 것을 감수, PDR `wide-screen-keypad.md` 4-1). **숫자 패드만 예외**(`fillMinimumUnits`).
     /// 끄면 지금 상한(`contentMaxWidth`) 그대로다 — 아이폰 가로·듀오는 이 길로 온다.
     public static func areaMaxWidth(units: Double, fills: Bool) -> CGFloat {
-        fills ? .infinity : contentMaxWidth(units: units)
+        fills && units >= fillMinimumUnits ? .infinity : contentMaxWidth(units: units)
     }
 
     /// 이 뷰 폭에서 자판 영역이 실제로 그려지는 폭 — **조립 지점의 높이 계산이 되짚는 값.**

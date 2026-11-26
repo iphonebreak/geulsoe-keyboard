@@ -162,14 +162,41 @@ struct AreaWidthTests {
         }
     }
 
-    @Test("꽉 채우면 열 수와 상관없이 뷰 폭 전체다 (천지인·숫자 패드 포함 — A2)")
+    /// 꽉 채우는 배열의 기준 열 수 — 숫자 패드(3)만 빠진다(N4, 2026-11-26 사장님 결정 「애플과 같은 방향」).
+    static let fillingUnits: [Double] = [4, 7, 8, 10]
+
+    @Test("꽉 채우면 뷰 폭 전체다 (천지인·키패드형·단모음·10열 — A2)")
     func fillingUsesWholeWidth() {
-        for units in Self.allUnits {
+        for units in Self.fillingUnits {
             for width in Self.wideWidths {
                 #expect(KeyboardMetrics.areaWidth(viewWidth: width, units: units, fills: true) == width,
                         "\(units)열 \(width)pt")
             }
             #expect(KeyboardMetrics.areaMaxWidth(units: units, fills: true) == .infinity)
+        }
+    }
+
+    @Test("숫자 패드(3열)는 꽉 채우기를 켜도 지금 상한 그대로 가운데다 — 13인치 가로 6:1 키 방지(N4)",
+          arguments: [744, 820, 1180, 1376] as [CGFloat])
+    func numberPadKeepsCap(width: CGFloat) {
+        let cap = KeyboardMetrics.contentMaxWidth(units: 3)
+        #expect(KeyboardMetrics.areaMaxWidth(units: 3, fills: true) == cap)
+        #expect(KeyboardMetrics.areaWidth(viewWidth: width, units: 3, fills: true) == min(width, cap))
+        #expect(abs(cap - 587) < 1, "1.4.0과 같은 폭(약 587pt)")
+    }
+
+    @Test("자동 숫자 패드 세 종류만 꽉 채우기에서 빠지고, 다른 배열은 전부 꽉 채운다")
+    func onlyNumberPadIsExcluded() {
+        for kind in [NumberPadKind.plain, .decimal, .phone] {
+            let layout = LayoutDefinition.numberPad(kind)
+            #expect(KeyboardMetrics.areaWidth(viewWidth: 1376, layout: layout, fills: true)
+                    == KeyboardMetrics.contentMaxWidth(for: layout), "\(kind)")
+        }
+        let filling: [LayoutDefinition] = [.dubeolsik, .qwerty, .cheonjiin, .danmoeum, .symbols, .symbolsAlternate]
+            + LayoutDefinition.keypadPages
+        for layout in filling {
+            #expect(KeyboardMetrics.areaWidth(viewWidth: 1376, layout: layout, fills: true) == 1376,
+                    "\(layout.referenceUnits)열")
         }
     }
 

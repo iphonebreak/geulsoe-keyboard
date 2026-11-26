@@ -45,8 +45,8 @@ struct KeypadSideRenderTests {
     }
 
     private func render(width: CGFloat, placement: KeypadPlacement, tools: [ToolbarTool] = [],
-                        fills: Bool = false) throws -> Rendered {
-        let state = KeyboardViewState(layout: .dubeolsik, themeSpec: spec, appearance: .light,
+                        fills: Bool = false, layout: LayoutDefinition = .dubeolsik) throws -> Rendered {
+        let state = KeyboardViewState(layout: layout, themeSpec: spec, appearance: .light,
                                       keyboardHeight: keyboardHeight, showsKeyPreview: false,
                                       fillsAvailableWidth: fills,
                                       visibleTools: tools, keypadPlacement: placement)
@@ -148,6 +148,32 @@ struct KeypadSideRenderTests {
         let inset = (width - maxWidth) / 2 + 3
         #expect(abs(span.min - inset) <= 1, "왼쪽 \(span.min) — 기대 \(inset)")
         #expect(abs(span.max - (width - inset)) <= 1, "오른쪽 \(span.max)")
+    }
+
+    @Test("꽉 채우기 켬이어도 숫자 패드는 폭 상한으로 가운데 모인다 — 13인치 가로(N4, 애플과 같은 방향)")
+    func numberPadStaysCenteredWhenFilling() throws {
+        let width: CGFloat = 1376
+        let layout = LayoutDefinition.numberPad(.plain)
+        let image = try render(width: width, placement: KeypadPlacement(position: .center, kind: .wideScreen, keypadWidth: nil),
+                               fills: true, layout: layout)
+        let maxWidth = KeyboardMetrics.contentMaxWidth(for: layout)
+        let span = try #require(keySpan(image, y: firstRowY, width: width))
+        let inset = (width - maxWidth) / 2 + 3
+        #expect(abs(span.min - inset) <= 1, "왼쪽 \(span.min) — 기대 \(inset)")
+        #expect(abs(span.max - (width - inset)) <= 1, "오른쪽 \(span.max)")
+    }
+
+    @Test("아이패드 한쪽 붙임의 숫자 패드 — 숫자 패드 폭 상한(N4)이 걸리지 않아 키패드 393pt가 화면 오른쪽 끝에 붙는다")
+    func wideRightNumberPadWhenFilling() throws {
+        let width: CGFloat = 1376
+        let layout = LayoutDefinition.numberPad(.plain)
+        let image = try render(width: width, placement: KeypadPlacement(position: .right, kind: .wideScreen, keypadWidth: 393),
+                               fills: true, layout: layout)
+        // 상한(약 587)이 걸리면 자판 줄이 가운데 587pt로 줄어 키패드가 약 589~982에 그려진다 — 오른쪽 끝이어야 화면 폭이다
+        // (툴바·패널은 같은 `areaMaxWidth`를 쓴다 — 도구 아이콘은 원래 가운데로 모여 이 구분에 쓸 수 없다)
+        let span = try #require(keySpan(image, y: firstRowY, width: width))
+        #expect(abs(span.min - (width - 390)) <= 1, "왼쪽 \(span.min)")
+        #expect(abs(span.max - (width - 3)) <= 1, "오른쪽 \(span.max)")
     }
 
     @Test("넓은 화면 키패드 폭은 KeyboardUI 아이폰 기준 폭과 같은 수다 — 두 상수가 갈라지지 않게")
