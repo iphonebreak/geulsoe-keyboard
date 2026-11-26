@@ -2556,6 +2556,8 @@ final class KeyboardViewController: UIInputViewController {
             return CheonjiinSource(timeout: settings.cheonjiinTimeout)
         case .danmoeum:
             return DanmoeumSource(timeout: settings.danmoeumTimeout)
+        case .naratgeul:
+            return NaratgeulSource()   // 연타 시간 없음 — 획추가·쌍자음은 키로 한다
         }
     }
 

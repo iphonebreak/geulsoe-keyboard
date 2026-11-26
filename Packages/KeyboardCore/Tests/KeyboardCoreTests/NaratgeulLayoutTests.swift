@@ -170,9 +170,9 @@ struct NaratgeulLayoutTests {
         #expect(language.event == .toggleLanguage && language.label == "ABC" && language.labelSize == 12)
     }
 
-    @Test("격자 자판 술어 — 이 단계에서는 천지인만, 숫자 줄·길게 누르기 기호 예외가 술어 하나를 따른다")
+    @Test("격자 자판 술어 — 천지인과 나랏글, 숫자 줄·길게 누르기 기호 예외가 술어 하나를 따른다")
     func bareGridPredicate() {
-        #expect(LayoutDefinition.bareGridLayouts == [.cheonjiin])
+        #expect(LayoutDefinition.bareGridLayouts == [.cheonjiin, .naratgeul])
         for hangul in HangulLayout.allCases {
             let base = LayoutDefinition.layout(for: .hangul, hangulLayout: hangul)
             let numbered = LayoutDefinition.layout(for: .hangul, hangulLayout: hangul, numberRow: true)
@@ -182,6 +182,30 @@ struct NaratgeulLayoutTests {
             let alternates = { (layout: LayoutDefinition) in layout.rows.flatMap { $0 }.filter { $0.alternate != nil }.count }
             #expect((numbered.rows.count == base.rows.count + 1) == !isBareGrid, "\(hangul) 숫자 줄")
             #expect((alternates(symbols) > alternates(base)) == !isBareGrid, "\(hangul) 길게 누르기 기호")
+        }
+    }
+
+    // MARK: 진입점(설계 5단계)
+
+    @Test("진입점 — 자판 고르기가 나랏글 배열을 내고, 화면에 나가는 두 경로(지구본 제거·한영 합치기) 모두 4행이 [획추가][ㅡ][쌍자음][123½][한영½]")
+    func entryPointLayout() {
+        #expect(LayoutDefinition.layout(for: .hangul, hangulLayout: .naratgeul) == layout)
+        for (globe, merge) in [(false, false), (true, true)] {
+            let shown = LayoutDefinition.layout(
+                for: .hangul, hangulLayout: .naratgeul, numberRow: true, inputModeSwitchKey: globe,
+                longPressSymbols: true, mergesGlobeIntoLanguageKey: merge)
+            #expect(shown.rows.count == 4, "숫자 줄 없음 — globe \(globe)")
+            #expect(shown.rows.last?.map(\.id) == ["ng-획", "ng-ㅡ", "ng-쌍", "symbols", "language"], "globe \(globe)")
+            #expect(shown.alignsColumns, "globe \(globe)")
+            #expect(shown.rows.flatMap { $0 }.filter { $0.alternate != nil }.isEmpty, "길게 누르기 기호 없음 — globe \(globe)")
+        }
+    }
+
+    @Test("진입점 — 영어·기호 자판은 다른 한글 자판일 때와 같다")
+    func entryPointOtherModesUnchanged() {
+        for mode in [InputMode.english, .symbols, .symbolsAlternate, .keypadPad(page: 0), .numberPad(.plain)] {
+            #expect(LayoutDefinition.layout(for: mode, hangulLayout: .naratgeul, letterMode: .hangul)
+                    == LayoutDefinition.layout(for: mode, hangulLayout: .dubeolsik, letterMode: .hangul), "\(mode)")
         }
     }
 }

@@ -449,12 +449,15 @@ public enum HangulLayout: String, Codable, CaseIterable, Sendable {
     case dubeolsik
     case cheonjiin
     case danmoeum
+    /// 나랏글(v1.5.0, 설계 `docs/design-reviews/naratgeul.md`) — 4x4 격자, 획추가·쌍자음 키. 저장 원시값 `naratgeul`(바꾸면 고른 사용자의 설정이 두벌식으로 돌아간다)
+    case naratgeul
 
     public var displayName: String {
         switch self {
         case .dubeolsik: "두벌식"
         case .cheonjiin: "천지인"
         case .danmoeum: "단모음"
+        case .naratgeul: "나랏글"
         }
     }
 

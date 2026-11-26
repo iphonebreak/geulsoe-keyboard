@@ -311,6 +311,7 @@ extension ExitTraceMode {
             case .dubeolsik: self = .dubeolsik
             case .cheonjiin: self = .cheonjiin
             case .danmoeum: self = .danmoeum
+            case .naratgeul: self = .naratgeul
             }
         case .english: self = .english
         case .symbols, .symbolsAlternate: self = .symbols
@@ -323,7 +324,7 @@ extension ExitTraceMode {
     var enteringTransition: ExitTraceTransition {
         switch self {
         case .english: .toEnglish
-        case .dubeolsik, .cheonjiin, .danmoeum: .toHangul
+        case .dubeolsik, .cheonjiin, .danmoeum, .naratgeul: .toHangul
         case .symbols, .keypadSymbols: .toSymbols
         case .numberPad, .keypadNumber: .toNumberPad
         case .unknown: .none

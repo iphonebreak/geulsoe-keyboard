@@ -487,6 +487,10 @@ struct ExitTraceRecorderTests {
     @Test("입력 모드를 기록용 자판 종류로 옮긴다")
     func modeMapping() {
         #expect(ExitTraceMode(inputMode: .hangul, hangulLayout: .danmoeum) == .danmoeum)
+        #expect(ExitTraceMode(inputMode: .hangul, hangulLayout: .naratgeul) == .naratgeul)   // 나랏글 결정 D1
+        #expect(ExitTraceMode(inputMode: .english, hangulLayout: .naratgeul) == .english)
+        #expect(ExitTraceMode.naratgeul.enteringTransition == .toHangul)
+        #expect(ExitTraceMode.naratgeul.rawValue == "naratgeul")
         #expect(ExitTraceMode(inputMode: .english, hangulLayout: .dubeolsik) == .english)
         #expect(ExitTraceMode(inputMode: .symbolsAlternate, hangulLayout: .dubeolsik) == .symbols)
         #expect(ExitTraceMode(inputMode: .keypadPad(page: 0), hangulLayout: .dubeolsik) == .keypadNumber)

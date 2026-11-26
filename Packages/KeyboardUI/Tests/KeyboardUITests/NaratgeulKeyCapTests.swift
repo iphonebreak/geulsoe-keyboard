@@ -81,7 +81,7 @@ struct NaratgeulKeyCapTests {
         var checked = 0
         var mismatches: [String] = []
         for mode in modes {
-            for hangul in HangulLayout.allCases {
+            for hangul in HangulLayout.allCases where hangul != .naratgeul {   // 나랏글은 위 시험이 따로 본다
                 for numberRow in [false, true] {
                     for globe in [true, false] {
                         for merge in [false, true] {

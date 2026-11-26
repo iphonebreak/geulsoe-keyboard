@@ -7,7 +7,7 @@ import Testing
 /// 예전에는 `activeHangulLayout`·`enabledHangulLayouts`에 모르는 값이 있으면 디코딩이 throw했고, 조립 지점의 `try?`가
 /// **설정 전체를 기본값으로** 돌렸다(채움글·도구 순서·테마 등 전부). 나랏글을 고른 사용자가 진입점을 뺀 판으로 업데이트되면
 /// 이 길을 탄다. 이제 모르는 값이면 **그 필드만** 기본값이고, 배열은 모르는 원소만 버린다.
-/// 「모르는 값」 시험은 앞으로도 생기지 않을 `sebeolsik` 등으로 한다(나랏글은 진입점 단계에서 아는 값이 된다).
+/// 「모르는 값」 시험은 앞으로도 생기지 않을 `sebeolsik` 등으로 한다(나랏글은 진입점 단계부터 아는 값이다 — 아래 마지막 시험).
 @Suite("자판 저장값 — 모르는 값에도 설정이 살아남는다")
 struct HangulLayoutDecodeTests {
 
@@ -97,5 +97,17 @@ struct HangulLayoutDecodeTests {
         let decoded = try JSONDecoder().decode(KeyboardSettings.self, from: Data("{}".utf8))
         #expect(decoded.activeHangulLayout == .dubeolsik)
         #expect(decoded.enabledHangulLayouts == [.dubeolsik])
+    }
+
+    @Test("나랏글은 아는 값 — 원시값 naratgeul로 저장하고 그대로 읽는다, 이름은 '나랏글'")
+    func naratgeulRoundTrip() throws {
+        #expect(HangulLayout.naratgeul.rawValue == "naratgeul")
+        #expect(HangulLayout.naratgeul.displayName == "나랏글")
+        #expect(HangulLayout.allCases.last == .naratgeul, "설정 화면 고르기 칸의 마지막")
+        var settings = Self.customized
+        settings.activeHangulLayout = .naratgeul
+        settings.enabledHangulLayouts = [.naratgeul, .dubeolsik]
+        let decoded = try JSONDecoder().decode(KeyboardSettings.self, from: JSONEncoder().encode(settings))
+        #expect(decoded == settings)
     }
 }

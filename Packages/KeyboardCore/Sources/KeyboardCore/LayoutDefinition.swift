@@ -249,7 +249,7 @@ public struct LayoutDefinition: Equatable, Sendable {
     /// - 키 id의 꼬리가 그대로 `NaratgeulSource` 키다(`ng-ㅏㅓ` → `ㅏㅓ`, `ng-획` → `획`). 글자 키 12개 = `NaratgeulSource.letterKeys`.
     /// - 획추가·쌍자음은 **기능 면이면서 글자 이벤트**를 내는 첫 키다 — 확대 미리보기 대상이다(KeyboardUI `KeyCapPreviewRule`).
     /// - **열 정렬**: 마지막 열만 반폭으로 나눠도 ㄱ·ㄹ·ㅅ·획추가의 열 경계가 같은 x에 온다.
-    /// - 숫자 줄·길게 눌러 기호 없음(천지인과 같은 격자 자판 예외 — `bareGridLayouts`, 진입점 단계에서 더한다).
+    /// - 숫자 줄·길게 눌러 기호 없음(천지인과 같은 격자 자판 예외 — `bareGridLayouts`).
     public static let naratgeul: LayoutDefinition = {
         func jamo(_ key: String) -> Key {
             Key(id: "ng-\(key)", label: key, event: .character(key), labelSize: 28)
@@ -583,8 +583,8 @@ public struct LayoutDefinition: Equatable, Sendable {
 
     /// **격자 자판** — 숫자 줄·길게 눌러 기호를 붙이지 않는 한글 자판. 4열 격자는 숫자 줄이 붙으면 5행이 되고 글자 키에
     /// 10열 기호 표가 맞지 않는다. 예전에는 이 예외가 `hangulLayout == .cheonjiin` 비교 두 줄로 흩어져 있었다 — 한 집합으로 묶는다.
-    /// 나랏글은 진입점 단계(`HangulLayout.naratgeul`)에서 여기에 더한다(설계 `naratgeul.md` 1-4절)
-    static let bareGridLayouts: Set<HangulLayout> = [.cheonjiin]
+    /// 천지인과 나랏글(설계 `naratgeul.md` 1-4절)
+    static let bareGridLayouts: Set<HangulLayout> = [.cheonjiin, .naratgeul]
 
     /// 모드에 맞는 자판을 고른다. 한글 자판은 활성 배열에 따라 달라진다.
     /// - Parameters:
@@ -613,6 +613,7 @@ public struct LayoutDefinition: Equatable, Sendable {
             case .dubeolsik: base = .dubeolsik
             case .cheonjiin: base = .cheonjiin
             case .danmoeum: base = .danmoeum
+            case .naratgeul: base = .naratgeul
             }
         case .english:
             base = .qwerty

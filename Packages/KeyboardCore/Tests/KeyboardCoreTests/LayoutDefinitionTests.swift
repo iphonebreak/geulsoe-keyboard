@@ -634,7 +634,8 @@ struct KeypadLayoutTests {
             for mode in [InputMode.hangul, .english, .symbols, .symbolsAlternate] {
                 let layout = LayoutDefinition.layout(for: mode, hangulLayout: hangul, inputModeSwitchKey: globe)
                 let space = try #require(layout.rows.flatMap { $0 }.first { $0.event == .space })
-                let expected: String? = (mode == .hangul && hangul == .cheonjiin) ? "space" : nil
+                // 격자 자판(천지인·나랏글)의 한 칸 스페이스는 원래 ␣ 아이콘이다
+                let expected: String? = (mode == .hangul && LayoutDefinition.bareGridLayouts.contains(hangul)) ? "space" : nil
                 #expect(space.symbol == expected, "\(mode) \(hangul) — 불변")
             }
         }
@@ -819,7 +820,9 @@ struct KeypadLayoutTests {
                             let layout = LayoutDefinition.layout(
                                 for: mode, hangulLayout: hangul, numberRow: true, inputModeSwitchKey: globe,
                                 punctuation: punctuation, longPressSymbols: true, letterMode: letterMode)
-                            #expect(!layout.alignsColumns, "\(mode) \(hangul) — 기존 자판은 그대로")
+                            // 나랏글 문자 자판만 열 정렬을 켠다(설계 1-4절) — 그 밖의 자판은 그대로
+                            let aligns = mode == .hangul && hangul == .naratgeul
+                            #expect(layout.alignsColumns == aligns, "\(mode) \(hangul)")
                         }
                     }
                 }
