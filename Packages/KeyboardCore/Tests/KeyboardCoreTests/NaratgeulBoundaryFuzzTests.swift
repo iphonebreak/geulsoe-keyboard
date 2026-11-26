@@ -16,7 +16,9 @@ import Testing
 ///
 /// iOS에는 조합 영역이 없다(지우고 다시 넣는다) — 안드로이드의 「조합 중 deleteBefore 0」·「페이지가 본 중간 상태」는
 /// ③(직전 조합 글자 수만 지움 · 연산 2개 이하)으로 옮겼다. 외부 커서 이동은 조립 지점처럼 새 문맥으로 sync한다 — 새 커서 앞이
-/// 우리 조합 글자로 끝나는 자리면 메아리 규칙이 조합을 이어 간다(알려진 동작). 그 우연 일치 이동은 따로 세어 실제로 밟았는지 본다.
+/// 우리 조합 글자로 끝나는 자리(우연 일치)면, 그 자리가 지금 치던 같은 줄의 앞쪽일 때 조합을 끊는다(v1.5.0 — `CursorMoveEchoTests`).
+/// 다른 줄·반복 글 같은 자리는 메아리와 구별하지 못해 잇는다(알려진 한계). 시험은 실제로 옮긴 것을 알므로 끊은 수와 이은 수를 세고
+/// 끊는 쪽을 실제로 밟았는지 본다. ⑥ 커서를 옮기지 않은 메아리 sync는 조합 여부를 바꾸지 않는다.
 @MainActor
 @Suite("나랏글 보류 중 경계 무작위")
 struct NaratgeulBoundaryFuzzTests {
@@ -86,7 +88,8 @@ struct NaratgeulBoundaryFuzzTests {
         var scheduled: [String] = []
         var pendingBoundaries = 0
         var letterKeys = 0
-        var coincidentMoves = 0
+        var coincidentResets = 0
+        var coincidentMisses = 0
 
         init(seed: Int) {
             self.seed = seed
@@ -159,18 +162,24 @@ struct NaratgeulBoundaryFuzzTests {
         case .cursorMove:
             let target = random.int(below: run.document.characters.count + 1)
             let composing = run.composingLength
-            // 우연 일치(다른 자리 ∧ 조합 중 ∧ 새 커서 앞 글이 조합 글로 끝남) — 메아리 규칙이 조합을 이어 간다. 옮기고 수만 센다
-            if target != run.document.cursor, composing > 0 {
-                let composingText = String(beforeCursor.suffix(composing))
-                if String(run.document.characters[0..<target]).hasSuffix(composingText) { run.coincidentMoves += 1 }
-            }
+            let composingText = String(beforeCursor.suffix(composing))
+            let moved = target != run.document.cursor && composing > 0
             run.document.moveCursor(to: target)
+            // 우연 일치(실제로 다른 자리 ∧ 조합 중 ∧ 새 커서 앞 문맥이 조합 글로 끝남) — 시험은 옮긴 것을 안다. 끊으면 고친 결함, 이으면 알려진 한계
+            let coincident = moved && run.document.textBeforeCursor().hasSuffix(composingText)
             run.resync()
+            if coincident {
+                if controller.isComposing { run.coincidentMisses += 1 } else { run.coincidentResets += 1 }
+            }
         case .toggleLanguage: controller.handle(.toggleLanguage)
         case .symbols: controller.handle(.symbols)
         case .syncNil: controller.syncWithDocument(documentTail: nil)
         case .commitComposition: controller.commitComposition()
-        case .echoSync: run.resync()
+        case .echoSync:
+            // ⑥ 우리 편집의 메아리는 조합을 끊지 않는다 — 커서 이동 판정이 메아리를 잘못 버리면 여기서 걸린다
+            let wasComposing = controller.isComposing
+            run.resync()
+            #expect(controller.isComposing == wasComposing, "시드 \(run.seed) 메아리 sync가 조합을 끊었다 (최근 \(run.history))")
         }
         return before
     }
@@ -256,18 +265,21 @@ struct NaratgeulBoundaryFuzzTests {
     func boundaryInvariantsHold() {
         var pendingBoundaries = 0
         var letterKeys = 0
-        var coincidentMoves = 0
+        var coincidentResets = 0
+        var coincidentMisses = 0
         for seed in 1...Self.seeds {
             var random = SplitMix64(seed: UInt64(seed) &* 7919 &+ UInt64("NARATGEUL".count))
             let run = Run(seed: seed)
             for index in 0..<Self.steps { Self.step(run, &random, step: index) }
             pendingBoundaries += run.pendingBoundaries
             letterKeys += run.letterKeys
-            coincidentMoves += run.coincidentMoves
+            coincidentResets += run.coincidentResets
+            coincidentMisses += run.coincidentMisses
         }
-        // 시험이 겨냥한 경로를 실제로 밟았는가 — 보류 중 경계가 시드당 평균 여러 번, 메아리 우연 일치 이동도 한 번 이상
+        // 시험이 겨냥한 경로를 실제로 밟았는가 — 보류 중 경계가 시드당 평균 여러 번, 조합을 끊는 우연 일치 이동도 한 번 이상
+        // (알려진 한계로 잇는 이동은 개수를 요구하지 않는다 — 한계 목록은 `InputController.isCursorMove` 주석)
         #expect(pendingBoundaries >= Self.seeds * Self.minPendingBoundariesPerSeed, "보류 중 경계 \(pendingBoundaries)번 — 너무 적다")
         #expect(letterKeys >= Self.seeds * Self.steps / 2, "글자 키 \(letterKeys)번")
-        #expect(coincidentMoves >= 1, "우연 일치 커서 이동 \(coincidentMoves)번 — 메아리 경로를 밟지 않았다")
+        #expect(coincidentResets >= 1, "조합을 끊는 우연 일치 커서 이동 \(coincidentResets)번 — 그 경로를 밟지 않았다 (한계로 이은 이동 \(coincidentMisses)번)")
     }
 }

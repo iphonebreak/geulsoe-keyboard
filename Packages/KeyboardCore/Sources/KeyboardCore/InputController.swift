@@ -357,15 +357,19 @@ public final class InputController {
     ///   있으면 꼬리를 여기서 **다시 세운다** — 호스트가 우리 백스페이스에 반응해 보내는
     ///   textDidChange가 꼬리를 날려 "…3절"의 "절"을 지웠다 다시 치면 채움글이 안 뜨던 문제
     ///   (2026-09-03). 문서가 우리 조합 글자로 끝나 있으면(= 우리 편집의 메아리) 조합 상태도
-    ///   유지한다. 문서에서 가져온 꼬리 끝 단어는 사용자가 이 키보드로 친 것이 아닐 수 있어
+    ///   유지한다 — 단 손으로 커서를 같은 줄 앞쪽의 같은 글자 뒤로 옮긴 것이면 끊는다(v1.5.0, `isCursorMove`).
+    ///   문서에서 가져온 꼬리 끝 단어는 사용자가 이 키보드로 친 것이 아닐 수 있어
     ///   다음 구분자까지 학습을 막는다.
     public func syncWithDocument(documentTail: String? = nil) {
         // 연타는 **메아리만** 봐준다(사장님 결정 2026-09-28) — 연타 두 번째부터는 ⌫ 1 + 삽입이라, 우리 ⌫에 반응해
         // textDidChange를 보내는 호스트(아래 주석)에서 끊으면 세 번째 탭이 새 「.」가 된다. 문서가 **방금 넣은 연타
         // 글자로 끝나면** 우리 편집의 메아리로 보고 이어 간다(조합 글자 메아리 규칙과 같은 모양). nil(커서 도구)이나
-        // 다른 끝이면 끊는다. 알려진 부작용: 0.8초 안에 손으로 커서를 **같은 기호 바로 뒤**로 옮기면 그 기호가 바뀐다.
-        let keptMultiTap = multiTapState.flatMap { state in
-            documentTail?.hasSuffix(state.characters[state.index]) == true ? state : nil
+        // 다른 끝이면 끊는다. 손으로 커서를 같은 줄 앞쪽의 **같은 기호 바로 뒤**로 옮겼으면 끊는다(v1.5.0 — 전에는 옮긴 자리의
+        // 기호가 바뀌었다). 판정과 남은 한계는 `isCursorMove` 주석
+        let keptMultiTap = multiTapState.flatMap { state -> (characters: [String], index: Int, time: TimeInterval)? in
+            guard let documentTail, documentTail.hasSuffix(state.characters[state.index]),
+                  !isCursorMove(documentTail: documentTail, tracked: committedTail) else { return nil }
+            return state
         }
         defer { multiTapState = keptMultiTap }
         // B2-A — 문맥 sync가 오면(메아리·커서 이동·필드 전환·secure 진입·등장) 기억을 버린다. 문서가 오면 문서가 답이고,
@@ -375,10 +379,14 @@ public final class InputController {
         newlineEvidence = nil
         let composing = automaton.composingText + hangulSource.pendingText
         if let documentTail, !composing.isEmpty, documentTail.hasSuffix(composing) {
-            // 문서 = 확정 + 우리 조합 그대로. 상태는 살리고 확정 꼬리만 문서 기준으로 보정한다
-            (committedTail, committedTailIsTruncated) = Self.tailLine(of: String(documentTail.dropLast(composing.count)),
-                                                                      limit: committedTailLimit)
-            return
+            // 문서 = 확정 + 우리 조합 그대로. 상태는 살리고 확정 꼬리만 문서 기준으로 보정한다.
+            // ★ 단, 손으로 커서를 같은 줄 앞쪽의 **같은 글자 바로 뒤**로 옮긴 것이면 메아리가 아니다(v1.5.0) — 이어 가면 다음 자모가
+            //   옮긴 자리의 앞 글자를 지우고 합쳐 넣는다(「나가 다 가」에서 첫 「가」 뒤로 옮기고 ㄴ → 「나간 다 가」). 그때는 아래 리셋 길로 간다
+            if !isCursorMove(documentTail: documentTail, tracked: committedTail + composing) {
+                (committedTail, committedTailIsTruncated) = Self.tailLine(of: String(documentTail.dropLast(composing.count)),
+                                                                          limit: committedTailLimit)
+                return
+            }
         }
         // ★ 조합 글자가 없는 메아리(리뷰 반영 2026-11-26) — 문서 마지막 줄 끝이 **지금 추적 중인 꼬리와 같으면** 우리 편집의 메아리로 보고
         //   학습 상태(두 막음 깃발·`suppressesNextWordCommit`·공백 기억)를 **새로 계산하지 않고 그대로 둔다.** 영어 모드엔 조합 글자가 없어
@@ -417,11 +425,39 @@ public final class InputController {
         if documentTail != nil { updateAutoCapitalization() }
     }
 
+    /// 꼬리가 잘렸을 때 「같은 줄 앞쪽」 증거로 보는 가장 짧은 겹침 — 새 커서 앞 줄 끝이 꼬리의 앞부분 이만큼 이상과 같아야 한다.
+    /// 짧으면(1~2자) 거절·변형 뒤 문서 끝이 꼬리 첫머리와 우연히 같아 조합을 끊을 수 있다
+    private static let truncatedMoveEvidenceLength = 3
+
+    /// 문서 끝이 우리 조합·연타 글자로 끝나는데도 이 sync를 **손으로 커서를 옮긴 것**으로 볼까(v1.5.0, 리뷰 반영).
+    /// `documentTail`은 새 커서 앞 문맥(그 글자로 끝남), `tracked`는 추적 중인 같은 자리의 글(확정 꼬리 + 조합 글자, 연타면 확정 꼬리).
+    /// 둘 다 참일 때만 옮긴 것이다:
+    /// ① **확실히 다르다** — 새 커서 앞 줄과 `tracked`가 서로의 끝이 아니다. 문서 쪽이 짧으면 호스트가 문맥을 짧게 준 것이고,
+    ///    `tracked` 쪽이 짧으면 우리가 앞을 모르는 것이다(sync(nil)·잘림) — 옮겼다는 증거가 아니다.
+    /// ② **같은 줄 앞쪽이라는 증거** — 꼬리 앞을 버리지 않았으면 새 커서 앞 줄이 `tracked`의 진짜 앞부분이고, 버렸으면 새 커서 앞 줄 끝이
+    ///    `tracked`의 앞부분 `truncatedMoveEvidenceLength`자 이상과 같다.
+    /// ②가 없는 어긋남은 호스트가 우리가 넣은 글을 **거절하거나 바꿔 넣은** 것일 수 있다(공백·이모지를 막는 입력란, 따옴표 변환) —
+    /// 거기서 끊으면 거절될 때마다 다음 글자의 조합이 깨진다(천지인은 ㆍ가 글자로 남는다). 그래서 이어 가고 꼬리만 문서로 고친다.
+    /// 알려진 한계(메아리로 본다): 다른 줄로 옮김, 옮긴 자리 앞이 `tracked`의 끝과 같은 꼴(「나가 나가」의 앞 「나가」 뒤), 앞을 모르는 꼬리,
+    /// 잘린 꼬리의 첫 두 글자 안쪽. 안드로이드는 편집기의 조합 영역 보고로 가린다(`d7d76dd`) — iOS 프록시에는 그 보고가 없다
+    private func isCursorMove(documentTail: String, tracked: String) -> Bool {
+        let line = Self.lastLine(of: documentTail)
+        if line.hasSuffix(tracked) || tracked.hasSuffix(line) { return false }
+        if !committedTailIsTruncated { return tracked.hasPrefix(line) }
+        let minimum = Self.truncatedMoveEvidenceLength
+        guard tracked.count > minimum else { return false }
+        return (minimum..<tracked.count).contains { line.hasSuffix(String(tracked.prefix($0))) }
+    }
+
+    private static func lastLine(of text: String) -> String {
+        String(text.split(separator: "\n", omittingEmptySubsequences: false).last ?? "")
+    }
+
     /// 문서 꼬리에서 마지막 줄의 끝 `limit`자 — 단축어는 줄을 넘지 않는다는 규칙과 일치.
     /// `truncated`는 마지막 줄이 `limit`자를 넘어 앞을 버렸는가(채움글 단어 경계).
     private static func tailLine(of text: String, limit: Int) -> (tail: String, truncated: Bool) {
-        let lastLine = text.split(separator: "\n", omittingEmptySubsequences: false).last ?? ""
-        return (String(lastLine.suffix(limit)), lastLine.count > limit)
+        let line = lastLine(of: text)
+        return (String(line.suffix(limit)), line.count > limit)
     }
 
     // MARK: - 문자
