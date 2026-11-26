@@ -291,4 +291,67 @@ struct LayoutTableTests {
         harness.type("ㅏ")
         #expect(harness.displayed == "가", "백스페이스 뒤 연타 상태는 리셋 — 승격되지 않는다")
     }
+
+    // MARK: - 나랏글
+    //
+    // 삼성 나랏글 방식 — 자음 6 · 모음 4 · 획추가 · 쌍자음. 키 이름이 여러 글자(ㅏㅓ·획)라 **키 열 하니스**
+    // (`typeKeys` — 공백으로 나눈 키 이름)로 친다. 시간 제한이 없다. 삼성 실측 기준표 444행 전체는 KeyboardCore
+    // `NaratgeulTableTests`가 돌린다 — 여기는 대표 사례만 둔다(설계 docs/design-reviews/naratgeul.md 사용자 시나리오).
+
+    @Test("naratgeul 기본 조합과 획·쌍", arguments: [
+        TypingCase("ㄱ 획", "ㅋ", "획추가 — 초성"),
+        TypingCase("ㄱ 쌍", "ㄲ", "쌍자음 — 초성"),
+        TypingCase("ㄱ 획 획", "ㄱ", "획 순환 ㄱ↔ㅋ"),
+        TypingCase("ㄴ 획 획 획", "ㄴ", "획 순환 ㄴ→ㄷ→ㅌ→ㄴ"),
+        TypingCase("ㅇ ㅗㅜ ㅏㅓ", "와", "ㅗ + ㅏㅓ = ㅘ"),
+        TypingCase("ㅇ ㅏㅓ ㅏㅓ", "어", "ㅏㅓ 두 번 = ㅓ"),
+        TypingCase("ㅇ ㅏㅓ 획", "야", "모음 획추가 ㅏ→ㅑ"),
+        TypingCase("ㅇ ㅡ ㅣ", "의", "ㅡ + ㅣ = ㅢ"),
+        TypingCase("ㅇ ㅏㅓ ㄴ ㄴ ㅏㅓ ㅏㅓ 획 ㅇ ㅇ 획 ㅏㅓ ㅅ ㅏㅓ ㅏㅓ ㅣ ㅇ ㅗㅜ 획", "안녕하세요", "문장 하나"),
+    ])
+    func naratgeulBasic(testCase: TypingCase) {
+        var harness = TypingHarness(source: NaratgeulSource())
+        harness.typeKeys(testCase.keys)
+        #expect(harness.finish() == testCase.expected, "\(testCase)")
+    }
+
+    @Test("naratgeul 겹받침 — 보류 뒤 획으로 병합", arguments: [
+        TypingCase("ㅇ ㅏㅓ ㄴ ㅅ 획", "앉", "ㄴ + ㅅ(보류) + 획 = ㄵ"),
+        TypingCase("ㅇ ㅏㅓ ㄴ ㅇ 획", "않", "ㄴ + ㅇ(보류) + 획 = ㄶ"),
+        TypingCase("ㅁ ㅏㅓ ㄴ ㅇ 획", "많", "ㄶ"),
+        TypingCase("ㅅ ㅣ ㄹ ㅇ 획", "싫", "ㄹ + ㅇ(보류) + 획 = ㅀ"),
+        TypingCase("ㄴ 획 ㅏㅓ ㄹ ㅇ 획", "닳", "ㅀ"),
+        TypingCase("ㅇ 획 ㅏㅓ ㄹ ㄴ 획 획", "핥", "ㄹ + ㄴ(보류) + 획 두 번 = ㄾ"),
+        TypingCase("ㅇ ㅣ ㄹ ㄱ", "읽", "ㄹ + ㄱ은 바로 ㄺ — 보류 없음"),
+        TypingCase("ㅇ ㅏㅓ ㄴ ㅅ", "안ㅅ", "보류 글자는 확정 때 글자 그대로 남는다"),
+        TypingCase("ㅇ ㅏㅓ ㄴ ㅅ ㅏㅓ", "안사", "보류 + 모음 = 다음 글자"),
+        TypingCase("ㅇ ㅏㅓ ㄴ ㅅ ⌫", "안", "보류 ⌫ = 보류만 지우고 조합을 끝낸다"),
+    ])
+    func naratgeulCompoundFinals(testCase: TypingCase) {
+        var harness = TypingHarness(source: NaratgeulSource())
+        harness.typeKeys(testCase.keys)
+        #expect(harness.finish() == testCase.expected, "\(testCase)")
+    }
+
+    @Test("naratgeul 보류 표시 — 조합 글자 뒤에 보류 글자가 보인다")
+    func naratgeulHoldDisplay() {
+        var harness = TypingHarness(source: NaratgeulSource())
+        harness.typeKeys("ㅇ ㅏㅓ ㄴ ㅅ")
+        #expect(harness.displayed == "안ㅅ")
+        harness.typeKeys("획")
+        #expect(harness.displayed == "앉")
+        harness.typeKeys("획")
+        #expect(harness.displayed == "안ㅊ", "겹받침에 다시 획 = 되돌리고 바꾼 자음을 보류")
+        harness.typeKeys("⌫")
+        #expect(harness.displayed == "안")
+        harness.typeKeys("ㅅ 획")
+        #expect(harness.displayed == "안ㅈ", "⌫로 조합이 끝나 앞 글자와 다시 합치지 않는다")
+    }
+
+    @Test("naratgeul 무동작 — 조합이 없을 때 획·쌍은 글자를 넣지 않는다")
+    func naratgeulIgnoredKeys() {
+        var harness = TypingHarness(source: NaratgeulSource())
+        harness.typeKeys("획 쌍 ㅇ ㅏㅓ ␣ 획 쌍 ㄴ ㅏㅓ 쌍")
+        #expect(harness.finish() == "아 나")
+    }
 }

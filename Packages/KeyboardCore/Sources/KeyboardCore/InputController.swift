@@ -236,6 +236,15 @@ public final class InputController {
     // MARK: - 키 이벤트
 
     public func handle(_ event: KeyEvent) {
+        // 한글 자판의 글자 키는 소스 판단을 **먼저** 받는다 — 「무동작」(나랏글 획·쌍이 바꿀 것이 없을 때)이면 여기서 끝내고
+        // 더블스페이스 연쇄·연타·⏎ 기억·학습 억제·시프트·자동 대문자·문서 변경 번호를 건드리지 않는다(설계 naratgeul.md 3-3절).
+        // 소스 판단은 문서를 건드리지 않으므로 순서를 앞당겨도 세 자판의 결과는 같다(`ThreeLayoutControllerGoldenTests`)
+        var accepted: AcceptedHangulKey?
+        if case .character(let key) = event, mode == .hangul {
+            let result = acceptHangulKey(key)
+            if result.isIgnored { return }
+            accepted = result
+        }
         // 스페이스가 아닌 모든 이벤트는 더블스페이스 연쇄를 끊는다
         if case .space = event {} else { lastSpaceTimestamp = nil }
         // 연타 키가 아닌 모든 이벤트는 연타를 끊는다(모드 전환·페이지 넘김·⌫ 포함)
@@ -246,7 +255,7 @@ public final class InputController {
         let newlineEvidence = self.newlineEvidence
         self.newlineEvidence = nil
         switch event {
-        case .character(let key): handleCharacter(key)
+        case .character(let key): handleCharacter(key, accepted: accepted)
         case .backspace: handleBackspace(returnSnapshot: returnSnapshot, newlineEvidence: newlineEvidence)
         case .space: handleSpace()
         case .return:
@@ -382,10 +391,10 @@ public final class InputController {
 
     // MARK: - 문자
 
-    private func handleCharacter(_ key: String) {
+    private func handleCharacter(_ key: String, accepted: AcceptedHangulKey?) {
         suppressesNextWordCommit = false
         switch mode {
-        case .hangul: handleHangulKey(key)
+        case .hangul: handleHangulKey(key, accepted: accepted ?? acceptHangulKey(key))
         case .english: handleEnglishKey(key)
         case .symbols, .symbolsAlternate, .numberPad, .keypadPad:
             commitComposition()
@@ -394,14 +403,32 @@ public final class InputController {
         }
     }
 
-    private func handleHangulKey(_ key: String) {
+    /// 한글 자판 키 하나를 소스에 넘긴 결과 — 시프트로 승격한 키·입력 시각·이벤트. 메모리에만 있고 내보내지 않는다(보안 규칙)
+    private struct AcceptedHangulKey {
+        let effectiveKey: String
+        let timestamp: TimeInterval
+        let events: [JamoEvent]
+
+        /// 무동작 — 소스 계약상 `.ignored`는 다른 이벤트와 함께 오지 않는다
+        var isIgnored: Bool { !events.isEmpty && events.allSatisfy { $0 == .ignored } }
+    }
+
+    /// 키를 소스에 넘긴다 — 넘기기 **직전마다** 지금 조합 문맥을 알려 준다(`JamoSource.onContext` — 나랏글만 쓴다, 다른 자판은 무시).
+    /// 시프트는 여기서 소비하지 않는다(무동작 키가 시프트를 끄지 않게 — 소비는 `handleHangulKey`).
+    private func acceptHangulKey(_ key: String) -> AcceptedHangulKey {
         // 시프트 once면 대문자 키로 승격 (두벌식 쌍자음/복모음 키. 한글 자모 키는 불변).
         // 다문자 키(문장부호 키 길게 누르기 ".com")는 그대로 — 자모가 아니라 아래에서 바로 들어간다
         let effectiveKey = (shift != .off && key.count == 1) ? key.uppercased() : key
+        let timestamp = clock()
+        hangulSource.onContext(JamoContext.of(automaton.composingText))
+        return AcceptedHangulKey(effectiveKey: effectiveKey, timestamp: timestamp,
+                                 events: hangulSource.accept(key: effectiveKey, at: timestamp))
+    }
+
+    private func handleHangulKey(_ key: String, accepted: AcceptedHangulKey) {
         if shift == .once { shift = .off }
 
-        let timestamp = clock()
-        let events = hangulSource.accept(key: effectiveKey, at: timestamp)
+        let events = accepted.events
         guard !events.isEmpty else {
             // 자모가 아닌 키 — 조합을 끝내고 그대로 넣는다
             commitComposition()
@@ -414,8 +441,12 @@ public final class InputController {
                 keystrokeLog.removeAll()
                 keystrokeLogOverflowed = true
             } else {
-                keystrokeLog.append((effectiveKey, timestamp))
+                keystrokeLog.append((accepted.effectiveKey, accepted.timestamp))
             }
+        }
+        if hangulSource.coalescesKeyOutput {
+            applyCoalesced(events)
+            return
         }
         for event in events {
             switch event {
@@ -423,11 +454,37 @@ public final class InputController {
                 apply(automaton.input(jamo))
             case .replaceLast(let jamo):
                 apply(automaton.replaceLast(jamo))
-            case .pendingChanged:
-                // 자모는 그대로, 표시(pending 문자)만 갱신한다
+            case .revertLastJamo:
+                // 조합 중 글자의 마지막 자모를 오토마타의 기존 ⌫ 단계로 되돌린다(앉 → 안). 조합이 없으면 문서를 지우지 않는다
+                if automaton.isComposing { apply(automaton.backspace()) }
+            case .pendingChanged, .holdChanged:
+                // 자모는 그대로, 표시(pending·보류 글자)만 갱신한다
                 apply(AutomatonOutput(committed: "", composing: automaton.composingText))
+            case .ignored:
+                break
             }
         }
+    }
+
+    /// 한 키의 이벤트를 **모두 오토마타에 먹인 뒤** 「확정분 합계 + 마지막 조합」을 `apply` 한 번으로 낸다 — 지우기 묶음 ≤ 1 · 넣기 ≤ 1
+    /// (`JamoSource.coalescesKeyOutput`인 자판만 온다 — 나랏글). 오토마타 연산 순서는 이벤트별 반영과 같아 최종 문서·꼬리·조합 상태가 같고,
+    /// 줄어드는 것은 호스트가 보는 중간 상태다(보류 해제 `안ㅅ + ㅏ`: `⌫2 안ㅅ ⌫1 사` → `⌫2 안사`).
+    /// 되돌리기는 조합 중에만 부르므로 문서 글자를 지우는 출력(`deletesBackward`)은 나오지 않는다.
+    private func applyCoalesced(_ events: [JamoEvent]) {
+        var committed = ""
+        for event in events {
+            let step: AutomatonOutput?
+            switch event {
+            case .emit(let jamo): step = automaton.input(jamo)
+            case .replaceLast(let jamo): step = automaton.replaceLast(jamo)
+            case .revertLastJamo: step = automaton.isComposing ? automaton.backspace() : nil
+            case .pendingChanged, .holdChanged, .ignored: step = nil
+            }
+            guard let step else { continue }
+            assert(!step.deletesBackward, "묶음 반영 계약 위반: 조합 중 단계가 문서 삭제를 냈다")
+            committed += step.committed
+        }
+        apply(AutomatonOutput(committed: committed, composing: automaton.composingText))
     }
 
     private func handleEnglishKey(_ key: String) {
@@ -466,9 +523,12 @@ public final class InputController {
             return
         }
         if !hangulSource.pendingText.isEmpty {
-            // pending 점만 되돌린다 (자모 단위 폴백 경로 — 로그 상한 초과 시)
+            // pending 점만 되돌린다 (천지인: 자모 단위 폴백 경로 — 로그 상한 초과 시. 조합은 남긴다)
+            let endsComposition = hangulSource.pendingBackspaceEndsComposition
             hangulSource.reset()
             apply(AutomatonOutput(committed: "", composing: automaton.composingText))
+            // 나랏글 보류 자모의 ⌫ — 앞 글자 조합까지 끝낸다(안ㅅ ⌫ → 안, 다음 ㅅ+획은 병합하지 않는다 — 삼성 실측)
+            if endsComposition { commitComposition() }
         } else if automaton.isComposing {
             apply(automaton.backspace())
             // 연타 상태를 끊는다 — 지워진 자모에 이어 승격되면 안 된다 (단모음)
@@ -664,13 +724,17 @@ public final class InputController {
         hangulSource.reset()
         var committed = ""
         for entry in keystrokeLog {
+            // 키를 넘기기 직전마다 문맥을 알려 준다 — 글자 키 경로와 같은 대칭(기본 구현은 무시해 천지인 결과는 같다)
+            hangulSource.onContext(JamoContext.of(automaton.composingText))
             for event in hangulSource.accept(key: entry.key, at: entry.time) {
                 switch event {
                 case .emit(let jamo):
                     committed += automaton.input(jamo).committed
                 case .replaceLast(let jamo):
                     committed += automaton.replaceLast(jamo).committed
-                case .pendingChanged:
+                case .revertLastJamo:
+                    if automaton.isComposing { committed += automaton.backspace().committed }
+                case .pendingChanged, .holdChanged, .ignored:
                     break
                 }
             }
