@@ -362,8 +362,13 @@ public struct KeyboardSettings: Codable, Equatable, Sendable {
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let base = KeyboardSettings.default
-        enabledHangulLayouts = try container.decodeIfPresent([HangulLayout].self, forKey: .enabledHangulLayouts) ?? base.enabledHangulLayouts
-        activeHangulLayout = try container.decodeIfPresent(HangulLayout.self, forKey: .activeHangulLayout) ?? base.activeHangulLayout
+        // 자판 두 필드는 모르는 값에 강하게 읽는다(설계 naratgeul.md 3-4절, 결정 D3). 예전에는 다른 판의 자판 값 하나(나랏글을 고른 뒤
+        // 진입점을 뺀 판으로 업데이트 등)가 throw해, 조립 지점의 `try?`가 **설정 전체**를 기본값으로 돌렸다(채움글·도구 순서·테마 전부).
+        // 목록은 원시 문자열로 읽어 모르는 원소만 버리고(순서 유지), 활성 자판은 모르는 값이면 그 필드만 기본값이다.
+        // 모양이 틀린 값(숫자·문자열 하나·원소 타입 섞임)도 그 필드만 기본값이다
+        enabledHangulLayouts = (try? container.decodeIfPresent([String].self, forKey: .enabledHangulLayouts))
+            .map { $0.compactMap(HangulLayout.init(rawValue:)) } ?? base.enabledHangulLayouts
+        activeHangulLayout = (try? container.decodeIfPresent(HangulLayout.self, forKey: .activeHangulLayout)) ?? base.activeHangulLayout
         keyboardHeight = try container.decodeIfPresent(KeyboardHeight.self, forKey: .keyboardHeight) ?? base.keyboardHeight
         // 배율이 없는 구 저장분은 3단계 선택을 배율로 옮긴다 — 슬라이더의 5% 그리드에
         // 스냅해서 (compact 196/216→0.9, tall 244/216→1.15) 라벨이 "91%"처럼 어긋나지 않게
