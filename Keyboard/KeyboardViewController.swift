@@ -426,6 +426,7 @@ final class KeyboardViewController: UIInputViewController {
         // 자판 없이 패널만 떠 있는 상태가 남는다
         if viewState?.showsBibleSearchPanel == true { closeBibleSearchPanel() }
         closeSnippetCandidatesPanel()   // U7 후보 패널도 같은 이유(열린 상태·목록을 다음 등장으로 넘기지 않는다)
+        closeEmojiAlternativesPanel()   // v1.5.0 이모지 고르는 패널도 같다
         dismissedSuggestionWord = nil  // ✕ 억제는 그 표시 세션에서만 (채움글 칩은 예외 — 편집 전까지 유지)
         suppressesWordSuggestionsAfterCursorMove = false
         updateVisibleTools()
@@ -650,6 +651,7 @@ final class KeyboardViewController: UIInputViewController {
         bibleSearchScheduler?.cancel()
         // U7 후보 패널 — 내려갈 때 닫고 목록(채움글 본문)을 놓는다. 등장(`viewWillAppear`)에서도 한 번 더 닫는다
         closeSnippetCandidatesPanel()
+        closeEmojiAlternativesPanel()   // v1.5.0 이모지 고르는 패널도 같다
         // ⌫ 길게 누르기 — 내려간 키보드에 큐로 남은 반복 박자가 지우지 않게 누름을 끝낸다(PDR backspace-word-acceleration 3-4)
         inputController?.endAllBackspaceHolds()
         keypadPositionCoordinator.cancelPending()   // 빈자리 버튼 두 번 누름 대기를 버린다(아무 일 없음)
@@ -674,7 +676,8 @@ final class KeyboardViewController: UIInputViewController {
 
     private var exitTracePanel: ExitTracePanel {
         ExitTracePanel(emoji: viewState?.showsEmojiPanel == true, clipboard: viewState?.showsClipboardPanel == true,
-                       other: viewState?.showsBibleSearchPanel == true || viewState?.showsSnippetCandidatesPanel == true)
+                       other: viewState?.showsBibleSearchPanel == true || viewState?.showsSnippetCandidatesPanel == true
+                           || viewState?.emojiAlternatives != nil)
     }
 
     override func textDidChange(_ textInput: UITextInput?) {
@@ -1058,12 +1061,14 @@ final class KeyboardViewController: UIInputViewController {
             isSuppressedAfterCursorMove: suppressesWordSuggestionsAfterCursorMove
         ) && suggestionEngine != nil
         if secure { Self.emojiChipState.reset() }  // secure는 기억을 비운다(D16 예외)
-        let emoji = Self.emojiChipState.emoji(
+        // v1.5.0 — 뽑은 이모지와 같은 묶음에서 센 다른 후보 수(「+n」, 고르는 패널)를 함께 받는다
+        let emojiPick = Self.emojiChipState.pick(
             for: currentWord,
             resolver: wordsAllowed && settings.allowsEmojiChips(isSecureTextEntry: secure)
                 ? Self.emojiCandidateResolver : nil,
             isUserEdit: userEdited
         )
+        let emoji = emojiPick?.emoji
         // 넓은 화면(아이패드·펼친 듀오)은 한 칸 더 — 한 손 키보드와 같은 화면 판정, 위치와 무관(v1.5.0 백로그 18, 안드로이드와 같다)
         let isWideScreen = viewState.keypadPlacement.kind == .wideScreen
         var words: [String] = []
@@ -1074,7 +1079,8 @@ final class KeyboardViewController: UIInputViewController {
                     hasBadge: badgeCount != nil, hasEmojiChips: emoji != nil, isWideScreen: isWideScreen)
             )
         }
-        var candidates = WordSuggestionCandidate.row(words: words, emoji: emoji, sourceWord: currentWord)
+        var candidates = WordSuggestionCandidate.row(
+            words: words, emoji: emoji, sourceWord: currentWord, alternativeCount: emojiPick?.alternativeCount ?? 0)
         // ★ B5 — 영어 후보. 한글 run이 없을 때만(C8), 이모지 칩은 없다(이모지는 한글 run에만). 툴바 우선순위·✕·커서 억제는 같은 게이트
         let latinRun = inputController.currentLatinWord
         if userEdited, let key = dismissedLatinKey, !EnglishDismissal.isStillDismissed(dismissedKey: key, currentRun: latinRun) {
@@ -1096,6 +1102,10 @@ final class KeyboardViewController: UIInputViewController {
             viewState.snippetSuggestion = snippet
         }
         if viewState.wordSuggestions != candidates { viewState.wordSuggestions = candidates }
+        // v1.5.0 — 이모지 고르는 패널은 그 단어의 이모지 칩이 줄에 떠 있는 동안만 연다(`EmojiAlternativesGate.keepsPanelOpen`)
+        if let panel = viewState.emojiAlternatives, !EmojiAlternativesGate.keepsPanelOpen(panel, current: candidates) {
+            closeEmojiAlternativesPanel()
+        }
         if viewState.bibleMatchCount != badgeCount { viewState.bibleMatchCount = badgeCount }
         if viewState.pasteSuggestion != chip {
             viewState.pasteSuggestion = chip
@@ -1163,6 +1173,7 @@ final class KeyboardViewController: UIInputViewController {
         if viewState.showsEmojiPanel { viewState.showsEmojiPanel = false }
         if viewState.showsClipboardPanel { viewState.showsClipboardPanel = false }
         closeSnippetCandidatesPanel()   // U7 — 후보 패널이 패널 분기 맨 앞이다
+        closeEmojiAlternativesPanel()   // v1.5.0 — 이모지 고르는 패널도 성경 패널보다 앞이다
         viewState.showsBibleSearchPanel = true
     }
 
@@ -1256,13 +1267,15 @@ final class KeyboardViewController: UIInputViewController {
         // ★ U7(AC-43) — 후보 패널이 열려 있으면 **패널만** 닫고 끝낸다. 칩·`dismissedSnippetTail`·추천단어 억제·붙여넣기 소비·
         //   배지는 그대로다(✕를 한 번 더 누르면 그때 지금 규칙대로 내린다). 판정은 `SnippetCandidateGate.dismissEffect`
         switch SnippetCandidateGate.dismissEffect(
-            isCandidatesPanelOpen: viewState.showsSnippetCandidatesPanel,
+            // v1.5.0 — 이모지 고르는 패널도 같은 규칙(열려 있으면 ✕는 패널만 닫는다)
+            isCandidatesPanelOpen: viewState.showsSnippetCandidatesPanel || viewState.emojiAlternatives != nil,
             hasPasteChip: viewState.pasteSuggestion != nil,
             hasSnippetChip: viewState.snippetSuggestion != nil,
             tail: inputController.textTail
         ) {
         case .closeCandidatesPanel:
             closeSnippetCandidatesPanel()
+            closeEmojiAlternativesPanel()
             updateSuggestionBar()
             return
         case .dismissSuggestions(let hideSnippetTail):
@@ -1358,6 +1371,7 @@ final class KeyboardViewController: UIInputViewController {
         if viewState.showsEmojiPanel { viewState.showsEmojiPanel = false }
         if viewState.showsClipboardPanel { viewState.showsClipboardPanel = false }
         if viewState.showsBibleSearchPanel { closeBibleSearchPanel() }
+        closeEmojiAlternativesPanel()
         snippetCandidatesPanelTrigger = first.suggestion.trigger
         // 열린 채 칩을 다시 길게 누를 수 있다(칩은 툴바에 그대로) — 같은 값 대입도 통지되므로 바뀐 것만 싣는다
         if viewState.snippetCandidates != candidates { viewState.snippetCandidates = candidates }
@@ -1411,6 +1425,70 @@ final class KeyboardViewController: UIInputViewController {
             return
         }
         finishSnippetInsertion(since: revision)
+    }
+
+    // MARK: - 이모지 칩 고르는 패널 (v1.5.0 — PDR emoji-chip-alternatives)
+    //
+    // 판정은 KeyboardCore `EmojiAlternativesGate`에 있다 — 여기는 배선만. 묶음은 칩을 뽑은 그 묶음이고(새 데이터 없음),
+    // 고른 값은 기록·저장하지 않는다(최근 사용 이모지는 칩 탭과 같이 남긴다). 전체 접근과 무관하다(진동만 FA 게이트).
+
+    /// 이모지 칩을 450ms 눌렀을 때 무장해도 되나 — 칩이 동기로 묻는다. 피드백은 칩이 `onKeyPress`로 낸다
+    private func canArmEmojiChip(_ pressed: WordSuggestionCandidate) -> Bool {
+        guard let viewState, let inputController else { return false }
+        return EmojiAlternativesGate.canArm(
+            pressed: pressed, current: viewState.wordSuggestions, currentWord: inputController.currentWord)
+    }
+
+    /// 무장 순간·VoiceOver 「다른 이모지 고르기」 — 묶음을 **한 번** 조회해 자판 자리에 연다. 툴바(칩)는 그대로 둬 진행 중인 누름이 이어진다.
+    /// VoiceOver 동작은 무장을 거치지 않으므로 같은 판정을 **다시** 본다
+    private func openEmojiAlternativesPanel(pressed: WordSuggestionCandidate) {
+        guard let viewState, let inputController, textDocumentProxy.isSecureTextEntry != true,
+              EmojiAlternativesGate.canArm(
+                pressed: pressed, current: viewState.wordSuggestions, currentWord: inputController.currentWord),
+              let panel = EmojiAlternativesGate.panel(
+                pressed: pressed, bundle: Self.emojiCandidateResolver.candidates(for: pressed.sourceWord))
+        else { return }
+        // 패널은 한 번에 하나
+        if viewState.showsEmojiPanel { viewState.showsEmojiPanel = false }
+        if viewState.showsClipboardPanel { viewState.showsClipboardPanel = false }
+        if viewState.showsBibleSearchPanel { closeBibleSearchPanel() }
+        closeSnippetCandidatesPanel()
+        if viewState.emojiAlternatives != panel { viewState.emojiAlternatives = panel }
+    }
+
+    /// 고르는 패널을 닫는다 — 정리 지점 어디서 불러도 된다(이미 닫혀 있으면 통지 없음)
+    private func closeEmojiAlternativesPanel() {
+        guard let viewState, viewState.emojiAlternatives != nil else { return }
+        viewState.emojiAlternatives = nil
+    }
+
+    /// 패널 「돌아가기」 — 패널만 닫는다(칩은 그대로)
+    private func handleEmojiAlternativesClose() {
+        playToolbarHaptic()
+        closeEmojiAlternativesPanel()
+        updateSuggestionBar()
+    }
+
+    /// 칸 탭 — 칩 탭과 같은 경로(`replaceCurrentWord`, 학습 안 함, 넣은 뒤 이모지 칩 숨김). 누른 칩 모양대로 넣는다(결정 3).
+    /// 더블탭 둘째 탭은 첫 탭이 패널을 닫아 걸린다. 꼬리가 어긋났으면 문서는 그대로 두고 패널만 닫는다
+    private func handleEmojiAlternativeTap(_ emoji: String) {
+        guard let viewState, let inputController, let panel = viewState.emojiAlternatives else { return }
+        closeEmojiAlternativesPanel()
+        guard EmojiAlternativesGate.acceptsCellTap(emoji, panel: panel, currentWord: inputController.currentWord) else {
+            updateSuggestionBar()
+            return
+        }
+        playToolbarHaptic()
+        let chosen = panel.candidate(for: emoji)
+        guard inputController.replaceCurrentWord(chosen.sourceWord, with: chosen.insertionText) else {
+            updateSuggestionBar()
+            return
+        }
+        recordRecentEmoji(emoji)
+        Self.emojiChipState.emojiChipTapped()
+        refreshLayout()
+        suppressesWordSuggestionsAfterCursorMove = false
+        updateSuggestionBar(userEdited: true)
     }
 
     // MARK: - 클립보드 읽기 (PDR verification-code-paste · clipboard-history)
@@ -1582,6 +1660,8 @@ final class KeyboardViewController: UIInputViewController {
         } else if let emoji = candidate.emoji {
             guard let inputController, viewState?.wordSuggestions.contains(candidate) == true else { return }
             playToolbarHaptic()
+            // v1.5.0 — 고르는 패널이 열린 채 칩을 짧게 탭하면 칩의 이모지를 넣고 패널을 닫는다(채움글 칩 U7과 같다)
+            closeEmojiAlternativesPanel()
             // 꼬리가 어긋났으면(호스트가 문서를 바꿈) 문서를 건드리지 않고 후보만 다시 낸다 — 채움글 칩과 같다
             guard inputController.replaceCurrentWord(candidate.sourceWord, with: candidate.insertionText) else {
                 updateSuggestionBar()
@@ -1658,6 +1738,7 @@ final class KeyboardViewController: UIInputViewController {
             // 그냥 두면 클립보드를 켜도 성경 패널이 계속 보인다. U7 후보 패널은 그보다도 앞이라 같은 이유로 닫는다
             if viewState?.showsBibleSearchPanel == true { closeBibleSearchPanel() }
             closeSnippetCandidatesPanel()
+            closeEmojiAlternativesPanel()
             if viewState?.showsClipboardPanel == true {
                 viewState?.showsClipboardPanel = false
             } else {
@@ -1669,6 +1750,7 @@ final class KeyboardViewController: UIInputViewController {
             inputController?.commitComposition()
             if viewState?.showsBibleSearchPanel == true { closeBibleSearchPanel() }
             closeSnippetCandidatesPanel()   // U7 — 패널 분기 맨 앞이라 안 닫으면 이모지 판이 가려진다
+            closeEmojiAlternativesPanel()   // v1.5.0 — 같은 이유
             if viewState?.showsClipboardPanel == true { viewState?.showsClipboardPanel = false }
             viewState?.showsEmojiPanel.toggle()
             updateSuggestionBar()
@@ -2072,6 +2154,17 @@ final class KeyboardViewController: UIInputViewController {
             },
             onSnippetCandidatesClose: { [weak self] in
                 DispatchQueue.main.async { self?.handleSnippetCandidatesClose() }
+            },
+            // v1.5.0 — 이모지 칩 고르기. 무장 허락은 동기, 나머지는 다른 탭처럼 한 박자 미룬다(U7과 같다)
+            onEmojiChipArm: { [weak self] pressed in self?.canArmEmojiChip(pressed) ?? false },
+            onEmojiAlternativesOpen: { [weak self] pressed in
+                DispatchQueue.main.async { self?.openEmojiAlternativesPanel(pressed: pressed) }
+            },
+            onEmojiAlternativeTap: { [weak self] emoji in
+                DispatchQueue.main.async { self?.handleEmojiAlternativeTap(emoji) }
+            },
+            onEmojiAlternativesClose: { [weak self] in
+                DispatchQueue.main.async { self?.handleEmojiAlternativesClose() }
             },
             // ⌫ 길게 누르기 — 시작·끝은 동기(큐에 남은 박자를 막는다), 박자는 다른 키 이벤트처럼 한 박자 미룬다
             onBackspaceHoldBegan: { [weak self] hold in self?.beginBackspaceHold(hold) ?? false },

@@ -35,7 +35,7 @@ struct EmojiGridView: View {
     /// 이모지 글리프는 셀 폭에 비례하되 아이폰의 27pt를 하한으로 둔다.
     private static let glyphRange: ClosedRange<CGFloat> = 27...40
     private static let glyphRatio: CGFloat = 0.55
-    private static let cellSpacing: CGFloat = 2
+    static let cellSpacing: CGFloat = 2
 
     static func columnCount(forWidth width: CGFloat) -> Int {
         max(minimumColumns, Int(width / targetCellWidth))
@@ -47,7 +47,7 @@ struct EmojiGridView: View {
         return max(0, width - cellSpacing * CGFloat(columns - 1)) / CGFloat(columns)
     }
 
-    private static func glyphSize(forWidth width: CGFloat, columns: Int) -> CGFloat {
+    static func glyphSize(forWidth width: CGFloat, columns: Int) -> CGFloat {
         let cell = cellWidth(forWidth: width, columns: columns)
         return min(max(cell * glyphRatio, glyphRange.lowerBound), glyphRange.upperBound)
     }

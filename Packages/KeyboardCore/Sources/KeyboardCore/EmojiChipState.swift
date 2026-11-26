@@ -46,16 +46,33 @@ public struct EmojiChipState: Sendable {
     public mutating func emoji<G: RandomNumberGenerator>(
         for word: String, resolver: EmojiCandidateResolver?, isUserEdit: Bool, using generator: inout G
     ) -> String? {
+        pick(for: word, resolver: resolver, isUserEdit: isUserEdit, using: &generator)?.emoji
+    }
+
+    /// 이번 이모지 칩 — 뽑은 이모지와 **같은 묶음에서 센** 다른 후보 수(v1.5.0 「+n」, PDR `emoji-chip-alternatives.md`).
+    /// 묶음을 한 번만 조회한다(역색인 mmap 이분 탐색). 규칙은 `emoji(for:...)`와 같다
+    public mutating func pick<G: RandomNumberGenerator>(
+        for word: String, resolver: EmojiCandidateResolver?, isUserEdit: Bool, using generator: inout G
+    ) -> EmojiChipPick? {
         guard !isSuppressedAfterTap else { return nil }
         let candidates = resolver?.candidates(for: word) ?? []
-        guard isUserEdit else { return draw.peek(for: word, in: candidates) }
-        return draw.emoji(for: word, from: candidates, using: &generator)
+        let emoji = isUserEdit
+            ? draw.emoji(for: word, from: candidates, using: &generator)
+            : draw.peek(for: word, in: candidates)
+        return emoji.map {
+            EmojiChipPick(emoji: $0, alternativeCount: EmojiAlternativesGate.alternativeCount(shown: $0, bundle: candidates))
+        }
     }
 
     /// 시스템 난수원으로 — 제품 경로.
     public mutating func emoji(for word: String, resolver: EmojiCandidateResolver?, isUserEdit: Bool) -> String? {
+        pick(for: word, resolver: resolver, isUserEdit: isUserEdit)?.emoji
+    }
+
+    /// 시스템 난수원으로 — 제품 경로(v1.5.0 「+n」)
+    public mutating func pick(for word: String, resolver: EmojiCandidateResolver?, isUserEdit: Bool) -> EmojiChipPick? {
         var generator = SystemRandomNumberGenerator()
-        return emoji(for: word, resolver: resolver, isUserEdit: isUserEdit, using: &generator)
+        return pick(for: word, resolver: resolver, isUserEdit: isUserEdit, using: &generator)
     }
 
     /// 사용자 입력(키·단어 후보·채움글·붙여넣기·이모지 판·클립보드)이 **문서 글자를 실제로 바꿨다** — 탭 뒤 숨김을 푼다(D17).

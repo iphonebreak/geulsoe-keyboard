@@ -77,6 +77,12 @@ public final class KeyboardViewState {
     /// (칩은 개수만 들고 본문은 들지 않는다 — 10-6 ① · ⑧ 메모리). 첫 행 = 칩 후보(순서 계약).
     public var snippetCandidates: [SnippetCandidate]
 
+    // MARK: - 이모지 칩 고르기 (v1.5.0 — 칩 길게 누르기, PDR `emoji-chip-alternatives.md`)
+
+    /// 자판 대신 이모지 고르는 패널 — nil이면 닫힘. 조립 지점이 **열 때 한 번** 만들어 넣고 닫으면 비운다.
+    /// 다른 패널과 동시에 켜지 않는다(조립 지점이 닫고 연다)
+    public var emojiAlternatives: EmojiAlternativesPanel?
+
     // MARK: - 자판 위치 (v1.5.0 W·P)
 
     /// 키패드를 어디에 그릴지 — 조립 지점이 `KeypadPlacementRule`(화면 판정)과 기억한 위치로 정해 넣는다.
@@ -110,6 +116,7 @@ public final class KeyboardViewState {
         bibleSearchRows: [BibleSearchRow] = [],
         showsSnippetCandidatesPanel: Bool = false,
         snippetCandidates: [SnippetCandidate] = [],
+        emojiAlternatives: EmojiAlternativesPanel? = nil,
         keypadPlacement: KeypadPlacement = KeypadPlacement(position: .center, kind: .full, keypadWidth: nil)
     ) {
         self.layout = layout
@@ -137,6 +144,7 @@ public final class KeyboardViewState {
         self.bibleSearchRows = bibleSearchRows
         self.showsSnippetCandidatesPanel = showsSnippetCandidatesPanel
         self.snippetCandidates = snippetCandidates
+        self.emojiAlternatives = emojiAlternatives
         self.keypadPlacement = keypadPlacement
     }
 }
