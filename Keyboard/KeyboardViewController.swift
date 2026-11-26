@@ -86,7 +86,7 @@ final class KeyboardViewController: UIInputViewController {
     /// 추천단어 엔진. 익스텐션 프로세스 수명 동안 유지한다 — 매 등장마다 다시 만들면
     /// Full Access 없는 기기의 세션 학습이 필드 전환마다 날아간다.
     private var suggestionEngine: SuggestionEngine?
-    /// 영어 추천단어 엔진(B5 C1) — 저장소 없는 팩토리로만 만든다(학습 없음). 필요할 때 만든다(mmap이라 가볍다)
+    /// 영어 추천단어 엔진(B5 C1) — `englishEngine()`으로만 연다(필요할 때, mmap이라 가볍다). v1.5.0부터 영어 학습 저장소를 받는다
     private var englishSuggestionEngine: SuggestionEngine?
     /// 영어 후보 게이트가 보는 입력란 특성(B5 C13) — `applyFieldTraits`가 서명 가드 **앞**에서 매번 채운다(autocorrectionType은 서명에 없다)
     private var englishFieldTraits = EnglishFieldTraits.default
@@ -268,19 +268,29 @@ final class KeyboardViewController: UIInputViewController {
         viewState = state
         // 매처·추천 엔진과 등장 상태는 viewWillAppear에서 한 번 준비한 뒤 호스트에 싣는다.
         // 여기서 기본 상태를 먼저 렌더하면 입력란 특성·툴바가 확정될 때 다시 그리게 된다.
-        // 학습 연결 — secure 필드는 학습에서 뺀다 (보안 규칙)
+        // 학습 연결 — secure 필드·막는 칸(아이디·비밀번호·이름·주소 등, v1.5.0)은 학습에서 뺀다 (보안 규칙)
         controller.onWordCommitted = { [weak self] word in
-            guard let self, self.textDocumentProxy.isSecureTextEntry != true else { return }
-            // iPad 병렬 사용(Split View 등)에서는 키보드가 떠 있는 채로 설정 앱이 학습을
-            // 초기화할 수 있다 — viewWillAppear가 안 와서 토큰 변화를 모르는 상태로 learn이
-            // 저장하면 세션 메모리의 옛 단어가 비워진 저장소를 도로 채운다. 저장이 일어나는
-            // 유일한 지점인 여기서만 토큰을 재확인한다 (단어 확정당 1회 — 핫패스 아님).
-            let latestToken = self.settingsRepository.load().learningResetToken
-            guard latestToken == self.appliedLearningResetToken else {
-                self.rebuildSuggestionEngine(token: latestToken)  // 이번 단어는 버린다
+            guard let self, self.textDocumentProxy.isSecureTextEntry != true,
+                  LearningFieldGate.allowsLearning(textContentType: self.textDocumentProxy.textContentType?.rawValue,
+                                                   isEmailOrURLField: self.englishFieldTraits.isEmailOrURL),
+                  self.learningResetTokenIsCurrent() else { return }
+            self.suggestionEngine?.learn(word: word)
+        }
+        // 영어 학습(v1.5.0) — 영어 추천을 끄는 입력란·막는 칸에서는 0이고, 그 사이의 메모리 관측도 버린다(두 번 확정 규칙이 칸을 건너 합쳐지지 않게)
+        controller.onLatinWordCommitted = { [weak self] run in
+            guard let self else { return }
+            let secure = self.textDocumentProxy.isSecureTextEntry == true
+            guard EnglishLearningGate.allows(
+                field: self.englishFieldTraits, textContentType: self.textDocumentProxy.textContentType?.rawValue,
+                settingEnabled: self.settings.allowsEnglishSuggestions(isSecureTextEntry: secure))
+            else {
+                self.englishSuggestionEngine?.discardPendingObservations()
                 return
             }
-            self.suggestionEngine?.learn(word: word)
+            // 사전에 있는 단어·거름망에 걸리는 run은 저장소를 읽기 전에 거른다 — 영어 단어 확정마다 App Group 설정을 읽지 않게
+            let engine = self.englishEngine()
+            guard engine.isLatinLearningCandidate(run: run), self.learningResetTokenIsCurrent() else { return }
+            engine.learnLatin(run: run)
         }
         clearSystemContainerBackground()   // 조상이 이미 붙어 있으면 여기서 먼저 잡는다
         applyBackdropColor()
@@ -455,6 +465,10 @@ final class KeyboardViewController: UIInputViewController {
             isASCIICapable: keyboardType == .asciiCapable || keyboardType == .asciiCapableNumberPad,
             isSecure: proxy.isSecureTextEntry == true,
             autocorrectionDisabled: proxy.autocorrectionType == .no)
+        // v1.5.0 영어 학습 — 막는 칸에 들어오면 메모리 관측(한 번 본 단어)을 버린다. 칸을 건너 「두 번」이 합쳐지지 않게
+        if !EnglishLearningGate.allows(field: englishFieldTraits, textContentType: proxy.textContentType?.rawValue, settingEnabled: true) {
+            englishSuggestionEngine?.discardPendingObservations()
+        }
         guard force || signature != appliedFieldSignature else { return }
         appliedFieldSignature = signature
         if viewState.showsKeyPreview != showsKeyPreview { viewState.showsKeyPreview = showsKeyPreview }
@@ -816,10 +830,34 @@ final class KeyboardViewController: UIInputViewController {
         return result
     }
 
+    /// iPad 병렬 사용(Split View 등)에서는 키보드가 떠 있는 채로 설정 앱이 학습을
+    /// 초기화할 수 있다 — viewWillAppear가 안 와서 토큰 변화를 모르는 상태로 learn이
+    /// 저장하면 세션 메모리의 옛 단어가 비워진 저장소를 도로 채운다. 저장이 일어나는
+    /// 지점(한글·영어 학습 콜백)에서만 토큰을 재확인한다 (단어 확정당 1회 — 핫패스 아님).
+    /// 바뀌었으면 두 엔진을 다시 만들고 **이번 단어는 버린다**.
+    private func learningResetTokenIsCurrent() -> Bool {
+        let latestToken = settingsRepository.load().learningResetToken
+        guard latestToken == appliedLearningResetToken else {
+            rebuildSuggestionEngine(token: latestToken)
+            return false
+        }
+        return true
+    }
+
+    /// 영어 엔진 — 필요할 때 만든다(사전 mmap이라 가볍다). v1.5.0부터 영어 학습 저장소(`keyboard.userWords.en`)를 받는다
+    private func englishEngine() -> SuggestionEngine {
+        if let englishSuggestionEngine { return englishSuggestionEngine }
+        let engine = SuggestionEngine.english(
+            dictionary: BundledWordDictionary(resource: "words-en"),
+            userWordRepository: AppGroupUserWordRepository.english())
+        englishSuggestionEngine = engine
+        return engine
+    }
+
     /// 켬/끔 또는 학습 초기화 토큰이 바뀔 때만 만들고 버린다 — 유지 이유는 프로퍼티 주석 참조.
     private func rebuildSuggestionEngineIfNeeded() {
-        // 영어 엔진(B5)은 학습 상태가 없어 다시 만들 일이 없다 — 꺼졌을 때 매핑만 놓는다(켜지면 첫 후보 때 다시 연다)
-        if !settings.suggestionsEnabled || !settings.englishSuggestionsEnabled { englishSuggestionEngine = nil }
+        // 영어 엔진은 꺼졌을 때 놓는다(켜지면 첫 후보·첫 학습 때 다시 연다). 학습 초기화 토큰은 아래 재생성이 함께 본다
+        if !settings.suggestionsEnabled { englishSuggestionEngine = nil }   // v1.5.0 — 「추천단어」 하나가 영어도 켜고 끈다
         guard settings.suggestionsEnabled else {
             suggestionEngine = nil
             return
@@ -830,11 +868,13 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     /// 엔진을 새로 만든다 — 세션 메모리는 버려지고 저장소에서 다시 로드한다.
+    /// 영어 엔진은 버리기만 한다(학습 단어·메모리 관측째) — 다음 후보·학습 때 저장소에서 다시 연다
     private func rebuildSuggestionEngine(token: Int) {
         suggestionEngine = SuggestionEngine(
             dictionary: BundledWordDictionary(),
             userWordRepository: AppGroupUserWordRepository()
         )
+        englishSuggestionEngine = nil
         appliedLearningResetToken = token
     }
 
@@ -1043,12 +1083,9 @@ final class KeyboardViewController: UIInputViewController {
         if currentWord.isEmpty, let latinRun, englishSuggestionsAllowedNow(secure: secure) && WordSuggestionGate.allowsWords(
             isSecureTextEntry: secure, hasSnippet: snippet != nil, hasPasteChip: chip != nil, hasSelectedText: hasSelection,
             isDismissed: dismissedLatinKey != nil, isSuppressedAfterCursorMove: suppressesWordSuggestionsAfterCursorMove) {
-            if englishSuggestionEngine == nil {
-                englishSuggestionEngine = SuggestionEngine.english(dictionary: BundledWordDictionary(resource: "words-en"))
-            }
-            let english = englishSuggestionEngine?.suggestions(
+            let english = englishEngine().suggestions(
                 forWord: latinRun, limit: KeyboardMetrics.wordSuggestionLimit(
-                    hasBadge: badgeCount != nil, hasEmojiChips: false, isWideScreen: isWideScreen)) ?? []
+                    hasBadge: badgeCount != nil, hasEmojiChips: false, isWideScreen: isWideScreen))
             candidates = english.map { WordSuggestionCandidate.english($0, typedRun: latinRun) }
         }
 

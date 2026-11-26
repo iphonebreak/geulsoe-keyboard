@@ -71,6 +71,24 @@ public final class InputController {
     /// 이어 쳐 만들어진 run은 클립보드 유래 조각을 포함하므로 학습 저장소에 들어가면
     /// 안 된다 (보안 규칙 — 리뷰 반영). 공백/리턴에서 1회 소비된다.
     private var blocksLearningUntilSeparator = false
+    /// 영어 학습만 막는 깃발(v1.5.0) — 문서에서 꼬리를 다시 세웠는데 꼬리가 **영어 run**으로 끝나면 켠다(그 run은 이 키보드로 친 것이
+    /// 아닐 수 있다). 한글 깃발과 나눈 이유: 하나로 합치면 바깥 영어 바로 뒤에 친 한글 단어의 학습까지 막혀 한글 동작이 바뀐다
+    /// (안드로이드 글쇠 `english-learning.md` 9-2절에서 실제로 난 구멍). 공백/리턴에서 한글 깃발과 함께 소비된다.
+    private var blocksLatinLearningUntilSeparator = false
+
+    /// 공백이 쓴 학습 깃발(리뷰 반영 2026-11-26) — 공백을 넣은 뒤 **문서가 그대로인 동안** 산다(시프트·한영처럼 문서를 안 바꾸는 키는
+    /// 넘어간다). 다음 ⌫가 바로 그 공백을 지우면 공백 직전 상태를 되살린다: 막혔던 단어는 다시 막고, 이미 확정을 처리한 단어는 다음
+    /// 구분자에서 다시 알리지 않는다(`suppressesNextWordCommit`). 없으면 공백 ⌫ 공백으로 한 번 친 단어가 두 번 확정되고(영어 「두 번
+    /// 확정해야 저장」이 한 번 치기로 깨진다), 붙여넣거나 문서에서 온 단어의 막음이 풀려 학습에 들어갔다. 한글·영어 같은 규칙이다.
+    /// 문서를 바꾼 입력이 끼면(글자를 치고 지움) 되살리지 않는다 — 사용자가 그 단어를 다시 확정한 것으로 본다
+    private struct SpaceLearningMemo {
+        let blocksLearning: Bool
+        let blocksLatinLearning: Bool
+        /// 공백을 넣은 직후의 꼬리와 문서 변경 번호 — ⌫ 직전이 둘 다 그대로이고 ⌫ 뒤 꼬리가 공백 하나 뺀 것일 때만 되살린다
+        let tailAfterSpace: String
+        let revisionAfterSpace: Int
+    }
+    private var spaceLearningMemo: SpaceLearningMemo?
 
     /// 스페이스 두 번 → ". " 치환. 조립 지점이 설정으로 갱신한다.
     public var doubleSpacePeriod = true
@@ -192,6 +210,10 @@ public final class InputController {
     /// 공백·리턴·후보 선택으로 단어가 확정될 때 호출된다 (한글 2자 이상만).
     /// 조립 지점이 학습 엔진에 연결한다 — secure 필드 제외는 조립 지점 책임.
     public var onWordCommitted: ((String) -> Void)?
+    /// 공백·**기본 리턴**(`returnKeyIsDefault`)으로 영어 run이 확정될 때(v1.5.0 영어 학습) — 원본 run 그대로(대소문자·굽은 아포스트로피).
+    /// 제출형 리턴(검색·이동·보내기)·영어 후보 탭·붙여넣기/채움글 뒤 첫 구분자에서는 부르지 않는다.
+    /// 거름망·사전 거름은 엔진, 막는 칸·비밀번호 칸은 조립 지점 책임
+    public var onLatinWordCommitted: ((String) -> Void)?
 
     /// 활성 자판 변경 시 조립 지점이 호출한다. 진행 중인 조합은 확정된다.
     public func setHangulSource(_ source: JamoSource) {
@@ -260,7 +282,7 @@ public final class InputController {
         case .space: handleSpace()
         case .return:
             commitComposition()
-            notifyWordCommitted()
+            notifyWordCommitted(learnsLatin: returnKeyIsDefault)
             // B2-A — 리턴 키가 `.default`면 ⏎가 줄바꿈일 가능성이 높다. 줄 끝을 자동 대문자용으로만 기억한다(C7)
             let lineBeforeReturn = returnKeyIsDefault
                 ? String(((capitalizationPrefix ?? "") + committedTail).suffix(committedTailLimit)) : nil
@@ -358,24 +380,37 @@ public final class InputController {
                                                                       limit: committedTailLimit)
             return
         }
+        // ★ 조합 글자가 없는 메아리(리뷰 반영 2026-11-26) — 문서 마지막 줄 끝이 **지금 추적 중인 꼬리와 같으면** 우리 편집의 메아리로 보고
+        //   학습 상태(두 막음 깃발·`suppressesNextWordCommit`·공백 기억)를 **새로 계산하지 않고 그대로 둔다.** 영어 모드엔 조합 글자가 없어
+        //   위 규칙이 안 걸리고, 글자마다·⌫마다 메아리를 보내는 호스트에서 꼬리가 영어로 끝날 때마다 막음 깃발이 켜져 영어 학습이 조용히
+        //   꺼졌다. 이미 켜져 있던 막음은 그대로 남으므로 새는 쪽으로 바뀌지 않는다. 그 밖의 리셋(연타·더블스페이스·키 로그·자동 대문자)은
+        //   예전 그대로다. 알려진 한계: 같은 줄 내용이 겹치는 자리로 커서를 옮기면(두 줄이 똑같음) 메아리로 본다 — 막음 쪽만 남는다
+        let echoesTrackedTail = composing.isEmpty
+            && documentTail.map { Self.tailLine(of: $0, limit: committedTailLimit).tail == committedTail } == true
         automaton.reset()
         hangulSource.reset()
         composingCount = 0
         keystrokeLog.removeAll()
         runCommittedCount = 0
         keystrokeLogOverflowed = false
-        suppressesNextWordCommit = false
+        if !echoesTrackedTail { suppressesNextWordCommit = false }
         lastSpaceTimestamp = nil
         if let documentTail {
             (committedTail, committedTailIsTruncated) = Self.tailLine(of: documentTail, limit: committedTailLimit)
-            // 커서 앞 단어는 이 키보드로 친 것이 아닐 수 있다 — 첫 구분자까지 학습 제외
-            blocksLearningUntilSeparator = !Self.trailingHangulRun(of: committedTail).isEmpty
+            if !echoesTrackedTail {
+                // 커서 앞 단어는 이 키보드로 친 것이 아닐 수 있다 — 첫 구분자까지 학습 제외
+                blocksLearningUntilSeparator = !Self.trailingHangulRun(of: committedTail).isEmpty
+                blocksLatinLearningUntilSeparator = Self.endsWithLatinRun(committedTail)
+                spaceLearningMemo = nil
+            }
         } else {
+            spaceLearningMemo = nil
             // 커서가 어디로 갔는지 모른다 — 추적해 온 꼬리도 문서와 어긋났으므로 버린다.
             // 잘림으로는 보지 않는다(`textTailIsTruncated` 주석 — 빈 입력란도 이 길이다)
             committedTail.removeAll()
             committedTailIsTruncated = false
             blocksLearningUntilSeparator = false
+            blocksLatinLearningUntilSeparator = false
         }
         // 문맥을 모를 때는 시프트를 건드리지 않는다 — 커서 도구 이동 직후 nil sync가 오고 곧
         // textDidChange가 실제 꼬리를 가져오므로, 여기서 판정하면 시프트 키가 깜빡인다
@@ -510,7 +545,22 @@ public final class InputController {
     /// - Parameters:
     ///   - returnSnapshot: 바로 앞 키가 ⏎였으면 그 직전 줄 끝(B2-A) — 빈 꼬리를 지울 때만 쓴다
     ///   - newlineEvidence: 바로 앞 ⏎가 줄바꿈을 넣었음이 보였으면 그 직전 문맥(B2-C)
+    /// ⌫ 하나 — 바로 그 공백을 지우면 공백이 쓴 학습 깃발을 되살린다(`SpaceLearningMemo`). 기억은 ⌫ 한 번에 쓰고 버린다
     private func handleBackspace(returnSnapshot: String?, newlineEvidence: String?) {
+        let spaceMemo = spaceLearningMemo
+        spaceLearningMemo = nil
+        let tailBefore = committedTail
+        let revisionBefore = documentRevision
+        performBackspace(returnSnapshot: returnSnapshot, newlineEvidence: newlineEvidence)
+        if let spaceMemo, revisionBefore == spaceMemo.revisionAfterSpace, tailBefore == spaceMemo.tailAfterSpace,
+           tailBefore.hasSuffix(" "), committedTail == String(tailBefore.dropLast()) {
+            blocksLearningUntilSeparator = spaceMemo.blocksLearning
+            blocksLatinLearningUntilSeparator = spaceMemo.blocksLatinLearning
+            suppressesNextWordCommit = true   // 이 단어의 확정은 공백에서 이미 처리했다 — 글자를 이어 치면 풀린다
+        }
+    }
+
+    private func performBackspace(returnSnapshot: String?, newlineEvidence: String?) {
         suppressesNextWordCommit = false
         guard mode == .hangul else {
             // 기호/영어 모드도 꼬리를 함께 걷는다 — 단축어의 숫자·콜론이 이 모드에서
@@ -563,6 +613,7 @@ public final class InputController {
                 (committedTail, committedTailIsTruncated) = Self.tailLine(of: afterDelete, limit: committedTailLimit)
                 // 문서에서 다시 세운 꼬리 끝 단어는 sync와 같이 다음 구분자까지 학습하지 않는다
                 blocksLearningUntilSeparator = !Self.trailingHangulRun(of: committedTail).isEmpty
+                blocksLatinLearningUntilSeparator = Self.endsWithLatinRun(committedTail)
                 capitalizationPrefix = nil   // 꼬리가 줄 앞부분을 다 담았다 — B2-A 앞부분은 쓸 일이 없다
                 return
             }
@@ -712,6 +763,7 @@ public final class InputController {
         (committedTail, committedTailIsTruncated) = Self.tailLine(of: String(context.dropLast(count)), limit: committedTailLimit)
         // 문서에서 다시 세운 꼬리 끝 단어는 sync와 같이 다음 구분자까지 학습하지 않는다
         blocksLearningUntilSeparator = !Self.trailingHangulRun(of: committedTail).isEmpty
+        blocksLatinLearningUntilSeparator = Self.endsWithLatinRun(committedTail)
         updateAutoCapitalization()
     }
 
@@ -805,10 +857,13 @@ public final class InputController {
         }
 
         commitComposition()
+        let memo = (blocksLearningUntilSeparator, blocksLatinLearningUntilSeparator)
         notifyWordCommitted()
         output.insertText(" ")
         appendToTail(" ")  // 단축어에 공백이 들어간다 ("창세기 1장 1절")
         lastSpaceTimestamp = now
+        spaceLearningMemo = SpaceLearningMemo(blocksLearning: memo.0, blocksLatinLearning: memo.1,
+                                              tailAfterSpace: committedTail, revisionAfterSpace: documentRevision)
     }
 
     /// 더블스페이스 마침표가 어울리는 직전 문자 — 한글 음절·영숫자·닫는 문장부호.
@@ -924,6 +979,7 @@ public final class InputController {
         // 규칙으로 **다음 구분자(공백·리턴)까지** 막는다 (`insertProvidedText`와 동일).
         suppressesNextWordCommit = true
         blocksLearningUntilSeparator = true
+        blocksLatinLearningUntilSeparator = true
         // K1 — 이 삽입 뒤 문서가 바뀌기 전까지 다음 채움글을 보류한다(방금 넣은 글 끝에서 다시 맞은 구간)
         revisionAfterSnippetInsertion = documentRevision
         updateAutoCapitalization()
@@ -956,7 +1012,8 @@ public final class InputController {
 
     /// **영어 후보 탭(B5 C2·C5·C6)** — 지금 꼬리의 라틴 run이 **표시 당시의 run(`typedRun`)과 같을 때만** 그 run을 `word`로 바꾼다.
     /// 늦은·연속 탭·한글 전환·선택 영역이면 문서를 건드리지 않는다. 후행 공백은 넣지 않는다(N11).
-    /// **학습 콜백(`onWordCommitted`)을 부르지 않는다**(C2 — 영어 학습 없음). 지울 길이는 추적 꼬리(`committedTail`) 기준이다 —
+    /// **학습 콜백을 부르지 않는다**(C2) — 한글 `onWordCommitted`도, v1.5.0 영어 `onLatinWordCommitted`도(후보는 사전 단어라 학습 대상이
+    /// 아니다 — 바로 다음 구분자도 `suppressesNextWordCommit`로 넘긴다). 지울 길이는 추적 꼬리(`committedTail`) 기준이다 —
     /// B2-A 스냅샷(자동 대문자 전용)은 읽지 않는다(C7).
     @discardableResult
     public func completeLatinWord(_ word: String, expectingRun typedRun: String) -> Bool {
@@ -1017,6 +1074,7 @@ public final class InputController {
         appendToTail(text)
         suppressesNextWordCommit = true
         blocksLearningUntilSeparator = true
+        blocksLatinLearningUntilSeparator = true
         updateAutoCapitalization()
     }
 
@@ -1065,15 +1123,29 @@ public final class InputController {
     private static let sentenceTerminators: Set<Character> = [".", "!", "?", "…", "。", "！", "？"]
     private static let closingPunctuation: Set<Character> = [")", "\"", "'", "”", "’", "」", "』", "〉", "]"]
 
-    private func notifyWordCommitted() {
+    /// - Parameter learnsLatin: 영어 학습 계기인가 — 공백은 참, 리턴은 기본 리턴(`returnKeyIsDefault`)일 때만(v1.5.0).
+    ///   한글 학습은 리턴 종류를 가리지 않는다(그대로)
+    private func notifyWordCommitted(learnsLatin: Bool = true) {
         // 공백/리턴 = 경계 통과. 외부 텍스트에 이어 친 run은 여기서 한 번 걸러지고 끝난다
         let blocked = blocksLearningUntilSeparator
+        let latinBlocked = blocksLatinLearningUntilSeparator
         blocksLearningUntilSeparator = false
-        guard !suppressesNextWordCommit, !blocked, let onWordCommitted else { return }
+        blocksLatinLearningUntilSeparator = false
+        guard !suppressesNextWordCommit, !blocked else { return }
         let word = Self.trailingHangulRun(of: committedTail)
         if word.count >= 2 {
-            onWordCommitted(word)
+            onWordCommitted?(word)
+            return
         }
+        guard learnsLatin, !latinBlocked, let onLatinWordCommitted, word.isEmpty,
+              let run = LatinWordRun.run(inTail: committedTail, isTruncated: committedTailIsTruncated)
+        else { return }
+        onLatinWordCommitted(run)
+    }
+
+    /// 꼬리가 영어 run으로 끝나는가 — 영어 학습 막음 깃발(문서에서 꼬리를 다시 세울 때)
+    private static func endsWithLatinRun(_ tail: String) -> Bool {
+        tail.last.map(LatinWordRun.isRunCharacter) ?? false
     }
 
     /// 꼬리 끝의 한글 단어 run. 음절 연속이며, **맨 끝의 단독 자음 1개는 포함한다** —

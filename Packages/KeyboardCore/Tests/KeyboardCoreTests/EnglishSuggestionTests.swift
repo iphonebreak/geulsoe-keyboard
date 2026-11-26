@@ -17,6 +17,8 @@ private struct FakeEnglishDictionary: WordDictionary {
         entries.filter { $0.key.hasPrefix(jamoPrefix) }.sorted { $0.frequency > $1.frequency }.prefix(limit)
             .map { WordCandidate(word: $0.word, frequency: $0.frequency) }
     }
+    func containsKey(_ key: String) -> Bool { entries.contains { $0.key == key } }
+    var isEmpty: Bool { entries.isEmpty }
 }
 
 // MARK: - E1 · E2 run 규칙
@@ -56,7 +58,7 @@ struct LatinWordRunTests {
 // MARK: - E3 · E7 엔진
 
 @MainActor
-@Suite("B5 E3·E7 — 영어 엔진(학습 없음 구조)")
+@Suite("B5 E3·E7 — 영어 엔진(한글 학습 API는 영어 엔진에 효과 없음)")
 struct EnglishEngineTests {
 
     let engine = SuggestionEngine.english(dictionary: FakeEnglishDictionary())
@@ -87,7 +89,7 @@ struct EnglishEngineTests {
         #expect(engine.suggestions(forWord: "안녕").isEmpty)
     }
 
-    @Test("E7 — 영어 엔진은 학습하지 않는다(learn은 아무 것도 바꾸지 않는다)")
+    @Test("E7 — 영어 엔진에 한글 학습 API(learn)는 아무 것도 바꾸지 않는다(영어 학습은 v1.5.0 learnLatin — EnglishLearningTests)")
     func noLearning() {
         let before = engine.suggestions(forWord: "wor")
         for _ in 0..<5 { engine.learn(word: "worldwide") }
@@ -115,7 +117,7 @@ struct EnglishSuggestionGateTests {
         (true, false, false, true, false, true, false),     // secure
         (true, false, false, false, true, true, false),     // autocorrectionType == .no — 제품 선택(C13)
         (true, false, false, false, false, false, false)    // 스위치 끔(상위 추천단어 끔 포함)
-        // textContentType 칸(C14) — 1.3.1은 읽지 않는다. 영어 학습(1.3.2 후보) 전 필수 차단 조건
+        // textContentType 칸(C14) — 후보 표시는 읽지 않는다. 학습 차단은 v1.5.0 `LearningFieldGate`(EnglishLearningTests)
     ] as [(Bool, Bool, Bool, Bool, Bool, Bool, Bool)])
     func table(row: (Bool, Bool, Bool, Bool, Bool, Bool, Bool)) {
         let field = EnglishFieldTraits(isEmailOrURL: row.1, isASCIICapable: row.2, isSecure: row.3, autocorrectionDisabled: row.4)

@@ -48,6 +48,8 @@ private struct FakeWordDictionary: WordDictionary {
             .prefix(limit)
             .map { WordCandidate(word: $0.word, frequency: $0.frequency) }
     }
+    func containsKey(_ key: String) -> Bool { entries.contains { JamoDecomposer.decompose($0.word) == key } }
+    var isEmpty: Bool { entries.isEmpty }
 }
 
 private final class FakeUserWordRepository: UserWordRepository, @unchecked Sendable {

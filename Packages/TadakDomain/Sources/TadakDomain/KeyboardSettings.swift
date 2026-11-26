@@ -61,9 +61,6 @@ public struct KeyboardSettings: Codable, Equatable, Sendable {
     /// Q6·D1·D2). **추천단어(`suggestionsEnabled`)가 켜져 있을 때만 뜻이 있다** — 꺼져 있으면 설정 화면이 흐리게
     /// 비활성으로 보여 주고 값은 지킨다. 전체 접근 불필요(번들 사전 읽기뿐). 기본 켬은 출시 게이트(5-2절) 조건부다.
     public var emojiWordSuggestionsEnabled: Bool
-    /// 영어 추천단어(B5, 기본 켬 — 사용자 결정 N12, PDR `english-word-suggestions.md`). **추천단어(`suggestionsEnabled`)가 켜져
-    /// 있을 때만 뜻이 있다.** 영어 입력은 학습하지 않는다(N10). 전체 접근 불필요(번들 사전 읽기뿐)
-    public var englishSuggestionsEnabled: Bool
     /// 복사한 인증번호를 툴바 칩으로 제안. **전체 접근이 있어야만 동작한다** —
     /// 없으면 조용히 비표시 (PDR verification-code-paste).
     public var verificationCodeSuggestionsEnabled: Bool
@@ -251,7 +248,6 @@ public struct KeyboardSettings: Codable, Equatable, Sendable {
         keypadPositionRevision: Int = 0,
         suggestionsEnabled: Bool = true,
         emojiWordSuggestionsEnabled: Bool = true,
-        englishSuggestionsEnabled: Bool = true,
         verificationCodeSuggestionsEnabled: Bool = true,
         pasteSuggestionEnabled: Bool = true,
         // **기본값이 끔이다** (사용자 결정 2026-09-11). 클립보드 기록은 사용자가 복사한 내용을
@@ -302,7 +298,6 @@ public struct KeyboardSettings: Codable, Equatable, Sendable {
         self.keypadPositionRevision = keypadPositionRevision
         self.suggestionsEnabled = suggestionsEnabled
         self.emojiWordSuggestionsEnabled = emojiWordSuggestionsEnabled
-        self.englishSuggestionsEnabled = englishSuggestionsEnabled
         self.verificationCodeSuggestionsEnabled = verificationCodeSuggestionsEnabled
         self.pasteSuggestionEnabled = pasteSuggestionEnabled
         self.clipboardHistoryEnabled = clipboardHistoryEnabled
@@ -330,15 +325,17 @@ public struct KeyboardSettings: Codable, Equatable, Sendable {
         self.selectedThemeID = selectedThemeID
     }
 
+    /// 영어 후보·영어 학습을 해도 되는가 — `추천단어 ∧ !secure`. 입력란·모드 조건은 KeyboardCore `EnglishSuggestionGate`.
+    /// v1.5.0(사장님 결정 2026-11-26) — 「영어 추천단어」 스위치를 지우고 **「추천단어」 하나**가 한글·영어를 함께 켜고 끈다.
+    /// 옛 저장분의 `englishSuggestionsEnabled` 키는 디코드에서 무시된다(속성이 없으므로) — 끈 사용자도 추천단어를 따른다
+    public func allowsEnglishSuggestions(isSecureTextEntry: Bool?) -> Bool {
+        suggestionsEnabled && isSecureTextEntry != true
+    }
+
     /// 이모지 칩을 계산해도 되는가 — `추천단어 ∧ 추천단어에 이모지 ∧ !secure`
     /// (PDR `emoji-word-suggestion.md` 3-2절·5-3절, D2). 채움글 칩·✕ 억제 같은 툴바 우선순위는
     /// KeyboardCore `WordSuggestionGate`가 따로 본다. 식을 여기 두는 이유는 `allowsBibleSearch`와 같다 —
     /// 익스텐션 타깃은 `swift test`가 닿지 않는다. 전체 접근과 무관하다(번들 사전 읽기뿐 — 7절).
-    /// 영어 후보를 계산해도 되는가 — `추천단어 ∧ 영어 추천단어 ∧ !secure`. 입력란·모드 조건은 KeyboardCore `EnglishSuggestionGate`
-    public func allowsEnglishSuggestions(isSecureTextEntry: Bool?) -> Bool {
-        suggestionsEnabled && englishSuggestionsEnabled && isSecureTextEntry != true
-    }
-
     public func allowsEmojiChips(isSecureTextEntry: Bool?) -> Bool {
         suggestionsEnabled && emojiWordSuggestionsEnabled && isSecureTextEntry != true
     }
@@ -393,7 +390,6 @@ public struct KeyboardSettings: Codable, Equatable, Sendable {
         keypadPositionRevision = try container.decodeIfPresent(Int.self, forKey: .keypadPositionRevision) ?? base.keypadPositionRevision
         suggestionsEnabled = try container.decodeIfPresent(Bool.self, forKey: .suggestionsEnabled) ?? base.suggestionsEnabled
         emojiWordSuggestionsEnabled = try container.decodeIfPresent(Bool.self, forKey: .emojiWordSuggestionsEnabled) ?? base.emojiWordSuggestionsEnabled
-        englishSuggestionsEnabled = try container.decodeIfPresent(Bool.self, forKey: .englishSuggestionsEnabled) ?? base.englishSuggestionsEnabled
         verificationCodeSuggestionsEnabled = try container.decodeIfPresent(Bool.self, forKey: .verificationCodeSuggestionsEnabled) ?? base.verificationCodeSuggestionsEnabled
         pasteSuggestionEnabled = try container.decodeIfPresent(Bool.self, forKey: .pasteSuggestionEnabled) ?? base.pasteSuggestionEnabled
         clipboardHistoryEnabled = try container.decodeIfPresent(Bool.self, forKey: .clipboardHistoryEnabled) ?? base.clipboardHistoryEnabled
