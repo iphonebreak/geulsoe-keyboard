@@ -6,7 +6,8 @@ import SwiftUI
 /// (이전의 한 스크롤 안 섹션 점프(`scrollTo`)는 LazyVStack에 아직 실체화되지 않은 섹션 id를
 /// 찾지 못해 실기에서 반응이 없었다 — 2026-09-02 사용자 피드백. 탭 방식은 결정적이고
 /// 한 번에 그리는 셀도 한 카테고리(≤300)로 줄어 메모리에도 유리하다.)
-/// 순서: 최근 사용 → 자주 쓰는 → 유니코드 블록별 카테고리(`EmojiCatalog`).
+/// 순서: (추천) → 최근 사용 → 자주 쓰는 → 유니코드 블록별 카테고리(`EmojiCatalog`).
+/// 추천은 도구 줄 이모지 배지로 열었을 때만 맨 앞에 있고 처음부터 고른 채다(v1.5.0, PDR `emoji-tool-badge.md`).
 /// 최근 사용은 조립 지점이 **키보드 전용 컨테이너**에서 읽어 넣는다(v1.2.0 ⑤, PDR `emoji-recent-persist.md`).
 ///
 /// ★ 「최근 사용」 탭은 **비어 있어도 보인다**(PDR 5-1절, 반론자2) — 예전에는 비면 탭 자체가 사라져
@@ -14,6 +15,9 @@ import SwiftUI
 /// (빈 화면으로 열지 않는다). 사용자가 빈 최근 탭을 누르면 이유를 한 줄로 말한다.
 struct EmojiGridView: View {
 
+    /// 도구 줄 이모지 배지로 열었을 때의 추천(v1.5.0, PDR `emoji-tool-badge.md`) — 조립 지점이 **열 때 한 번** 넣는다.
+    /// 비어 있으면 '추천' 탭이 없다(평소 이모지 도구로 연 판). 판이 열린 동안 바뀌지 않는다
+    let recommendedEmojis: [String]
     let recentEmojis: [String]
     /// 설정 「최근 사용 이모지 기억」 — 꺼져 있으면 빈 이유가 다르다
     let recentEmojisEnabled: Bool
@@ -22,8 +26,39 @@ struct EmojiGridView: View {
     let onBackspace: () -> Void
     let onClose: () -> Void
 
-    private static let recentID = "recent"
-    private static let frequentID = "frequent"
+    nonisolated static let recommendedID = "recommended"
+    nonisolated static let recentID = "recent"
+    nonisolated static let frequentID = "frequent"
+    /// 추천 탭 아이콘 — 분류 아이콘(`EmojiCatalog`)·최근·자주 쓰는과 겹치지 않는다
+    nonisolated static let recommendedSymbol = "sparkles"
+
+    /// 분류 탭 앞부분 — 추천이 있으면 맨 앞이다. 최근 사용은 비어 있어도 있다(아래 ★).
+    /// 탭 바(`categoryBar`)가 이 순서 그대로 그린다 — 시험이 지키는 식과 화면이 갈리지 않게
+    nonisolated static func leadingTabIDs(hasRecommended: Bool) -> [String] {
+        hasRecommended ? [recommendedID, recentID, frequentID] : [recentID, frequentID]
+    }
+
+    /// 앞부분 탭의 아이콘과 이름(VoiceOver) — 유니코드 분류 탭은 `EmojiCatalog`가 정한다
+    nonisolated static func leadingTab(_ id: String) -> (symbol: String, label: String) {
+        switch id {
+        case recommendedID: (recommendedSymbol, "추천")
+        case recentID: ("clock", "최근 사용")
+        default: ("star", "자주 쓰는")
+        }
+    }
+
+    /// 처음 고른 탭 — 배지로 열었으면 추천, 아니면 최근 사용(있을 때) 또는 자주 쓰는
+    nonisolated static func initialTabID(hasRecommended: Bool, hasRecent: Bool) -> String {
+        if hasRecommended { return recommendedID }
+        return hasRecent ? recentID : frequentID
+    }
+
+    /// 지금 보일 탭 — 사용자가 고른 탭이 우선이다(비어 있어도 그대로, 빈 이유를 안내한다).
+    /// 다만 추천 탭은 판이 열린 채 게이트가 닫혀 목록을 거두면 탭 자체가 사라지므로, 그때는 고른 것을 무시하고 처음 규칙으로 간다
+    nonisolated static func effectiveTabID(selected: String?, hasRecommended: Bool, hasRecent: Bool) -> String {
+        if let selected, selected != recommendedID || hasRecommended { return selected }
+        return initialTabID(hasRecommended: hasRecommended, hasRecent: hasRecent)
+    }
 
     // MARK: - 적응형 열 수 (PDR ipad-support)
 
@@ -74,8 +109,8 @@ struct EmojiGridView: View {
 
     private var effectiveID: String {
         // 사용자가 고른 탭은 비어 있어도 그대로 — 빈 이유를 안내한다. 처음 열 때만 비었으면 자주 쓰는
-        if let selectedID { return selectedID }
-        return recentEmojis.isEmpty ? Self.frequentID : Self.recentID
+        Self.effectiveTabID(
+            selected: selectedID, hasRecommended: !recommendedEmojis.isEmpty, hasRecent: !recentEmojis.isEmpty)
     }
 
     /// 빈 최근 탭의 안내 — 꺼져 있을 때와 아직 없을 때를 가른다.
@@ -89,6 +124,7 @@ struct EmojiGridView: View {
 
     private var currentEmojis: [String] {
         switch effectiveID {
+        case Self.recommendedID: recommendedEmojis
         case Self.recentID: recentEmojis
         case Self.frequentID: EmojiCatalog.frequent
         default: EmojiCatalog.categories.first { $0.id == effectiveID }?.emojis ?? EmojiCatalog.frequent
@@ -166,9 +202,12 @@ struct EmojiGridView: View {
         let metrics = Self.categoryMetrics(cellWidth: cellWidth)
         return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 2) {
-                // 비어 있어도 보인다 — 위 타입 주석 ★
-                categoryButton(id: Self.recentID, symbol: "clock", label: "최근 사용", metrics: metrics)
-                categoryButton(id: Self.frequentID, symbol: "star", label: "자주 쓰는", metrics: metrics)
+                // 추천은 배지로 열었을 때만 맨 앞 — 판이 열린 동안 값이 바뀌지 않아 탭이 생겼다 사라지지 않는다.
+                // 최근 사용은 비어 있어도 보인다 — 위 타입 주석 ★
+                ForEach(Self.leadingTabIDs(hasRecommended: !recommendedEmojis.isEmpty), id: \.self) { id in
+                    let tab = Self.leadingTab(id)
+                    categoryButton(id: id, symbol: tab.symbol, label: tab.label, metrics: metrics)
+                }
                 ForEach(EmojiCatalog.categories) { category in
                     categoryButton(id: category.id, symbol: category.symbol,
                                    label: category.name, metrics: metrics)

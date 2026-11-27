@@ -283,6 +283,7 @@ public struct KeyboardRootView: View {
                 .frame(maxWidth: areaMaxWidth)
             } else if state.showsEmojiPanel, let onEmojiTap, let onToolTap {
                 EmojiGridView(
+                    recommendedEmojis: state.recommendedEmojis,
                     recentEmojis: state.recentEmojis,
                     recentEmojisEnabled: state.recentEmojisEnabled,
                     theme: theme,
@@ -701,7 +702,7 @@ struct SuggestionToolbar: View {
     /// 3번 추천단어 겹침 42~69%도 그대로다.
     private func bibleBadge(count: Int, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            badgeCapsule(label: BibleCountText.label(count))
+            badgeCapsule(symbol: ToolbarTool.bibleSearch.symbolName, label: BibleCountText.label(count))
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -727,11 +728,13 @@ struct SuggestionToolbar: View {
         .accessibilityLabel(BibleCountText.badgeAccessibilityLabel(count: count))
     }
 
-    private func badgeCapsule(label: String) -> some View {
+    /// 배지 캡슐 — 성경 배지(📖)와 이모지 배지(😊, v1.5.0)가 같은 꼴을 쓴다. 기호는 각 도구의 아이콘이다.
+    private func badgeCapsule(symbol: String, label: String) -> some View {
         // 표기 규칙은 `BibleCountText` 한 곳에 있다 — 패널의 「전체」 칩과 **같은 규칙**을 써야
         // 둘이 다른 말을 하지 않는다(2026-09-21: 배지 999+ / 패널 전체(1000) 불일치를 닫았다).
+        // 이모지 배지의 표기는 `EmojiToolBadge`(KeyboardCore) 한 곳이다.
         HStack(spacing: 3) {
-            Image(systemName: "book")
+            Image(systemName: symbol)
                 .font(.system(size: 12, weight: .semibold))
             Text(label)
                 .font(.system(size: 13, weight: .semibold))
@@ -751,6 +754,8 @@ struct SuggestionToolbar: View {
         ForEach(state.visibleTools, id: \.self) { tool in
             if tool == .bibleSearch {
                 bibleBadgeCell
+            } else if tool == .emoji, let count = state.emojiBadgeCount, let onToolTap {
+                emojiBadgeCell(count: count) { onToolTap(.emoji) }
             } else {
                 toolButton(tool.symbolName, label: tool.displayName) {
                     switch tool {
@@ -786,6 +791,23 @@ struct SuggestionToolbar: View {
                 .frame(minHeight: 38)
                 .layoutPriority(1)
         }
+    }
+
+    /// 도구 줄 **이모지 도구 자리**의 배지 `[😊 20]` (v1.5.0, PDR `emoji-tool-badge.md`).
+    ///
+    /// 누르면 **이모지 도구 탭 그대로**다(`onToolTap(.emoji)`) — 배지는 그 도구를 다르게 그린 것일 뿐이고,
+    /// 조립 지점이 열 때 배지가 있었는지 보고 '추천' 탭 목록을 넣는다. 판이 열려 있으면 닫는다(토글).
+    /// 폭은 성경 배지와 같은 이유로 제 크기를 먼저 가져간다(`layoutPriority`) — 두 배지가 함께 떠도 캡슐이 잘리지 않게.
+    /// 추천단어 줄에는 그리지 않는다(사장님 결정 — 그 줄은 이모지 칩 「+n」이 맡는다).
+    private func emojiBadgeCell(count: Int, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            badgeCapsule(symbol: ToolbarTool.emoji.symbolName, label: EmojiToolBadge.label(count: count))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(EmojiToolBadge.accessibilityLabel(count: count, isPanelOpen: state.showsEmojiPanel))
+        .frame(minHeight: 38)
+        .layoutPriority(1)
     }
 
     private func toolButton(

@@ -739,6 +739,34 @@ struct EmojiChipGateTests {
     }
 }
 
+/// v1.5.0 이모지 도구 배지 — 이모지 칩 게이트 ∧ 이모지 도구 켬 (PDR `emoji-tool-badge.md` 「구현하며 정한 것」)
+@Suite("KeyboardSettings — 이모지 도구 배지 게이트")
+struct EmojiToolBadgeGateTests {
+
+    @Test("두 스위치가 다 켜지고 secure가 아닐 때만 — 이모지 칩 게이트와 같다", arguments: [false, true], [false, true])
+    func followsEmojiChipGate(suggestions: Bool, emoji: Bool) {
+        var settings = KeyboardSettings.default
+        settings.suggestionsEnabled = suggestions
+        settings.emojiWordSuggestionsEnabled = emoji
+        #expect(settings.allowsEmojiToolBadge(isSecureTextEntry: false) == (suggestions && emoji))
+        #expect(settings.allowsEmojiToolBadge(isSecureTextEntry: true) == false, "secure는 언제나 닫힌다")
+    }
+
+    @Test("이모지 도구를 끈 사용자에게는 배지가 없다 — 배지는 그 도구의 자리다")
+    func closedWhenEmojiToolDisabled() {
+        var settings = KeyboardSettings.default
+        settings.disabledTools = [.emoji]
+        #expect(settings.allowsEmojiToolBadge(isSecureTextEntry: false) == false)
+        settings.disabledTools = [.clipboard]
+        #expect(settings.allowsEmojiToolBadge(isSecureTextEntry: false))
+    }
+
+    @Test("기본 설정이면 열린다")
+    func openByDefault() {
+        #expect(KeyboardSettings.default.allowsEmojiToolBadge(isSecureTextEntry: nil))
+    }
+}
+
 /// 백로그 14 (가) — 이전 버전에서 이용 분석을 끈 사용자는 키보드가 종료 흔적을 만들지 않는다(N21, PDR 2-8 ①)
 @Suite("설정 — 키보드 종료 흔적")
 struct KeyboardExitTraceSettingTests {

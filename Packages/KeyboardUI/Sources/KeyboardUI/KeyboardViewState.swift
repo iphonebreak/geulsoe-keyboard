@@ -41,6 +41,11 @@ public final class KeyboardViewState {
     public var visibleTools: [ToolbarTool]
     /// 자판 대신 이모지 그리드를 보여줄지.
     public var showsEmojiPanel: Bool
+    /// 도구 줄 이모지 배지(`[😊 20]`, v1.5.0)에 띄울 개수 — **nil이면 배지 없음**(평소 이모지 도구 버튼).
+    /// 조립 지점이 추천 막대를 다시 낼 때마다 넣는다. 뷰는 도구 줄의 이모지 도구 자리에서만 그린다(추천단어 줄에는 없다)
+    public var emojiBadgeCount: Int?
+    /// 배지로 연 이모지 그리드의 '추천' 탭 — 조립 지점이 **열 때 한 번** 넣는다. 비어 있으면 탭이 없다
+    public var recommendedEmojis: [String]
     /// 이모지 그리드의 최근 사용 — 조립 지점이 **키보드 전용 컨테이너**에서 읽어 넣는다(v1.2.0 ⑤).
     public var recentEmojis: [String]
     /// 설정 「최근 사용 이모지 기억」 — 꺼져 있으면 최근 탭이 빈 이유를 다르게 말한다.
@@ -104,6 +109,8 @@ public final class KeyboardViewState {
         pasteSuggestion: PasteSuggestion? = nil,
         visibleTools: [ToolbarTool] = [],
         showsEmojiPanel: Bool = false,
+        emojiBadgeCount: Int? = nil,
+        recommendedEmojis: [String] = [],
         recentEmojis: [String] = [],
         recentEmojisEnabled: Bool = true,
         showsClipboardPanel: Bool = false,
@@ -132,6 +139,8 @@ public final class KeyboardViewState {
         self.pasteSuggestion = pasteSuggestion
         self.visibleTools = visibleTools
         self.showsEmojiPanel = showsEmojiPanel
+        self.emojiBadgeCount = emojiBadgeCount
+        self.recommendedEmojis = recommendedEmojis
         self.recentEmojis = recentEmojis
         self.recentEmojisEnabled = recentEmojisEnabled
         self.showsClipboardPanel = showsClipboardPanel

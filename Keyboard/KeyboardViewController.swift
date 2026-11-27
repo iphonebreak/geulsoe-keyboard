@@ -887,7 +887,9 @@ final class KeyboardViewController: UIInputViewController {
     ///   유지한다 — ✕ 뒤 ◀로 커서를 옮기면 단어가 짧아져 억제가 풀리고 후보가 되살아나던 문제
     ///   (사용자 피드백 2026-09-04). 호스트의 textDidChange 메아리가 억제를 푸는 것도 막는다.
     ///   채움글 칩의 ✕도 같은 규칙 — 사용자 편집으로 꼬리가 바뀔 때만 해제(재표시·sync로는 유지).
-    private func updateSuggestionBar(userEdited: Bool = false) {
+    /// - Parameter documentContextKnown: 거짓이면 커서 도구 이동 직후라 꼬리를 비운 채다(문맥 모름) — 이모지 도구 배지는
+    ///   앞 값을 그대로 둔다(`EmojiToolBadge.nextBadgeCount`). 곧 오는 `textDidChange`가 다시 계산한다
+    private func updateSuggestionBar(userEdited: Bool = false, documentContextKnown: Bool = true) {
         guard let viewState, let inputController else { return }
         exitTrace.observe(mode: exitTraceMode, panel: exitTracePanel)   // 패널 열기·닫기 뒤에 불린다 — 바뀐 경우만 기록
         // 비밀번호 필드에서는 매칭·표시·학습 모두 하지 않는다 (보안 규칙)
@@ -1107,6 +1109,20 @@ final class KeyboardViewController: UIInputViewController {
             closeEmojiAlternativesPanel()
         }
         if viewState.bibleMatchCount != badgeCount { viewState.bibleMatchCount = badgeCount }
+        // v1.5.0 이모지 도구 배지 `[😊 20]`(PDR emoji-tool-badge) — 뷰는 **도구 줄의 이모지 도구 자리**에서만 그린다(추천단어 줄은 칩 「+n」).
+        //   그래서 ✕·커서 이동 억제 같은 추천단어 줄 게이트를 타지 않는다 — 그때가 바로 도구 줄이 보이는 때다.
+        //   이모지 칩 탭 뒤 숨김(D17)도 걸지 않는다 — 배지는 넣지 않고 판을 열 뿐이다.
+        //   커서 도구 이동 직후(문맥 모름)는 앞 값을 둔다 — 한 걸음마다 아이콘과 배지를 오가며 깜빡이지 않게
+        let emojiBadgeCount = EmojiToolBadge.nextBadgeCount(
+            previous: viewState.emojiBadgeCount, isContextKnown: documentContextKnown
+        ) { EmojiToolBadge.badgeCount(for: emojiToolRecommendations(word: currentWord, secure: secure)) }
+        if viewState.emojiBadgeCount != emojiBadgeCount { viewState.emojiBadgeCount = emojiBadgeCount }
+        // '추천' 탭 목록은 판이 열려 있고 게이트가 열린 동안만 — 판이 닫혔으면 버리고, 열린 채 게이트가 닫히면(설정 끔·
+        //   같은 앱의 비밀번호 칸) 탭을 거둔다. 판(이모지 자판)은 닫지 않는다 — 고른 탭은 처음 규칙으로 돌아간다
+        if !viewState.recommendedEmojis.isEmpty, !EmojiToolBadge.keepsRecommendations(
+            isPanelOpen: viewState.showsEmojiPanel, isAllowed: settings.allowsEmojiToolBadge(isSecureTextEntry: secure)) {
+            viewState.recommendedEmojis = []
+        }
         if viewState.pasteSuggestion != chip {
             viewState.pasteSuggestion = chip
         }
@@ -1746,12 +1762,21 @@ final class KeyboardViewController: UIInputViewController {
             }
             updateSuggestionBar()
         case .emoji:
+            // v1.5.0 — 도구 자리에 배지(`[😊 20]`)가 떠 있었으면 '추천' 탭으로 연다(PDR emoji-tool-badge).
+            //   목록은 배지와 같은 단어·같은 식으로 만든다 — 배지 20이면 탭도 20개다(아래 확정은 꼬리를 바꾸지 않는다).
+            //   판이 열린 동안 바꾸지 않는다(게이트가 닫히면 `updateSuggestionBar`가 탭만 거둔다)
+            let opensPanel = viewState?.showsEmojiPanel != true
+            let recommended = opensPanel && viewState?.emojiBadgeCount != nil
+                ? emojiToolRecommendations(
+                    word: inputController?.currentWord ?? "", secure: textDocumentProxy.isSecureTextEntry == true)
+                : []
             // 도구 사용 = 조합 확정 (천지인 연타·pending 상태가 패널을 관통하지 않게)
             inputController?.commitComposition()
             if viewState?.showsBibleSearchPanel == true { closeBibleSearchPanel() }
             closeSnippetCandidatesPanel()   // U7 — 패널 분기 맨 앞이라 안 닫으면 이모지 판이 가려진다
             closeEmojiAlternativesPanel()   // v1.5.0 — 같은 이유
             if viewState?.showsClipboardPanel == true { viewState?.showsClipboardPanel = false }
+            if opensPanel, viewState?.recommendedEmojis != recommended { viewState?.recommendedEmojis = recommended }
             viewState?.showsEmojiPanel.toggle()
             updateSuggestionBar()
         case .cursorLeft, .cursorRight:
@@ -1770,7 +1795,15 @@ final class KeyboardViewController: UIInputViewController {
         // 이어 보내는 textDidChange가 새 문맥으로 세운다.
         inputController?.syncWithDocument()
         suppressesWordSuggestionsAfterCursorMove = true
-        updateSuggestionBar()
+        updateSuggestionBar(documentContextKnown: false)
+    }
+
+    /// 이모지 도구 배지와 '추천' 탭이 함께 쓰는 목록 — 식은 KeyboardCore `EmojiToolBadge`, 게이트는 도메인 `allowsEmojiToolBadge`
+    private func emojiToolRecommendations(word: String, secure: Bool) -> [String] {
+        EmojiToolBadge.recommendations(
+            for: word,
+            isAllowed: settings.allowsEmojiToolBadge(isSecureTextEntry: secure),
+            resolver: Self.emojiCandidateResolver)
     }
 
     private func handleEmojiTap(_ emoji: String) {

@@ -340,6 +340,12 @@ public struct KeyboardSettings: Codable, Equatable, Sendable {
         suggestionsEnabled && emojiWordSuggestionsEnabled && isSecureTextEntry != true
     }
 
+    /// 도구 줄 이모지 배지(`[😊 20]`, v1.5.0)를 계산해도 되는가 — 이모지 칩 게이트 ∧ 이모지 도구 켬
+    /// (PDR `emoji-tool-badge.md` — 두 스위치는 사장님 결정, 도구 켬은 배지가 그 도구의 자리라서).
+    public func allowsEmojiToolBadge(isSecureTextEntry: Bool?) -> Bool {
+        allowsEmojiChips(isSecureTextEntry: isSecureTextEntry) && !disabledTools.contains(.emoji)
+    }
+
     /// 종료 흔적 허용만 바꾼 복사본 — 앱이 활성화될 때 이용 분석 저장값을 옮겨 적는다(값이 같으면 `==`라 저장이 일어나지 않는다)
     public func withExitTraceEnabled(_ enabled: Bool) -> KeyboardSettings {
         var copy = self
