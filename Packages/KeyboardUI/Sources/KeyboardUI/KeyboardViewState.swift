@@ -19,6 +19,10 @@ public final class KeyboardViewState {
     public var keyboardHeight: CGFloat
     public var showsKeyPreview: Bool
     public var needsInputModeSwitchKey: Bool
+    /// 자판 영역(툴바·패널·자판)을 뷰 폭 끝까지 채울지 — 조립 지점이 **아이패드에서만** 켠다(v1.5.0 A1).
+    /// 끄면 열 수에서 낸 폭 상한(`KeyboardMetrics.contentMaxWidth`)에서 잘리고 가운데 정렬된다(아이폰 가로·듀오).
+    /// 조립 지점의 높이 계산이 같은 값으로 폭을 되짚는다(`KeyboardMetrics.areaWidth`).
+    public var fillsAvailableWidth: Bool
     /// 툴바에 띄울 채움글 후보. 단축어 근처에서만 nil↔값이 바뀌고
     /// 구독자는 툴바뿐이라 키캡 뷰 리빌드를 일으키지 않는다 (성능 규율 유지).
     public var snippetSuggestion: SnippetSuggestion?
@@ -37,6 +41,11 @@ public final class KeyboardViewState {
     public var visibleTools: [ToolbarTool]
     /// 자판 대신 이모지 그리드를 보여줄지.
     public var showsEmojiPanel: Bool
+    /// 도구 줄 이모지 배지(`[😊 20]`, v1.5.0)에 띄울 개수 — **nil이면 배지 없음**(평소 이모지 도구 버튼).
+    /// 조립 지점이 추천 막대를 다시 낼 때마다 넣는다. 뷰는 도구 줄의 이모지 도구 자리에서만 그린다(추천단어 줄에는 없다)
+    public var emojiBadgeCount: Int?
+    /// 배지로 연 이모지 그리드의 '추천' 탭 — 조립 지점이 **열 때 한 번** 넣는다. 비어 있으면 탭이 없다
+    public var recommendedEmojis: [String]
     /// 이모지 그리드의 최근 사용 — 조립 지점이 **키보드 전용 컨테이너**에서 읽어 넣는다(v1.2.0 ⑤).
     public var recentEmojis: [String]
     /// 설정 「최근 사용 이모지 기억」 — 꺼져 있으면 최근 탭이 빈 이유를 다르게 말한다.
@@ -73,6 +82,19 @@ public final class KeyboardViewState {
     /// (칩은 개수만 들고 본문은 들지 않는다 — 10-6 ① · ⑧ 메모리). 첫 행 = 칩 후보(순서 계약).
     public var snippetCandidates: [SnippetCandidate]
 
+    // MARK: - 이모지 칩 고르기 (v1.5.0 — 칩 길게 누르기, PDR `emoji-chip-alternatives.md`)
+
+    /// 자판 대신 이모지 고르는 패널 — nil이면 닫힘. 조립 지점이 **열 때 한 번** 만들어 넣고 닫으면 비운다.
+    /// 다른 패널과 동시에 켜지 않는다(조립 지점이 닫고 연다)
+    public var emojiAlternatives: EmojiAlternativesPanel?
+
+    // MARK: - 자판 위치 (v1.5.0 W·P)
+
+    /// 키패드를 어디에 그릴지 — 조립 지점이 `KeypadPlacementRule`(화면 판정)과 기억한 위치로 정해 넣는다.
+    /// `keypadWidth`가 있으면 키패드만 그 폭으로 한쪽에 붙이고 빈자리에 버튼 하나를 둔다. 툴바·패널은 화면 폭 그대로다.
+    /// 높이(`keyboardHeight`)는 조립 지점이 **같은 값**으로 다시 건다 — 넓은 화면 한쪽이면 아이폰 216 규칙(PDR 4-2).
+    public var keypadPlacement: KeypadPlacement
+
     public init(
         layout: LayoutDefinition,
         isShifted: Bool = false,
@@ -81,11 +103,14 @@ public final class KeyboardViewState {
         keyboardHeight: CGFloat = 216,
         showsKeyPreview: Bool = true,
         needsInputModeSwitchKey: Bool = false,
+        fillsAvailableWidth: Bool = false,
         snippetSuggestion: SnippetSuggestion? = nil,
         wordSuggestions: [WordSuggestionCandidate] = [],
         pasteSuggestion: PasteSuggestion? = nil,
         visibleTools: [ToolbarTool] = [],
         showsEmojiPanel: Bool = false,
+        emojiBadgeCount: Int? = nil,
+        recommendedEmojis: [String] = [],
         recentEmojis: [String] = [],
         recentEmojisEnabled: Bool = true,
         showsClipboardPanel: Bool = false,
@@ -97,7 +122,9 @@ public final class KeyboardViewState {
         bibleSearchQuery: String = "",
         bibleSearchRows: [BibleSearchRow] = [],
         showsSnippetCandidatesPanel: Bool = false,
-        snippetCandidates: [SnippetCandidate] = []
+        snippetCandidates: [SnippetCandidate] = [],
+        emojiAlternatives: EmojiAlternativesPanel? = nil,
+        keypadPlacement: KeypadPlacement = KeypadPlacement(position: .center, kind: .full, keypadWidth: nil)
     ) {
         self.layout = layout
         self.isShifted = isShifted
@@ -106,11 +133,14 @@ public final class KeyboardViewState {
         self.keyboardHeight = keyboardHeight
         self.showsKeyPreview = showsKeyPreview
         self.needsInputModeSwitchKey = needsInputModeSwitchKey
+        self.fillsAvailableWidth = fillsAvailableWidth
         self.snippetSuggestion = snippetSuggestion
         self.wordSuggestions = wordSuggestions
         self.pasteSuggestion = pasteSuggestion
         self.visibleTools = visibleTools
         self.showsEmojiPanel = showsEmojiPanel
+        self.emojiBadgeCount = emojiBadgeCount
+        self.recommendedEmojis = recommendedEmojis
         self.recentEmojis = recentEmojis
         self.recentEmojisEnabled = recentEmojisEnabled
         self.showsClipboardPanel = showsClipboardPanel
@@ -123,6 +153,8 @@ public final class KeyboardViewState {
         self.bibleSearchRows = bibleSearchRows
         self.showsSnippetCandidatesPanel = showsSnippetCandidatesPanel
         self.snippetCandidates = snippetCandidates
+        self.emojiAlternatives = emojiAlternatives
+        self.keypadPlacement = keypadPlacement
     }
 }
 

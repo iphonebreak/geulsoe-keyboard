@@ -259,3 +259,32 @@ struct EnglishQualityGateTests {
         #expect(contractions.allSatisfy { Self.hit($0.2, $0.1) == true }, "축약형 3자")
     }
 }
+
+// MARK: - 1.5.0 영어 학습 — 사전 정확 조회
+
+@Suite("1.5.0 영어 학습 — 번들 사전 정확 조회(containsKey)")
+struct EnglishDictionaryContainsKeyTests {
+
+    @Test("번들 키 전수는 모두 있다")
+    func everyKeyIsContained() {
+        let keys = EnglishBundle.allKeys()
+        #expect(keys.count >= 10_000)
+        let missing = keys.filter { !EnglishBundle.dictionary.containsKey($0) }.count
+        #expect(missing == 0, "없다고 읽은 키 \(missing)개")
+    }
+
+    @Test("접두만 같은 키·더 긴 키·빈 키·대문자 키는 없다")
+    func prefixIsNotContained() {
+        #expect(EnglishBundle.dictionary.containsKey("hello"))
+        #expect(EnglishBundle.dictionary.containsKey("helloooo") == false)
+        #expect(EnglishBundle.dictionary.containsKey("") == false)
+        #expect(EnglishBundle.dictionary.containsKey("Hello") == false, "키는 소문자 조회 키다 — 호출자가 정규화한다")
+    }
+
+    @Test("한글 사전도 정확 조회 — 자모 키")
+    func hangulDictionary() {
+        let hangul = BundledWordDictionary()
+        #expect(hangul.containsKey("ㅇㅏㄴㄴㅕㅇ"))
+        #expect(hangul.containsKey("ㅇㅏㄴㄴ") == false)
+    }
+}

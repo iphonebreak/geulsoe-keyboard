@@ -79,8 +79,8 @@ public struct EnglishFieldTraits: Equatable, Sendable {
 ///
 /// **C13 — 입력란 끔은 제품 선택이다(N13).** `.asciiCapable`은 「ASCII 입력」이지 아이디·코드란이라는 뜻이 아니고,
 /// `autocorrectionType == .no`는 자동 교정을 끄라는 뜻이지 수동 완성 후보가 불필요하다는 플랫폼 계약이 아니다.
-/// 보수적으로 끄는 정책이며 기회 비용(영문 이름 칸·일반 영어 검색 칸)이 있다. **C14 — `textContentType`은 1.3.1에서 읽지
-/// 않는다**(학습이 없어 소음뿐). 영어 학습(1.3.2 후보)을 넣기 전에는 username·password·oneTimeCode 차단이 필수다.
+/// 보수적으로 끄는 정책이며 기회 비용(영문 이름 칸·일반 영어 검색 칸)이 있다. **C14 — 후보 표시는 `textContentType`을 읽지
+/// 않는다.** 그 값으로 막는 것은 v1.5.0 학습뿐이다(`LearningFieldGate` — 아이디·비밀번호·인증번호·이메일·URL·이름·주소·전화번호·카드).
 public enum EnglishSuggestionGate {
     /// - Parameters:
     ///   - isEnglishContext: `InputController.isEnglishSuggestionContext`(C4)

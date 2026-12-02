@@ -74,30 +74,35 @@ struct DateSnippetOverlapWarningTests {
     }
 }
 
-/// B5 E13 — 「영어 추천단어」 스위치(N12, 기본 켬). 옛 저장분은 켬, 왕복, 상위 추천단어 끔 = 영어도 끔
-@Suite("B5 E13 — 영어 추천단어 설정")
+/// v1.5.0 — 「영어 추천단어」 스위치를 지웠다(사장님 결정 2026-11-26). 「추천단어」 하나가 한글·영어를 함께 켜고 끈다
+@Suite("영어 추천단어 — 추천단어 스위치 하나로")
 struct EnglishSuggestionSettingsTests {
 
-    @Test("기본 켬 · 옛 저장분(키 없음)도 켬 · 왕복")
-    func defaultsAndRoundTrip() throws {
-        #expect(KeyboardSettings.default.englishSuggestionsEnabled)
-        let legacy = try JSONDecoder().decode(KeyboardSettings.self, from: Data("{}".utf8))
-        #expect(legacy.englishSuggestionsEnabled)
-        var settings = KeyboardSettings.default
-        settings.englishSuggestionsEnabled = false
-        let decoded = try JSONDecoder().decode(KeyboardSettings.self, from: JSONEncoder().encode(settings))
-        #expect(decoded.englishSuggestionsEnabled == false)
-    }
-
-    @Test("상위 추천단어 끔 = 영어도 끔 · secure 끔")
+    @Test("추천단어를 따른다 · secure 끔")
     func gate() {
         var settings = KeyboardSettings.default
         #expect(settings.allowsEnglishSuggestions(isSecureTextEntry: false))
+        #expect(settings.allowsEnglishSuggestions(isSecureTextEntry: nil))
         #expect(!settings.allowsEnglishSuggestions(isSecureTextEntry: true))
         settings.suggestionsEnabled = false
         #expect(!settings.allowsEnglishSuggestions(isSecureTextEntry: false))
-        settings.suggestionsEnabled = true
-        settings.englishSuggestionsEnabled = false
-        #expect(!settings.allowsEnglishSuggestions(isSecureTextEntry: false))
+    }
+
+    @Test("옛 저장분에서 영어 추천단어를 꺼 둔 사용자도 추천단어를 따른다 — 옛 키는 무시되고 다른 설정은 그대로")
+    func legacyEnglishSwitchIsIgnored() throws {
+        let off = #"{"englishSuggestionsEnabled":false,"suggestionsEnabled":true,"emojiWordSuggestionsEnabled":false}"#
+        let decoded = try JSONDecoder().decode(KeyboardSettings.self, from: Data(off.utf8))
+        #expect(decoded.allowsEnglishSuggestions(isSecureTextEntry: false))
+        #expect(decoded.emojiWordSuggestionsEnabled == false)
+        let bothOff = #"{"englishSuggestionsEnabled":false,"suggestionsEnabled":false}"#
+        let decodedOff = try JSONDecoder().decode(KeyboardSettings.self, from: Data(bothOff.utf8))
+        #expect(!decodedOff.allowsEnglishSuggestions(isSecureTextEntry: false))
+    }
+
+    @Test("저장할 때 옛 키를 더 쓰지 않는다")
+    func encodeDropsLegacyKey() throws {
+        let data = try JSONEncoder().encode(KeyboardSettings.default)
+        let json = try #require(String(data: data, encoding: .utf8))
+        #expect(!json.contains("englishSuggestionsEnabled"))
     }
 }

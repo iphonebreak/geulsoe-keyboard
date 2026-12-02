@@ -193,8 +193,9 @@ struct LayoutDefinitionTests {
         #expect(LayoutDefinition.symbols.rows[1].map(\.label) == ["[", "]", "{", "}", "#", "%", "^", "*", "+", "="],
                 "괄호·특수문자 줄은 1페이지 숫자 바로 아래")
         #expect(LayoutDefinition.symbols.rows[2].map(\.label) == ["-", "/", ":", ";", "(", ")", "₩", "&", "@", "\""])
+        // 2026-11-28 — 달러 기호가 어디에도 없었다. 동그라미 `•`를 빼고 `€` 앞에 `$`(안드로이드 글쇠와 같은 배열 — 사장님 결정)
         #expect(LayoutDefinition.symbolsAlternate.rows[0].map(\.label)
-                == ["_", "\\", "|", "~", "<", ">", "€", "£", "¥", "•"])
+                == ["_", "\\", "|", "~", "<", ">", "$", "€", "£", "¥"])
         for layout in [LayoutDefinition.symbols, .symbolsAlternate] {
             #expect(layout.rows.count == 5)
             for row in layout.rows.prefix(3) {
@@ -214,6 +215,62 @@ struct LayoutDefinitionTests {
         #expect(Set(page1Characters + page2Characters).count == page1Characters.count + page2Characters.count,
                 "특수문자 중복 없음")
         #expect(LayoutDefinition.layout(for: .symbolsAlternate, hangulLayout: .dubeolsik).rows.count == 5)
+    }
+
+    /// ★ 사장님 보고(2026-11-28): 「키보드에서 달러 기호를 입력할 수 없다」 — 1페이지의 `$` 자리를 `₩`로 바꾸고 2페이지는
+    /// 애플 영어 기본값(`€ £ ¥ •`)을 그대로 둬 `$`가 어디에도 없었다(키패드형·길게 누르기도 같은 표에서 왔다).
+    /// 고친 배열은 안드로이드 글쇠와 같다(사장님 결정 — 두 앱을 맞춘다, 설계 `symbol-currency.md`).
+    @Test("기호 2페이지 첫 줄 — 달러 키는 유로 바로 앞에 하나, id는 sym 접두")
+    func dollarKeyOnSymbolsSecondPage() throws {
+        let firstRow = LayoutDefinition.symbolsAlternate.rows[0]
+        let dollars = firstRow.filter { $0.label == "$" }
+        #expect(dollars.count == 1)
+        let dollar = try #require(dollars.first)
+        #expect(dollar.id == "sym-$")
+        #expect(dollar.event == .character("$"))
+        #expect(dollar.width == 1 && !dollar.isFunctionKey && dollar.alternate == nil)
+        let euroIndex = try #require(firstRow.firstIndex { $0.label == "€" })
+        #expect(firstRow.firstIndex { $0.label == "$" } == euroIndex - 1, "유로 바로 앞")
+        #expect(firstRow.count == 10, "10칸 그대로")
+        let ids = LayoutDefinition.symbolsAlternate.rows.flatMap { $0 }.map(\.id)
+        #expect(Set(ids).count == ids.count, "2페이지 안에서 id 겹침 없음")
+    }
+
+    @Test("달러는 기호 2페이지 두 곳(쿼티형·키패드형)에만 한 번씩, 동그라미 점은 어느 자판에도 없고 가운뎃점은 남는다")
+    func dollarAppearsOnceAndBulletIsGone() {
+        func characters(_ layout: LayoutDefinition) -> [String] {
+            layout.rows.flatMap { $0 }.flatMap { key -> [String] in
+                var texts = [key.label]
+                switch key.event {
+                case .character(let text): texts.append(text)
+                case .multiTap(let characters): texts += characters
+                default: break
+                }
+                if let alternate = key.alternateLabel { texts.append(alternate) }
+                return texts
+            }
+        }
+        var boards: [String: LayoutDefinition] = [:]
+        for hangul in HangulLayout.allCases {
+            boards["hangul-\(hangul)"] = .layout(for: .hangul, hangulLayout: hangul, numberRow: true, longPressSymbols: true)
+        }
+        boards["english"] = .layout(for: .english, hangulLayout: .dubeolsik, numberRow: true, longPressSymbols: true)
+        boards["symbols"] = .layout(for: .symbols, hangulLayout: .dubeolsik)
+        boards["symbolsAlternate"] = .layout(for: .symbolsAlternate, hangulLayout: .dubeolsik)
+        for kind in [NumberPadKind.plain, .decimal, .phone] {
+            boards["numberPad-\(kind)"] = .layout(for: .numberPad(kind), hangulLayout: .dubeolsik)
+        }
+        for page in 0..<LayoutDefinition.keypadPageCount {
+            boards["keypad-\(page)"] = .layout(for: .keypadPad(page: page), hangulLayout: .dubeolsik)
+        }
+        // 라벨 + 문자 이벤트 = 키 하나에 2번 센다
+        let dollarCounts = boards.mapValues { characters($0).filter { $0 == "$" }.count }.filter { $0.value > 0 }
+        #expect(dollarCounts == ["symbolsAlternate": 2, "keypad-2": 2], "달러 키는 쿼티형 2페이지·키패드형 2페이지에 하나씩")
+        for (name, layout) in boards {
+            #expect(!characters(layout).contains("\u{2022}"), "\(name) — 동그라미 점 없음")
+        }
+        #expect(characters(boards["symbolsAlternate"]!).contains("\u{00B7}"), "가운뎃점은 쿼티형 2페이지에 남는다")
+        #expect(characters(boards["keypad-3"]!).contains("\u{00B7}"), "가운뎃점은 키패드형 3페이지에 남는다")
     }
 
     // MARK: - 지구본 없는 환경 (2026-09-04 사용자 요청 — 스페이스 왼쪽 빈 칸 제거)
@@ -634,7 +691,8 @@ struct KeypadLayoutTests {
             for mode in [InputMode.hangul, .english, .symbols, .symbolsAlternate] {
                 let layout = LayoutDefinition.layout(for: mode, hangulLayout: hangul, inputModeSwitchKey: globe)
                 let space = try #require(layout.rows.flatMap { $0 }.first { $0.event == .space })
-                let expected: String? = (mode == .hangul && hangul == .cheonjiin) ? "space" : nil
+                // 격자 자판(천지인·나랏글)의 한 칸 스페이스는 원래 ␣ 아이콘이다
+                let expected: String? = (mode == .hangul && LayoutDefinition.bareGridLayouts.contains(hangul)) ? "space" : nil
                 #expect(space.symbol == expected, "\(mode) \(hangul) — 불변")
             }
         }
@@ -658,9 +716,10 @@ struct KeypadLayoutTests {
         (1, [["~", "♡", "☆", "!", "?", ".", ","],
              ["@", "#", "%", "&", "*", "+", "="],
              ["-", "/", ":", ";", "(", ")", "₩"]]),
+        // 2026-11-28 — `•`를 빼고 `€` 앞에 `$`(뒤 기호는 한 칸씩 밀려 `→`까지 2페이지에 남는다, 안드로이드와 같다)
         (2, [["[", "]", "{", "}", "^", "\"", "'"],
-             ["_", "\\", "|", "<", ">", "€", "£"],
-             ["¥", "•", "※", "★", "♥", "♪", "→"]]),
+             ["_", "\\", "|", "<", ">", "$", "€"],
+             ["£", "¥", "※", "★", "♥", "♪", "→"]]),
         (3, [["←", "↑", "↓", "°", "±", "×", "÷"],
              ["≠", "√", "∞", "·", "…", "✓", "_"],
              ["_", "_", "_", "_", "_", "_", "_"]])
@@ -714,6 +773,25 @@ struct KeypadLayoutTests {
         let keypad = (1...3).flatMap { characters(page($0)) }
         #expect(Set(keypad) == Set(qwerty), "빠지거나 새로 생긴 기호가 없다")
         #expect(keypad.count == 55, "중복 없음")
+        #expect(keypad.contains("$"), "달러를 칠 수 있다(2026-11-28)")
+    }
+
+    @Test("기호 2페이지 둘째 줄 — 달러 키는 유로 바로 앞, id는 kp 접두, 화살표는 2페이지 끝에 남는다")
+    func keypadDollarKey() throws {
+        let layout = page(2)
+        let dollars = layout.rows.flatMap { $0 }.filter { $0.label == "$" }
+        #expect(dollars.count == 1)
+        let dollar = try #require(dollars.first)
+        #expect(dollar.id == "kp-$")
+        #expect(dollar.event == .character("$"))
+        let second = cells(layout.rows[1])
+        let euroIndex = try #require(second.firstIndex(of: "€"))
+        #expect(second.firstIndex(of: "$") == euroIndex - 1, "유로 바로 앞")
+        #expect(cells(layout.rows[2]).last == "→")
+        let pageThreeCharacters = page(3).rows.prefix(3).flatMap { $0 }.filter { if case .character = $0.event { true } else { false } }
+        #expect(pageThreeCharacters.count == 13, "3페이지는 13개 그대로")
+        let ids = layout.rows.flatMap { $0 }.map(\.id)
+        #expect(Set(ids).count == ids.count, "2페이지 안에서 id 겹침 없음")
     }
 
     @Test("공유 하단 행이 어느 페이지에도 없다 — 문자 복귀·스페이스·⏎·⌫는 자판 격자 안에")
@@ -819,7 +897,9 @@ struct KeypadLayoutTests {
                             let layout = LayoutDefinition.layout(
                                 for: mode, hangulLayout: hangul, numberRow: true, inputModeSwitchKey: globe,
                                 punctuation: punctuation, longPressSymbols: true, letterMode: letterMode)
-                            #expect(!layout.alignsColumns, "\(mode) \(hangul) — 기존 자판은 그대로")
+                            // 나랏글 문자 자판만 열 정렬을 켠다(설계 1-4절) — 그 밖의 자판은 그대로
+                            let aligns = mode == .hangul && hangul == .naratgeul
+                            #expect(layout.alignsColumns == aligns, "\(mode) \(hangul)")
                         }
                     }
                 }

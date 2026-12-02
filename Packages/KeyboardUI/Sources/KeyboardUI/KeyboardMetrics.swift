@@ -104,9 +104,9 @@ public enum KeyboardMetrics {
 
     /// 이 열 수에서 자판 영역이 가질 수 있는 **최대 폭**. 넘으면 가운데 정렬하고 좌우는 배경색으로 둔다.
     ///
-    /// 10열에서 900pt가 나온다 — 아이패드 11인치 **세로**(834pt)는 이 아래라 이미 합의된 세로
-    /// 레이아웃이 그대로 남고, 가로에서만 키가 무한정 넓어지는 것을 막는다.
-    /// 4열(천지인)은 584pt, 8열(단모음) 720pt, 3열(숫자 패드) 587pt.
+    /// 10열에서 900pt가 나온다. 4열(천지인)은 584pt, 8열(단모음) 720pt, 3열(숫자 패드) 587pt.
+    /// **v1.5.0부터 아이패드는 이 상한을 쓰지 않는다**(꽉 채우기 A1 — `areaMaxWidth(units:fills:)`) — 숫자 패드만 아이패드에서도 받는다.
+    /// 지금 이 상한을 받는 화면은 아이폰 가로·펼친 듀오(아이폰 idiom)·아이패드 숫자 패드다.
     public static func contentMaxWidth(units: Double) -> CGFloat {
         guard units > 0 else { return .greatestFiniteMagnitude }
         let u = CGFloat(units)
@@ -118,7 +118,7 @@ public enum KeyboardMetrics {
 
     /// 툴바 도구 버튼 하나의 최대 폭.
     ///
-    /// 도구 행은 남는 폭을 균등 분배하는데, 아이패드 가로(자판 폭 894pt)에서는 하나당 178pt가 돼
+    /// 도구 행은 남는 폭을 균등 분배하는데, 아이패드 가로(당시 자판 폭 894pt — v1.5.0 꽉 채우기 뒤로는 더 넓다)에서는 하나당 178pt가 돼
     /// **커서 ◀ 와 ▶ 사이가 181pt(약 4.8cm)까지 벌어진다** — 한 글자를 고치려고 손이 화면을
     /// 가로지르게 된다 (검증자 실측 REQ-4). 아이폰에서는 같은 두 버튼이 약 98pt다.
     ///
@@ -163,7 +163,8 @@ public enum KeyboardMetrics {
     // MARK: - 패널 목록 (UX-10)
 
     /// **아이폰 패널 폭의 천장.** 아이폰 자판 영역은 가장 넓은 기기(440pt)에서도 434pt다.
-    /// 아이패드는 가장 좁은 자판(천지인 584pt)에서도 578pt다 — 500pt가 둘을 가른다.
+    /// 아이패드는 v1.5.0부터 자판이 뷰 폭을 꽉 채워 가장 좁은 화면(mini 세로 744pt)에서도 738pt다 — 500pt가 둘을 가른다.
+    /// 넓은 화면에서 키패드를 한쪽에 붙여도(393pt) 패널은 화면 폭 그대로라 아이패드 값을 쓴다(PDR `wide-screen-keypad.md` W3·4-2).
     /// Split View로 폭이 이 아래로 줄면 아이폰과 같은 값을 쓴다(폭이 좁으면 규칙도 같다).
     public static let phonePanelWidthCeiling: CGFloat = 500
 
@@ -236,9 +237,18 @@ public enum KeyboardMetrics {
     ///
     /// 그래서 **게이트가 아니라 배지 유무**로 정한다. 켠 사용자라도 결과가 0건이면 3개다.
     /// 되살아난 위험(배지가 뜰 때 자리가 움직인다)은 `KeyboardRootView.bibleBadge` 주석의 표에 있다.
-    public static func wordSuggestionLimit(hasBadge: Bool) -> Int {
-        hasBadge ? 2 : 3
+    public static func wordSuggestionLimit(hasBadge: Bool, isWideScreen: Bool = false) -> Int {
+        (isWideScreen ? wideScreenWordSuggestionBase : phoneWordSuggestionBase) - (hasBadge ? 1 : 0)
     }
+
+    /// 추천단어 기준 개수 — 배지·이모지가 없을 때. 넓은 화면은 한 칸 더(v1.5.0 백로그 18).
+    ///
+    /// **안드로이드 글쇠와 같은 규칙이다**(그쪽 계획 `plan-wide-screen.md` — 「넓은 화면이면 정렬과 관계없이 4개」).
+    /// 넓은 화면 판정은 한 손 키보드와 **같은 판정**(KeyboardCore `KeypadPlacementRule` — 화면 짧은 변 ≥ 600 ∧ 키보드 뷰 폭 ≥ 600)을
+    /// 조립 지점이 넘긴다 — KeyboardUI는 idiom도 화면도 모른다. 한 손 키보드로 한쪽에 붙여도 추천 줄은 화면 폭이라 4개다.
+    /// 아이폰 가로·플로팅·좁은 창은 넓은 화면이 아니라 3개 그대로다. PDR `docs/design-reviews/wide-screen-suggestions.md`.
+    static let phoneWordSuggestionBase = 3
+    static let wideScreenWordSuggestionBase = 4
 
     /// 이모지 칩(혼합·전용)이 뜰 때의 단어 후보 개수 — **한 칸 적게**(PDR `emoji-word-suggestion.md` Q2).
     ///
@@ -246,8 +256,10 @@ public enum KeyboardMetrics {
     /// |---|---|---|
     /// | 배지 없음 | 단어 3 | 단어 2 + `[🚗 자동차][🚗]` = 4칸 |
     /// | 배지 있음 | 단어 2 | 단어 1 + `[🚗 자동차 │ 🚗]`(둘째 칸을 반으로) = 2칸 |
-    public static func wordSuggestionLimit(hasBadge: Bool, hasEmojiChips: Bool) -> Int {
-        wordSuggestionLimit(hasBadge: hasBadge) - (hasEmojiChips ? 1 : 0)
+    ///
+    /// 넓은 화면(`isWideScreen`)은 표의 단어 수에 하나씩 더한다 — 4 · 3 + 칩 둘(5칸) · 3 · 2 + 반 칸.
+    public static func wordSuggestionLimit(hasBadge: Bool, hasEmojiChips: Bool, isWideScreen: Bool = false) -> Int {
+        wordSuggestionLimit(hasBadge: hasBadge, isWideScreen: isWideScreen) - (hasEmojiChips ? 1 : 0)
     }
 
     /// 추천단어 칩 안쪽 좌우 여백 — **이모지 칩이 뜬 줄만 0**(D6 여백C: 칩 사이 간격 10pt는 그대로, 배지 반쪽 칩도 0).
@@ -323,5 +335,34 @@ public enum KeyboardMetrics {
     /// 자판 배열의 기준 열 수에서 곧바로 최대 폭을 낸다.
     public static func contentMaxWidth(for layout: LayoutDefinition) -> CGFloat {
         contentMaxWidth(units: layout.referenceUnits)
+    }
+
+    // MARK: - 자판 영역 폭 (아이패드 꽉 채우기 — v1.5.0 A1·A2)
+
+    /// 꽉 채우는 자판의 최소 기준 열 수 — 이보다 적으면(자동 숫자 패드 3열뿐) `fills`여도 지금 상한 그대로 가운데다.
+    ///
+    /// 13인치 가로(1376pt)에서 숫자 패드를 채우면 키가 약 450 × 76pt(6:1)·확대 미리보기 483pt가 된다.
+    /// 애플은 iPadOS 18까지 아이패드에 3열 숫자 패드가 없었고 iPadOS 26은 화면 폭을 채우지 않는 작은 숫자 패드를 띄운다 —
+    /// 사장님 결정 2026-11-26 「애플과 같은 방향」(PDR `wide-screen-keypad.md` 4-1-1, N4). 천지인(4열)은 그대로 채운다(A2).
+    static let fillMinimumUnits: Double = 4
+
+    /// 자판 영역(툴바·패널 4종·자판)이 가질 수 있는 최대 폭 — **화면(`KeyboardRootView`)이 쓰는 값.**
+    ///
+    /// `fills`(조립 지점이 아이패드에서 켠다 — idiom은 여기서 모른다)면 상한이 없다: 열이 적은 자판(천지인)도
+    /// 화면 끝까지 찬다(A2 — 키가 넓적해지는 것을 감수, PDR `wide-screen-keypad.md` 4-1). **숫자 패드만 예외**(`fillMinimumUnits`).
+    /// 끄면 지금 상한(`contentMaxWidth`) 그대로다 — 아이폰 가로·듀오는 이 길로 온다.
+    public static func areaMaxWidth(units: Double, fills: Bool) -> CGFloat {
+        fills && units >= fillMinimumUnits ? .infinity : contentMaxWidth(units: units)
+    }
+
+    /// 이 뷰 폭에서 자판 영역이 실제로 그려지는 폭 — **조립 지점의 높이 계산이 되짚는 값.**
+    /// 화면과 같은 `areaMaxWidth`에서 나온다 — 둘이 갈라지면 키 종횡비가 어긋난다.
+    public static func areaWidth(viewWidth: CGFloat, units: Double, fills: Bool) -> CGFloat {
+        min(viewWidth, areaMaxWidth(units: units, fills: fills))
+    }
+
+    /// 배열에서 곧바로 낸다(기준 열 수 = `layout.referenceUnits`).
+    public static func areaWidth(viewWidth: CGFloat, layout: LayoutDefinition, fills: Bool) -> CGFloat {
+        areaWidth(viewWidth: viewWidth, units: layout.referenceUnits, fills: fills)
     }
 }

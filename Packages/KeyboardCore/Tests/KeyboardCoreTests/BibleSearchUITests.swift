@@ -61,6 +61,76 @@ struct BibleVersePreviewTests {
         // 양끝 줄임표 둘을 빼고 본문은 창 길이만큼
         #expect(window.replacingOccurrences(of: "...", with: "").count == BibleVersePreview.windowLength)
     }
+
+    // MARK: 폭에 맞춘 창 (백로그 21 — 태블릿에서 28자에서 끊겨 끝까지 안 보였다)
+    //
+    // 폭은 패널이 GeometryReader로 받는 값 = 자판 영역 폭 − 6(바깥 여백). 아이폰 세로 375·393·402·420·440pt →
+    // 369·387·396·414·434, 아이패드(지금 상한 안) 584·720·900 → 578·714·894.
+
+    /// 아이폰 세로 패널 폭
+    private let phonePanelWidths: [Double] = [369, 387, 396, 414, 434]
+    /// 아이패드 패널 폭(지금 `contentMaxWidth` 상한 안) + 꽉 채우기 뒤 가장 넓은 가로(1376 − 6)
+    private let padPanelWidths: [Double] = [578, 714, 894, 1370]
+
+    /// 검색어가 **절 끝**에 있는 긴 절 — 창을 앞으로 당겨야 하는 경우
+    private var longLateVerse: String {
+        String(repeating: "여호와께서 모세에게 일러 가라사대 ", count: 6) + "너희는 사랑으로 행하라"
+    }
+
+    @Test("★ 넓은 패널은 창이 길어 짧은 절을 자르지 않는다")
+    func widePanelKeepsWholeVerse() {
+        // 49자 절 — 예전엔 어느 폭에서나 28자에서 「...」로 끊겼다
+        let fit = BibleVersePreview.Fit(panelWidth: 714)
+        #expect(BibleVersePreview.window(of: late, matching: "사랑", fit: fit) == late)
+    }
+
+    @Test("★ 검색어가 절 끝에 있어도 보이는 앞쪽 안에 든다 — 화면 말줄임 뒤로 숨지 않는다")
+    func lateMatchStaysInsideVisiblePart() {
+        for width in phonePanelWidths + padPanelWidths {
+            let fit = BibleVersePreview.Fit(panelWidth: width)
+            let preview = BibleVersePreview.window(of: longLateVerse, matching: "사랑", fit: fit)
+            let body = preview.hasPrefix("...") ? String(preview.dropFirst(3)) : preview
+            guard let range = body.range(of: "사랑") else {
+                Issue.record("창에 검색어가 없다 — 폭 \(width)")
+                continue
+            }
+            let matchEnd = body.distance(from: body.startIndex, to: range.upperBound)
+            #expect(matchEnd <= fit.visibleLength, "폭 \(width): 검색어 끝 \(matchEnd)자 > 보이는 길이 \(fit.visibleLength)")
+            #expect(preview.hasSuffix("행하라"), "당긴 창은 본문 끝까지 간다")
+        }
+    }
+
+    @Test("창 길이는 28자 아래로 내려가지 않고, 보이는 길이는 창 길이를 넘지 않는다")
+    func fitInvariants() {
+        for width in phonePanelWidths + padPanelWidths {
+            let fit = BibleVersePreview.Fit(panelWidth: width)
+            #expect(fit.windowLength >= BibleVersePreview.windowLength)
+            #expect(fit.visibleLength <= fit.windowLength)
+            #expect(fit.visibleLength >= 1)
+        }
+    }
+
+    @Test("아이폰 세로 396pt 이하는 창 길이가 28자에서 거의 그대로")
+    func narrowPhoneStaysNearMinimum() {
+        for width in phonePanelWidths where width <= 396 {
+            #expect(BibleVersePreview.Fit(panelWidth: width).windowLength <= BibleVersePreview.windowLength + 2)
+        }
+    }
+
+    @Test("폭이 넓을수록 창이 길어진다 — 줄지 않는다")
+    func windowGrowsWithWidth() {
+        let fits = (phonePanelWidths + padPanelWidths).map { BibleVersePreview.Fit(panelWidth: $0) }
+        #expect(fits.map(\.windowLength) == fits.map(\.windowLength).sorted())
+        #expect(fits.map(\.visibleLength) == fits.map(\.visibleLength).sorted())
+        #expect((fits.last?.windowLength ?? 0) > 100)
+    }
+
+    @Test("폭이 이상한 값이면 최소 창(28·28, 예전 동작) — 0·음수·무한·NaN")
+    func invalidWidthFallsBackToMinimum() {
+        for width in [0.0, -50, .infinity, .nan] {
+            #expect(BibleVersePreview.Fit(panelWidth: width) == .minimum)
+        }
+    }
 }
 
 // MARK: - 책 필터 · 주소 표기
@@ -104,7 +174,7 @@ struct BibleSearchPresentationTests {
     func referenceDependsOnTab() {
         let row = BibleSearchRow(
             match: BibleVerseMatch(book: 46, chapter: 13, verse: 4),
-            preview: "사랑은 오래 참고"
+            text: "사랑은 오래 참고"
         )
         #expect(row.reference(includingBook: true) == "고전 13:4")
         #expect(row.reference(includingBook: false) == "13:4")

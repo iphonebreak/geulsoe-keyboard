@@ -303,6 +303,22 @@ struct UserWordRepositoryTests {
         #expect(repository.save(["타닥": 3, "채움글": 1]))
         #expect(repository.load() == ["타닥": 3, "채움글": 1])
     }
+
+    @Test("영어 학습은 키를 나눈다 — 한쪽을 쓰고 비워도 다른 쪽은 그대로(1.5.0)")
+    func englishKeyIsSeparate() {
+        let suite = "test.tadak.userwords.en.\(UUID().uuidString)"
+        defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
+
+        let hangul = AppGroupUserWordRepository(suiteName: suite)
+        let english = AppGroupUserWordRepository.english(suiteName: suite)
+        #expect(hangul.save(["타닥": 3]))
+        #expect(english.save(["kubectl": 2]))
+        #expect(hangul.load() == ["타닥": 3])
+        #expect(english.load() == ["kubectl": 2])
+        #expect(english.save([:]))
+        #expect(hangul.load() == ["타닥": 3])
+        #expect(UserDefaults(suiteName: suite)?.data(forKey: "keyboard.userWords.en") != nil)
+    }
 }
 
 @Suite("클립보드 기록 저장소")

@@ -37,10 +37,27 @@ struct TypingHarness {
         }
     }
 
+    /// **키 열** — 공백으로 나눈 키 이름을 하나씩 누른다. 나랏글처럼 키 이름이 여러 글자(`ㅏㅓ`·`획`)인 자판용이다.
+    /// `⌫` = 지우기, `␣` = 스페이스(자모 아닌 키 — 조합을 끝내고 공백을 넣는다).
+    mutating func typeKeys(_ keys: String, interval: TimeInterval = 0.1) {
+        for key in keys.split(separator: " ") {
+            clock += interval
+            switch key {
+            case "⌫": backspace()
+            case "␣": press(" ")
+            default: press(String(key))
+            }
+        }
+    }
+
     /// 키 하나를 누른다. 타임아웃 테스트는 timestamp를 직접 지정한다.
     mutating func press(_ key: String, at timestamp: TimeInterval? = nil) {
         if let timestamp { clock = timestamp }
+        // 넘기기 직전마다 지금 조합 문맥을 알려 준다(InputController와 같다 — 나랏글만 쓴다)
+        source.onContext(JamoContext.of(automaton.composingText))
         let events = source.accept(key: key, at: clock)
+        // 무동작 키(나랏글 획·쌍) — 아무것도 바꾸지 않는다(InputController와 같다)
+        if !events.isEmpty, events.allSatisfy({ $0 == .ignored }) { return }
 
         guard !events.isEmpty else {
             // 자모가 아닌 키 — 조합을 끝내고 그대로 문서에 넣는다
@@ -64,7 +81,10 @@ struct TypingHarness {
                 append(automaton.input(jamo).committed)
             case .replaceLast(let jamo):
                 append(automaton.replaceLast(jamo).committed)
-            case .pendingChanged:
+            case .revertLastJamo:
+                // 조합 중 글자의 마지막 자모를 되돌린다(나랏글) — 조합 중 ⌫ 단계라 확정분이 없다
+                if automaton.isComposing { append(automaton.backspace().committed) }
+            case .pendingChanged, .holdChanged, .ignored:
                 break // 표시만 바뀐다 — document에는 확정된 것이 없다
             }
         }
@@ -87,8 +107,15 @@ struct TypingHarness {
             keystrokes.removeAll()
             for entry in log {
                 keystrokes.append(entry)
+                source.onContext(JamoContext.of(automaton.composingText))
                 applyEvents(source.accept(key: entry.key, at: entry.time))
             }
+            return
+        }
+        if !source.pendingText.isEmpty, source.pendingBackspaceEndsComposition {
+            // 나랏글 보류 자모 ⌫ — 보류 글자를 지우고 앞 글자 조합을 끝낸다(InputController 보류 갈래와 같다)
+            source.reset()
+            commitAndReset()
             return
         }
         let output = automaton.backspace()

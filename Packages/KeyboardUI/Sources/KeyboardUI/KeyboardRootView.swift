@@ -17,9 +17,13 @@ public struct KeyboardRootView: View {
     ///
     /// **idiom이 아니라 폭 규칙이다** — KeyboardUI는 아이패드를 모른다(의존성 규칙).
     /// 아이폰 폭(320~440pt)은 모든 자판의 상한 아래라 아이폰에는 아무 영향이 없다.
+    /// 아이패드는 조립 지점이 `fillsAvailableWidth`를 켜 상한을 푼다(v1.5.0 A1 — 좌우 여백 없이 꽉 채운다. 숫자 패드만 상한 그대로 — `KeyboardMetrics.fillMinimumUnits`).
     /// **조립 지점의 높이 계산이 같은 값을 되짚으므로 둘이 갈라지면 종횡비가 어긋난다.**
+    /// 키패드를 한쪽에 붙였으면 툴바·패널은 화면 폭 그대로다(PDR `wide-screen-keypad.md` 4-2 — 듀오처럼 꽉 채우기가 꺼진 넓은 화면 포함).
+    /// 이때는 숫자 패드도 화면 폭이다 — 숫자 패드를 채우지 않는 규칙(`fillMinimumUnits`)은 꽉 채우기에만 건다(키패드 자체는 한쪽 폭).
     private var areaMaxWidth: CGFloat {
-        KeyboardMetrics.contentMaxWidth(for: state.layout)
+        if state.keypadPlacement.keypadWidth != nil { return .infinity }
+        return KeyboardMetrics.areaMaxWidth(units: state.layout.referenceUnits, fills: state.fillsAvailableWidth)
     }
 
     private let state: KeyboardViewState
@@ -42,9 +46,14 @@ public struct KeyboardRootView: View {
     private let onSnippetCandidatesOpen: ((SnippetSuggestion) -> Void)?
     private let onSnippetCandidateTap: ((SnippetCandidate) -> Void)?
     private let onSnippetCandidatesClose: (() -> Void)?
+    private let onEmojiChipArm: ((WordSuggestionCandidate) -> Bool)?
+    private let onEmojiAlternativesOpen: ((WordSuggestionCandidate) -> Void)?
+    private let onEmojiAlternativeTap: ((String) -> Void)?
+    private let onEmojiAlternativesClose: (() -> Void)?
     private let onBackspaceHoldBegan: ((UInt64) -> Bool)?
     private let onBackspaceHoldEnded: ((UInt64) -> Void)?
     private let onBackspaceTick: ((UInt64, BackspaceRepeatPhase) -> Void)?
+    private let onKeypadSideButton: ((KeypadSideButtonEvent) -> Void)?
     private let inputModeSwitchButton: AnyView?
     /// 한영 키에 지구본을 합친 배열에서 한영 키의 터치를 시스템 키보드 목록으로 넘기는 통로 — iOS 조립 지점만 만든다
     private let inputModeListHandler: InputModeListHandler?
@@ -89,12 +98,18 @@ public struct KeyboardRootView: View {
     ///   - onSnippetCandidatesOpen: 무장한 칩에서 손을 뗐을 때·VoiceOver 「다른 후보 보기」 — 후보 패널을 연다(조립 지점이 다시 판정).
     ///   - onSnippetCandidateTap: 후보 패널의 행 — 조립 지점이 꼬리 정합 뒤 `insertSnippet`으로 넣는다(③).
     ///   - onSnippetCandidatesClose: 후보 패널 「돌아가기」 — 패널만 닫는다.
+    ///   - onEmojiChipArm: 이모지 칩(혼합·전용 어느 쪽이든)을 450ms 눌렀을 때 — 무장해도 되나(v1.5.0, PDR `emoji-chip-alternatives.md`).
+    ///     넘어온 값은 **누른 칩**이다. 조립 지점은 `EmojiAlternativesGate.canArm`으로 대답한다. nil이면 이모지 칩은 지금처럼 `Button`.
+    ///   - onEmojiAlternativesOpen: 무장 순간·VoiceOver 「다른 이모지 고르기」 — 고르는 패널을 연다(조립 지점이 다시 판정).
+    ///   - onEmojiAlternativeTap: 고르는 패널의 칸 — 조립 지점이 꼬리 정합 뒤 칩 탭과 같은 `replaceCurrentWord`로 넣는다.
+    ///   - onEmojiAlternativesClose: 고르는 패널 「돌아가기」 — 패널만 닫는다.
     ///   - onCursorMove: 커서 이동 도구(◀ -1 / ▶ +1).
     ///   - onEmojiTap: 이모지 그리드에서 이모지를 골랐을 때.
     ///   - onKeyPress: 자판 키 터치다운(⌫ 글자 반복 포함) — 클릭음·진동 재생 시점. ⌫ 닻·단어 박자의 피드백은 조립 지점이 결과를 보고 낸다.
     ///   - onBackspaceHoldBegan: ⌫ 터치다운(동기) — 누름 세대를 받고 단어 단계 허용 여부를 돌려준다(PDR `backspace-word-acceleration.md`).
     ///   - onBackspaceHoldEnded: ⌫ 누름 끝(동기) — 손 뗌·터치 잃음·사라짐.
     ///   - onBackspaceTick: ⌫ 반복 박자(글자·닻·단어). nil이면 현행 글자 반복만.
+    ///   - onKeypadSideButton: 한쪽 키패드 옆 빈자리 버튼(v1.5.0 W6) — 손 뗌·VoiceOver 동작. 판정·저장은 조립 지점이 한다.
     ///   - fillsContainer: 상자를 전부 채우고 내용을 **하단 정렬**한다 (14차 H1). 기본 `false` = 기존 동작.
     ///   - transparentAbove: 배경을 **내용 뒤에만** 칠하고 그 위는 투명하게 둔다 (16차). 기본 `false` = 기존 동작.
     public init(
@@ -120,9 +135,14 @@ public struct KeyboardRootView: View {
         onSnippetCandidatesOpen: ((SnippetSuggestion) -> Void)? = nil,
         onSnippetCandidateTap: ((SnippetCandidate) -> Void)? = nil,
         onSnippetCandidatesClose: (() -> Void)? = nil,
+        onEmojiChipArm: ((WordSuggestionCandidate) -> Bool)? = nil,
+        onEmojiAlternativesOpen: ((WordSuggestionCandidate) -> Void)? = nil,
+        onEmojiAlternativeTap: ((String) -> Void)? = nil,
+        onEmojiAlternativesClose: (() -> Void)? = nil,
         onBackspaceHoldBegan: ((UInt64) -> Bool)? = nil,
         onBackspaceHoldEnded: ((UInt64) -> Void)? = nil,
         onBackspaceTick: ((UInt64, BackspaceRepeatPhase) -> Void)? = nil,
+        onKeypadSideButton: ((KeypadSideButtonEvent) -> Void)? = nil,
         fillsContainer: Bool = false,
         transparentAbove: Bool = false
     ) {
@@ -148,9 +168,14 @@ public struct KeyboardRootView: View {
         self.onSnippetCandidatesOpen = onSnippetCandidatesOpen
         self.onSnippetCandidateTap = onSnippetCandidateTap
         self.onSnippetCandidatesClose = onSnippetCandidatesClose
+        self.onEmojiChipArm = onEmojiChipArm
+        self.onEmojiAlternativesOpen = onEmojiAlternativesOpen
+        self.onEmojiAlternativeTap = onEmojiAlternativeTap
+        self.onEmojiAlternativesClose = onEmojiAlternativesClose
         self.onBackspaceHoldBegan = onBackspaceHoldBegan
         self.onBackspaceHoldEnded = onBackspaceHoldEnded
         self.onBackspaceTick = onBackspaceTick
+        self.onKeypadSideButton = onKeypadSideButton
         self.fillsContainer = fillsContainer
         self.transparentAbove = transparentAbove
     }
@@ -197,7 +222,9 @@ public struct KeyboardRootView: View {
                 onBibleBadgeTap: onBibleBadgeTap,
                 onSnippetArm: onSnippetArm,
                 onSnippetCandidatesOpen: onSnippetCandidatesOpen,
-                onKeyPress: onKeyPress
+                onKeyPress: onKeyPress,
+                onEmojiChipArm: onEmojiChipArm,
+                onEmojiAlternativesOpen: onEmojiAlternativesOpen
             )
             // 툴바도 자판과 같은 폭 안에 둔다. 자판만 좁히면 도구 아이콘 4개가 여전히 전폭에
             // 균등 분배돼 **자판 밖으로 삐져나온다.** 가로 아이패드에서는 커서 ◀▶ 사이가
@@ -211,6 +238,18 @@ public struct KeyboardRootView: View {
                     theme: theme,
                     onRowTap: onSnippetCandidateTap,
                     onClose: onSnippetCandidatesClose
+                )
+                .frame(height: state.keyboardHeight)
+                .padding(.horizontal, 3)
+                .padding(.bottom, 4)
+                .frame(maxWidth: areaMaxWidth)
+            } else if let panel = state.emojiAlternatives, let onEmojiAlternativeTap, let onEmojiAlternativesClose {
+                // v1.5.0 — 이모지 칩 고르는 패널. 채움글 후보 패널과 동시에 열리지 않는다(조립 지점이 닫고 연다)
+                EmojiAlternativesPanelView(
+                    panel: panel,
+                    theme: theme,
+                    onCellTap: onEmojiAlternativeTap,
+                    onClose: onEmojiAlternativesClose
                 )
                 .frame(height: state.keyboardHeight)
                 .padding(.horizontal, 3)
@@ -244,6 +283,7 @@ public struct KeyboardRootView: View {
                 .frame(maxWidth: areaMaxWidth)
             } else if state.showsEmojiPanel, let onEmojiTap, let onToolTap {
                 EmojiGridView(
+                    recommendedEmojis: state.recommendedEmojis,
                     recentEmojis: state.recentEmojis,
                     recentEmojisEnabled: state.recentEmojisEnabled,
                     theme: theme,
@@ -256,26 +296,49 @@ public struct KeyboardRootView: View {
                 .padding(.bottom, 4)
                 .frame(maxWidth: areaMaxWidth)
             } else {
-                KeyboardLayoutView(
-                    state: state,
-                    theme: theme,
-                    inputModeSwitchButton: inputModeSwitchButton,
-                    onEvent: onEvent,
-                    onKeyPress: onKeyPress,
-                    onCursorDrag: onCursorDrag,  // 스페이스 길게 누른 뒤 드래그 — 트랙패드 커서 이동
-                    onBackspaceHoldBegan: onBackspaceHoldBegan,
-                    onBackspaceHoldEnded: onBackspaceHoldEnded,
-                    onBackspaceTick: onBackspaceTick,
-                    inputModeList: inputModeListHandler
-                )
-                .frame(height: state.keyboardHeight)
-                .padding(.horizontal, 3)
-                .padding(.bottom, 4)
-                .frame(maxWidth: areaMaxWidth)
+                keypadRow(theme: theme)
+                    .frame(maxWidth: areaMaxWidth)
             }
         }
         // 패널 ScrollView 위쪽의 그림자 같은 흐림을 없앤다 — 툴바·패널 전부에 한 번에 건다(`ScrollEdgeEffectSuppression`)
         .modifier(ScrollEdgeEffectSuppression())
+    }
+
+    /// 자판 한 줄 — 가운데면 지금 모습, 한쪽이면 키패드만 `keypadWidth`로 붙이고 빈자리에 버튼 하나(v1.5.0 W·P).
+    ///
+    /// **키패드는 언제나 가운데 자식이다** — 빈자리는 앞뒤의 `if`로만 생기고 사라진다. 그래서 위치가 바뀌어도
+    /// `KeyboardLayoutView`의 구조적 정체성이 그대로이고(폭만 바뀐다) 키캡 서브트리를 갈아끼우지 않는다(CLAUDE.md 하드 룰).
+    @ViewBuilder
+    private func keypadRow(theme: ResolvedTheme) -> some View {
+        let placement = state.keypadPlacement
+        let keypadWidth = placement.keypadWidth.map { CGFloat($0) }
+        let sideHeight = state.keyboardHeight + KeyboardMetrics.bottomPadding
+        HStack(spacing: 0) {
+            if keypadWidth != nil, placement.position == .right {
+                KeypadSideArea(keypadPosition: .right, height: sideHeight, theme: theme,
+                               onEvent: { onKeypadSideButton?($0) })
+            }
+            KeyboardLayoutView(
+                state: state,
+                theme: theme,
+                inputModeSwitchButton: inputModeSwitchButton,
+                onEvent: onEvent,
+                onKeyPress: onKeyPress,
+                onCursorDrag: onCursorDrag,  // 스페이스 길게 누른 뒤 드래그 — 트랙패드 커서 이동
+                onBackspaceHoldBegan: onBackspaceHoldBegan,
+                onBackspaceHoldEnded: onBackspaceHoldEnded,
+                onBackspaceTick: onBackspaceTick,
+                inputModeList: inputModeListHandler
+            )
+            .frame(height: state.keyboardHeight)
+            .padding(.horizontal, 3)
+            .padding(.bottom, KeyboardMetrics.bottomPadding)
+            .frame(width: keypadWidth)
+            if keypadWidth != nil, placement.position == .left {
+                KeypadSideArea(keypadPosition: .left, height: sideHeight, theme: theme,
+                               onEvent: { onKeypadSideButton?($0) })
+            }
+        }
     }
 
     // 툴바 구현은 SuggestionToolbar (별도 View) — 후보 프로퍼티 읽기 격리
@@ -303,6 +366,10 @@ struct SuggestionToolbar: View {
     let onSnippetCandidatesOpen: ((SnippetSuggestion) -> Void)?
     /// 칩 무장 피드백 — 키 터치다운과 같은 콜백
     let onKeyPress: (() -> Void)?
+    /// 이모지 칩 450ms 무장 허락(v1.5.0) — nil이면 이모지 칩은 지금처럼 `Button`(길게 누르기 없음)
+    var onEmojiChipArm: ((WordSuggestionCandidate) -> Bool)? = nil
+    /// 이모지 칩 무장 순간·VoiceOver 동작 — 고르는 패널을 연다
+    var onEmojiAlternativesOpen: ((WordSuggestionCandidate) -> Void)? = nil
 
     var body: some View {
         // D18·D19 — 붙여넣기 칩이 있으면 `[칩][✕]`만: 채움글 칩·추천단어·이모지 칩·배지를 같은 줄에 그리지 않는다
@@ -465,7 +532,47 @@ struct SuggestionToolbar: View {
     /// 추천단어 칩 하나 — 단어 칩과 이모지 칩이 **같은 버튼**을 쓴다(Q8 — 받는 타입만 바꿨다).
     /// 이모지 칩은 VoiceOver 라벨이 따로 있다(6-2절 — 🚕를 애플 이름표 「택시」로 읽지 않게).
     /// 칩 텍스트는 칩이 떠 있는 동안 바뀌지 않는다(뽑은 값 고정, D9) — 누르는 도중 서브트리도 그대로다.
+    @ViewBuilder
     private func wordChip(
+        _ candidate: WordSuggestionCandidate, padding: CGFloat,
+        action: @escaping (WordSuggestionCandidate) -> Void
+    ) -> some View {
+        if candidate.emoji != nil, let onEmojiChipArm, let onEmojiAlternativesOpen {
+            emojiChip(candidate, padding: padding, action: action, arm: onEmojiChipArm, open: onEmojiAlternativesOpen)
+        } else {
+            plainWordChip(candidate, padding: padding, action: action)
+        }
+    }
+
+    /// 이모지 칩(v1.5.0) — 짧은 탭은 지금과 같고, 다른 후보가 있으면 길게 눌러 고르는 패널을 연다(어느 이모지 칩이든, 결정 2).
+    /// 표면은 단어 칩 `Button`과 같은 글자·여백이고, 이모지만 있는 칩에 「+n」이 붙는다(결정 1, `EmojiWordChipFace`).
+    /// 콜백은 **이 칩의 값**을 함께 넘긴다 — 퇴장 중인 옛 칩을 눌렀을 때 조립 지점이 지금 줄과 구별한다(U7 R3 선례)
+    private func emojiChip(
+        _ candidate: WordSuggestionCandidate, padding: CGFloat,
+        action: @escaping (WordSuggestionCandidate) -> Void,
+        arm: @escaping (WordSuggestionCandidate) -> Bool,
+        open: @escaping (WordSuggestionCandidate) -> Void
+    ) -> some View {
+        PressableChip(
+            hitShape: Rectangle(), acceptsLongPress: candidate.alternativeCount > 0,
+            onTap: { action(candidate) }, onArm: { arm(candidate) }, onOpen: { open(candidate) }, onPress: onKeyPress
+        ) { isPressed, isArmed in
+            EmojiWordChipFace(candidate: candidate, theme: theme, padding: padding, isPressed: isPressed, isArmed: isArmed)
+        }
+        // ★ `Button`이 아니므로 버튼 의미를 직접 단다(채움글 칩 R2 선례)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Self.chipAccessibilityLabel(candidate))
+        .accessibilityHint(EmojiAlternativesText.hint(alternativeCount: candidate.alternativeCount) ?? "")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { action(candidate) }
+        .accessibilityActions {
+            if candidate.alternativeCount > 0 {
+                Button(EmojiAlternativesText.actionName) { open(candidate) }
+            }
+        }
+    }
+
+    private func plainWordChip(
         _ candidate: WordSuggestionCandidate, padding: CGFloat,
         action: @escaping (WordSuggestionCandidate) -> Void
     ) -> some View {
@@ -595,7 +702,7 @@ struct SuggestionToolbar: View {
     /// 3번 추천단어 겹침 42~69%도 그대로다.
     private func bibleBadge(count: Int, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            badgeCapsule(label: BibleCountText.label(count))
+            badgeCapsule(symbol: ToolbarTool.bibleSearch.symbolName, label: BibleCountText.label(count))
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -621,11 +728,13 @@ struct SuggestionToolbar: View {
         .accessibilityLabel(BibleCountText.badgeAccessibilityLabel(count: count))
     }
 
-    private func badgeCapsule(label: String) -> some View {
+    /// 배지 캡슐 — 성경 배지(📖)와 이모지 배지(😊, v1.5.0)가 같은 꼴을 쓴다. 기호는 각 도구의 아이콘이다.
+    private func badgeCapsule(symbol: String, label: String) -> some View {
         // 표기 규칙은 `BibleCountText` 한 곳에 있다 — 패널의 「전체」 칩과 **같은 규칙**을 써야
         // 둘이 다른 말을 하지 않는다(2026-09-21: 배지 999+ / 패널 전체(1000) 불일치를 닫았다).
+        // 이모지 배지의 표기는 `EmojiToolBadge`(KeyboardCore) 한 곳이다.
         HStack(spacing: 3) {
-            Image(systemName: "book")
+            Image(systemName: symbol)
                 .font(.system(size: 12, weight: .semibold))
             Text(label)
                 .font(.system(size: 13, weight: .semibold))
@@ -645,6 +754,8 @@ struct SuggestionToolbar: View {
         ForEach(state.visibleTools, id: \.self) { tool in
             if tool == .bibleSearch {
                 bibleBadgeCell
+            } else if tool == .emoji, let count = state.emojiBadgeCount, let onToolTap {
+                emojiBadgeCell(count: count) { onToolTap(.emoji) }
             } else {
                 toolButton(tool.symbolName, label: tool.displayName) {
                     switch tool {
@@ -680,6 +791,23 @@ struct SuggestionToolbar: View {
                 .frame(minHeight: 38)
                 .layoutPriority(1)
         }
+    }
+
+    /// 도구 줄 **이모지 도구 자리**의 배지 `[😊 20]` (v1.5.0, PDR `emoji-tool-badge.md`).
+    ///
+    /// 누르면 **이모지 도구 탭 그대로**다(`onToolTap(.emoji)`) — 배지는 그 도구를 다르게 그린 것일 뿐이고,
+    /// 조립 지점이 열 때 배지가 있었는지 보고 '추천' 탭 목록을 넣는다. 판이 열려 있으면 닫는다(토글).
+    /// 폭은 성경 배지와 같은 이유로 제 크기를 먼저 가져간다(`layoutPriority`) — 두 배지가 함께 떠도 캡슐이 잘리지 않게.
+    /// 추천단어 줄에는 그리지 않는다(사장님 결정 — 그 줄은 이모지 칩 「+n」이 맡는다).
+    private func emojiBadgeCell(count: Int, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            badgeCapsule(symbol: ToolbarTool.emoji.symbolName, label: EmojiToolBadge.label(count: count))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(EmojiToolBadge.accessibilityLabel(count: count, isPanelOpen: state.showsEmojiPanel))
+        .frame(minHeight: 38)
+        .layoutPriority(1)
     }
 
     private func toolButton(

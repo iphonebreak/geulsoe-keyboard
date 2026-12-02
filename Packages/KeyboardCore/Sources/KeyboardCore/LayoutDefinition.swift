@@ -1,3 +1,4 @@
+import HangulEngine
 import TadakDomain
 
 /// 자판 그리드 데이터. UI는 이것을 그리기만 하고 해석하지 않는다.
@@ -231,6 +232,52 @@ public struct LayoutDefinition: Equatable, Sendable {
         ])
     }()
 
+    // MARK: - 나랏글 (4행 × 4열 그리드)
+    //
+    // 삼성 키보드 나랏글 배열 — 안드로이드 글쇠 `LayoutDefinition.naratgeul`을 옮겼다(설계 docs/design-reviews/naratgeul.md 1-4절).
+    // 기능 키 라벨만 iOS 관례(「123」·「ABC」 — 결정 D2)이고, 4행 끝에 지구본 ¼ 자리를 둔다(3-1절): 화면에 나가는 문자 자판은
+    // 언제나 지구본이 빠지므로(`removingGlobe` 천지인 갈래·`mergingGlobeIntoLanguageKey`) 한영이 그 자리를 통째로 가져
+    // `[획추가][ㅡ][쌍자음][123½][한영½]` = 안드로이드 배열이 된다.
+
+    /// 나랏글 반폭 쉼표 키 id — **`punct`가 아니다**(입력란 종류별 교체·길게 누르기가 없고 쉼표 한 글자만 낸다)
+    public static let naratgeulCommaID = "ng-comma"
+    /// 나랏글 두 글자 모음 키 id — VoiceOver 이름(「아, 어」·「오, 우」)을 id로 찾는다(KeyboardUI `KeyCapAccessibility`)
+    public static let naratgeulAEOID = "ng-" + NaratgeulSource.keyAEO
+    public static let naratgeulOUID = "ng-" + NaratgeulSource.keyOU
+
+    /// `ㄱ ㄴ ㅏㅓ ⌫` / `ㄹ ㅁ ㅗㅜ ␣` / `ㅅ ㅇ ㅣ [,½ ⏎½]` / `[획추가] ㅡ [쌍자음] [123½ 🌐¼ ABC¼]` — 행 폭 합 모두 4.0, 글자 키 12.
+    /// - 키 id의 꼬리가 그대로 `NaratgeulSource` 키다(`ng-ㅏㅓ` → `ㅏㅓ`, `ng-획` → `획`). 글자 키 12개 = `NaratgeulSource.letterKeys`.
+    /// - 획추가·쌍자음은 **기능 면이면서 글자 이벤트**를 내는 첫 키다 — 확대 미리보기 대상이다(KeyboardUI `KeyCapPreviewRule`).
+    /// - **열 정렬**: 마지막 열만 반폭으로 나눠도 ㄱ·ㄹ·ㅅ·획추가의 열 경계가 같은 x에 온다.
+    /// - 숫자 줄·길게 눌러 기호 없음(천지인과 같은 격자 자판 예외 — `bareGridLayouts`).
+    public static let naratgeul: LayoutDefinition = {
+        func jamo(_ key: String) -> Key {
+            Key(id: "ng-\(key)", label: key, event: .character(key), labelSize: 28)
+        }
+        func transform(_ key: String, _ label: String) -> Key {
+            Key(id: "ng-\(key)", label: label, event: .character(key), isFunctionKey: true, labelSize: 15)
+        }
+        return LayoutDefinition(rows: [
+            [jamo("ㄱ"), jamo("ㄴ"), jamo(NaratgeulSource.keyAEO), backspaceKey()],
+            [
+                jamo("ㄹ"), jamo("ㅁ"), jamo(NaratgeulSource.keyOU),
+                // 1폭 키라 "스페이스" 텍스트가 안 들어간다 — 아이콘(천지인과 같음)
+                Key(id: "space", label: " ", event: .space, symbol: "space")
+            ],
+            [
+                jamo("ㅅ"), jamo("ㅇ"), jamo("ㅣ"),
+                Key(id: naratgeulCommaID, label: ",", event: .character(","), width: 0.5, labelSize: 28),
+                returnKey(width: 0.5)
+            ],
+            [
+                transform(NaratgeulSource.keyStroke, "획추가"), jamo("ㅡ"), transform(NaratgeulSource.keyDouble, "쌍자음"),
+                Key(id: "symbols", label: "123", event: .symbols, width: 0.5, isFunctionKey: true, labelSize: 15),
+                Key(id: "globe", label: "🌐", event: .toggleLanguage, width: 0.25, isFunctionKey: true),
+                Key(id: "language", label: "ABC", event: .toggleLanguage, width: 0.25, isFunctionKey: true, labelSize: 12)
+            ]
+        ], alignsColumns: true)
+    }()
+
     // MARK: - 기호 1페이지 (숫자 + 괄호·특수문자 + 기본 문장부호) / 2페이지 (#+= 그 밖의 특수문자)
     //
     // Apple 배열 기반, **두 페이지 모두 5행** (2026-09-04 사용자 요청): Apple 2페이지에 있던 괄호·특수문자
@@ -251,9 +298,13 @@ public struct LayoutDefinition: Equatable, Sendable {
         ])
     }()
 
+    // ★ **달러 `$`는 2페이지 첫 줄 `€` 바로 앞** (2026-11-28 사장님 보고 「달러 기호를 입력할 수 없다」).
+    //   1페이지는 애플 영어 배열의 `$` 자리를 `₩`로 바꿨는데 2페이지가 애플 영어 기본값(`€ £ ¥ •`) 그대로라 `$`가 어디에도 없었다.
+    //   동그라미 `•`를 빼고 `$`를 넣는다(가운뎃점 `·`은 셋째 줄에 그대로) — **안드로이드 글쇠와 같은 배열**(사장님 결정, 두 앱을 맞춘다).
+    //   애플 한국어 자판은 `$ £ ¥ •`(`€` 없음)이지만 따르지 않았다 — 설계 `docs/design-reviews/symbol-currency.md`
     public static let symbolsAlternate: LayoutDefinition = {
         LayoutDefinition(rows: [
-            ["_", "\\", "|", "~", "<", ">", "€", "£", "¥", "•"].map(symbolKey),
+            ["_", "\\", "|", "~", "<", ">", "$", "€", "£", "¥"].map(symbolKey),
             ["※", "★", "☆", "♡", "♥", "♪", "→", "←", "↑", "↓"].map(symbolKey),
             ["°", "±", "×", "÷", "≠", "√", "∞", "·", "…", "✓"].map(symbolKey),
             symbolsPunctuationRow(pageLabel: "123"),
@@ -318,6 +369,7 @@ public struct LayoutDefinition: Equatable, Sendable {
     /// 기호 3페이지 — 1~3행 7×3 = **21칸**, 4행은 `[페이지][가][🌐][␣ 2][⌫][⏎]`.
     /// 1페이지는 자주 쓰는 것과 `. , * / - + @ ? !`(숫자 페이지 연타 키 둘의 VoiceOver 대체 경로)를 모았고,
     /// 쿼티형 기호 55개를 **정확히 한 번씩** 담는다(예전 2페이지의 `~ ☆ ♡` 중복은 뺐다 — 1페이지에 있다).
+    /// 2페이지는 2026-11-28에 쿼티형과 같이 `•`를 빼고 `€` 앞에 `$`(뒤 기호는 한 칸씩 밀려 `→`까지 2페이지에 남는다 — 안드로이드와 같다).
     /// 3페이지는 남은 13개 뒤를 빈칸으로 둔다(실사용 데이터 없이 채우지 않는다 — PDR 2-2절).
     static let keypadSymbolPages: [LayoutDefinition] = [
         keypadSymbolPage(1, [
@@ -327,8 +379,8 @@ public struct LayoutDefinition: Equatable, Sendable {
         ]),
         keypadSymbolPage(2, [
             "[", "]", "{", "}", "^", "\"", "'",
-            "_", "\\", "|", "<", ">", "€", "£",
-            "¥", "•", "※", "★", "♥", "♪", "→"
+            "_", "\\", "|", "<", ">", "$", "€",
+            "£", "¥", "※", "★", "♥", "♪", "→"
         ]),
         keypadSymbolPage(3, [
             "←", "↑", "↓", "°", "±", "×", "÷",
@@ -534,15 +586,20 @@ public struct LayoutDefinition: Equatable, Sendable {
         return LayoutDefinition(rows: rows, alignsColumns: alignsColumns)
     }
 
+    /// **격자 자판** — 숫자 줄·길게 눌러 기호를 붙이지 않는 한글 자판. 4열 격자는 숫자 줄이 붙으면 5행이 되고 글자 키에
+    /// 10열 기호 표가 맞지 않는다. 예전에는 이 예외가 `hangulLayout == .cheonjiin` 비교 두 줄로 흩어져 있었다 — 한 집합으로 묶는다.
+    /// 천지인과 나랏글(설계 `naratgeul.md` 1-4절)
+    static let bareGridLayouts: Set<HangulLayout> = [.cheonjiin, .naratgeul]
+
     /// 모드에 맞는 자판을 고른다. 한글 자판은 활성 배열에 따라 달라진다.
     /// - Parameters:
     ///   - numberRow: 참이면 상단에 숫자 줄을 붙인다.
-    ///     **천지인 제외**(4열 그리드 구조와 충돌), **기호 자판·키패드형 제외**(이미 숫자 있음).
+    ///     **격자 자판 제외**(`bareGridLayouts` — 4열 그리드 구조와 충돌), **기호 자판·키패드형 제외**(이미 숫자 있음).
     ///   - inputModeSwitchKey: 시스템이 지구본(다음 키보드) 키를 요구하는가(`needsInputModeSwitchKey`).
     ///     거짓이면 하단 행을 지구본 없이 다시 짠다 — 빈 칸을 남기지 않는다 (`removingGlobe`).
     ///   - punctuation: 스페이스 오른쪽 문장부호 키의 내용 — 입력란 종류를 따른다 (`replacingPunctuation`).
     ///   - longPressSymbols: 참이면 두벌식·단모음·쿼티의 문자 키에 길게 누르기 기호(기호 자판 1페이지와 같은 배열,
-    ///     숫자 제외)를 붙인다 (`addingLongPressSymbols`). 천지인·기호·숫자 패드에는 붙지 않는다.
+    ///     숫자 제외)를 붙인다 (`addingLongPressSymbols`). 격자 자판(`bareGridLayouts`)·기호·숫자 패드에는 붙지 않는다.
     ///   - letterMode: 키패드형에서 돌아갈 문자 모드(`InputController.letterMode`) — 문자 복귀 키 라벨만 정한다
     ///     (한글 「가」, 영어 「ABC」). 다른 자판에서는 쓰지 않는다(쿼티형 기호 자판의 「ABC」는 그대로).
     ///   - mergesGlobeIntoLanguageKey: `inputModeSwitchKey`가 참일 때 한영 키가 있는 자판이면 지구본을 한영 키에 합친다 —
@@ -561,6 +618,7 @@ public struct LayoutDefinition: Equatable, Sendable {
             case .dubeolsik: base = .dubeolsik
             case .cheonjiin: base = .cheonjiin
             case .danmoeum: base = .danmoeum
+            case .naratgeul: base = .naratgeul
             }
         case .english:
             base = .qwerty
@@ -574,7 +632,8 @@ public struct LayoutDefinition: Equatable, Sendable {
             base = keypadPages[(page % keypadPageCount + keypadPageCount) % keypadPageCount]
             if letterMode == .english { base = base.relabelingLetterReturn("ABC") }
         }
-        if longPressSymbols, mode.isLetter, !(mode == .hangul && hangulLayout == .cheonjiin) {
+        let isBareGrid = mode == .hangul && bareGridLayouts.contains(hangulLayout)
+        if longPressSymbols, mode.isLetter, !isBareGrid {
             base = base.addingLongPressSymbols()
         }
         if punctuation != .standard { base = base.replacingPunctuation(punctuation) }
@@ -587,8 +646,7 @@ public struct LayoutDefinition: Equatable, Sendable {
             if mode.isSymbols, letterMode != .english { base = base.relabelingLetterReturn("가") }
         }
         // 키패드형도 제외 — 숫자 페이지가 따로 있고, 기호 페이지 위에 숫자 줄이 붙으면 6행이 된다(PDR 4-4절)
-        guard numberRow, !mode.isSymbols, !mode.isNumberPad, !mode.isKeypadPad,
-              !(mode == .hangul && hangulLayout == .cheonjiin) else { return base }
+        guard numberRow, !mode.isSymbols, !mode.isNumberPad, !mode.isKeypadPad, !isBareGrid else { return base }
         return LayoutDefinition(rows: [numberRowKeys] + base.rows, alignsColumns: base.alignsColumns)
     }
 
@@ -600,6 +658,7 @@ public struct LayoutDefinition: Equatable, Sendable {
     /// - 넓은 스페이스바 자판(두벌식·단모음·쿼티): **한영 키가 지구본 자리로** 오고, 스페이스가
     ///   한영 자리까지 넓어진다 — `[기호][한영][스페이스][⏎]`
     /// - 천지인: 지구본·한영이 나눠 쓰던 칸을 한영이 통째로 갖는다 (행 폭 합 4.0 유지 — ㅇㅁ 열 정렬)
+    /// - 나랏글: 같은 갈래(4행에 스페이스가 없다) — `[123½][지구본¼][한영¼]` → `[123½][한영½]`
     /// - 한영 키가 없는 자판(기호·숫자 패드): 스페이스가 있으면 스페이스가, 없으면 왼쪽 보조 키가 폭을 흡수한다
     ///
     /// 행 폭 합은 변하지 않으므로 다른 키 크기는 그대로다.

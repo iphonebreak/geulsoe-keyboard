@@ -125,8 +125,8 @@ struct KeyCapView: View {
             }
             #endif
             .overlay(alignment: .top) {
-                // 스페이스는 미리보기를 띄우지 않는다 (사용자 요청 2026-09-03)
-                if press.isPressed, showsPreview, !key.isFunctionKey, key.event != .space {
+                // 대상 판정은 `KeyCapPreviewRule` 한 곳 — 스페이스는 띄우지 않는다 (사용자 요청 2026-09-03)
+                if press.isPressed, showsPreview, KeyCapPreviewRule.isPreviewable(key) {
                     preview
                 }
             }
@@ -430,6 +430,19 @@ struct KeyCapView: View {
 }
 
 
+/// 확대 미리보기 대상 — **글자를 내는 키**(문자 면이거나 이벤트가 글자) 중 스페이스가 아닌 것.
+///
+/// 1.4.0까지는 「기능 면이면 없음」이었다. 나랏글 획추가·쌍자음이 **기능 면이면서 글자 이벤트**를 내는 첫 키라 넓혔다
+/// (설계 `naratgeul.md` 1-5절). 기존 자판에는 그런 키가 없어 대상이 그대로다 — `NaratgeulKeyCapTests`가 전 조합으로 지킨다.
+/// secure 입력란에서 끄는 것은 조립 지점이 `showsPreview`로 한다(여기서 보지 않는다).
+enum KeyCapPreviewRule {
+    static func isPreviewable(_ key: LayoutDefinition.Key) -> Bool {
+        guard key.event != .space else { return false }
+        if case .character = key.event { return true }
+        return !key.isFunctionKey
+    }
+}
+
 /// 키캡의 VoiceOver 대체 동작 — 길게 누르기(`Key.alternate`)를 **로터 「동작」**으로 연다.
 ///
 /// 길게 누르기는 450ms 무장 제스처라 VoiceOver 사용자가 쓰기 어렵다(「두 번 탭 후 누르고 있기」가 통과하는지도
@@ -467,10 +480,18 @@ enum KeyCapAccessibility {
         case .keypadPageNext: "다음 페이지"
         case .keypadPagePrevious: "이전 페이지"
         case .multiTap(let characters): characters.map { spokenNames[$0] ?? $0 }.joined(separator: " ")
-        case .character: label
+        case .character: spokenCharacterNames[key.id] ?? label
         case .spacer: ""
         }
     }
+
+    /// 라벨을 그대로 읽으면 안 되는 글자 키 — **키 id로만** 찾는다(다른 자판의 같은 글자 키는 라벨 그대로).
+    /// 나랏글 두 글자 모음 키는 「ㅏㅓ」를 「아, 어」로, 반폭 쉼표 키는 「쉼표」로(설계 `naratgeul.md` 1-5절)
+    private static let spokenCharacterNames: [String: String] = [
+        LayoutDefinition.naratgeulAEOID: "아, 어",
+        LayoutDefinition.naratgeulOUID: "오, 우",
+        LayoutDefinition.naratgeulCommaID: "쉼표"
+    ]
 
     /// VoiceOver 힌트 — 연타 키에만. VoiceOver로는 연타(0.8초 안에 두 번 탭)가 어렵다는 것까지 알린다 —
     /// 연타 키의 기호는 전부 페이지 키 한 번 너머 기호 1페이지(2/4)에도 있다(`LayoutDefinitionTests`가 고정).

@@ -72,6 +72,9 @@ struct KeyboardTab: View {
                 }
             }
 
+            // 한 손 키보드(v1.5.0, PDR `wide-screen-keypad.md` 5절) — 애플 설정과 같은 이름과 모양, 안내 문구 없음(사장님 결정 2026-11-26)
+            OneHandedKeyboardRow(settings: $settings)
+
             if settings.activeHangulLayout == .cheonjiin {
                 timeoutSlider(
                     "같은 키 연타 인정 시간",

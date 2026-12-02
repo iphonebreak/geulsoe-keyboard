@@ -43,6 +43,17 @@ public struct KeyboardSettings: Codable, Equatable, Sendable {
     /// 문자 키 길게 누르기 기호는 **스타일과 무관하게** 쿼티형 기호 자판에서 파생된다.
     public var symbolKeyboardStyle: SymbolKeyboardStyle
 
+    // MARK: 자판 위치 (v1.5.0 W·P — PDR `wide-screen-keypad.md` 5절)
+
+    /// 설정 앱에서 고른 자판 위치(기본 가운데). **키보드가 실제로 쓰는 값은 아니다** — 키보드는 빈자리 버튼으로 옮긴 값을
+    /// 자기 전용 컨테이너에 따로 기억하고, `KeypadPositionResolver.resolve`가 둘 중 마지막으로 고른 쪽을 고른다.
+    /// 한쪽 위치를 쓸 수 없는 화면이면 저장값은 두고 가운데로 그린다(W4 — KeyboardCore `KeypadPlacementRule`).
+    public var keypadPosition: KeypadPosition
+    /// 설정 앱에서 **고를 때마다 +1**(같은 값을 다시 골라도 — `withKeypadPositionChosen`). 키보드 기억의 `seenRevision`과
+    /// 「≠」이면 앱 값이 이긴다. 설정을 기본값으로 되돌리는 경로가 생기면 0으로 되돌리지 말고 **이전 값 + 1**로 올린다 —
+    /// 키보드가 0을 본 기억을 들고 있으면 0 == 0이라 키보드 값이 이긴다.
+    public var keypadPositionRevision: Int
+
     // MARK: 툴바
 
     public var suggestionsEnabled: Bool
@@ -50,9 +61,6 @@ public struct KeyboardSettings: Codable, Equatable, Sendable {
     /// Q6·D1·D2). **추천단어(`suggestionsEnabled`)가 켜져 있을 때만 뜻이 있다** — 꺼져 있으면 설정 화면이 흐리게
     /// 비활성으로 보여 주고 값은 지킨다. 전체 접근 불필요(번들 사전 읽기뿐). 기본 켬은 출시 게이트(5-2절) 조건부다.
     public var emojiWordSuggestionsEnabled: Bool
-    /// 영어 추천단어(B5, 기본 켬 — 사용자 결정 N12, PDR `english-word-suggestions.md`). **추천단어(`suggestionsEnabled`)가 켜져
-    /// 있을 때만 뜻이 있다.** 영어 입력은 학습하지 않는다(N10). 전체 접근 불필요(번들 사전 읽기뿐)
-    public var englishSuggestionsEnabled: Bool
     /// 복사한 인증번호를 툴바 칩으로 제안. **전체 접근이 있어야만 동작한다** —
     /// 없으면 조용히 비표시 (PDR verification-code-paste).
     public var verificationCodeSuggestionsEnabled: Bool
@@ -236,9 +244,10 @@ public struct KeyboardSettings: Codable, Equatable, Sendable {
         numberRowEnabled: Bool = false,
         longPressSymbolsEnabled: Bool = true,
         symbolKeyboardStyle: SymbolKeyboardStyle = .qwerty,
+        keypadPosition: KeypadPosition = .center,
+        keypadPositionRevision: Int = 0,
         suggestionsEnabled: Bool = true,
         emojiWordSuggestionsEnabled: Bool = true,
-        englishSuggestionsEnabled: Bool = true,
         verificationCodeSuggestionsEnabled: Bool = true,
         pasteSuggestionEnabled: Bool = true,
         // **기본값이 끔이다** (사용자 결정 2026-09-11). 클립보드 기록은 사용자가 복사한 내용을
@@ -285,9 +294,10 @@ public struct KeyboardSettings: Codable, Equatable, Sendable {
         self.numberRowEnabled = numberRowEnabled
         self.longPressSymbolsEnabled = longPressSymbolsEnabled
         self.symbolKeyboardStyle = symbolKeyboardStyle
+        self.keypadPosition = keypadPosition
+        self.keypadPositionRevision = keypadPositionRevision
         self.suggestionsEnabled = suggestionsEnabled
         self.emojiWordSuggestionsEnabled = emojiWordSuggestionsEnabled
-        self.englishSuggestionsEnabled = englishSuggestionsEnabled
         self.verificationCodeSuggestionsEnabled = verificationCodeSuggestionsEnabled
         self.pasteSuggestionEnabled = pasteSuggestionEnabled
         self.clipboardHistoryEnabled = clipboardHistoryEnabled
@@ -315,17 +325,25 @@ public struct KeyboardSettings: Codable, Equatable, Sendable {
         self.selectedThemeID = selectedThemeID
     }
 
+    /// 영어 후보·영어 학습을 해도 되는가 — `추천단어 ∧ !secure`. 입력란·모드 조건은 KeyboardCore `EnglishSuggestionGate`.
+    /// v1.5.0(사장님 결정 2026-11-26) — 「영어 추천단어」 스위치를 지우고 **「추천단어」 하나**가 한글·영어를 함께 켜고 끈다.
+    /// 옛 저장분의 `englishSuggestionsEnabled` 키는 디코드에서 무시된다(속성이 없으므로) — 끈 사용자도 추천단어를 따른다
+    public func allowsEnglishSuggestions(isSecureTextEntry: Bool?) -> Bool {
+        suggestionsEnabled && isSecureTextEntry != true
+    }
+
     /// 이모지 칩을 계산해도 되는가 — `추천단어 ∧ 추천단어에 이모지 ∧ !secure`
     /// (PDR `emoji-word-suggestion.md` 3-2절·5-3절, D2). 채움글 칩·✕ 억제 같은 툴바 우선순위는
     /// KeyboardCore `WordSuggestionGate`가 따로 본다. 식을 여기 두는 이유는 `allowsBibleSearch`와 같다 —
     /// 익스텐션 타깃은 `swift test`가 닿지 않는다. 전체 접근과 무관하다(번들 사전 읽기뿐 — 7절).
-    /// 영어 후보를 계산해도 되는가 — `추천단어 ∧ 영어 추천단어 ∧ !secure`. 입력란·모드 조건은 KeyboardCore `EnglishSuggestionGate`
-    public func allowsEnglishSuggestions(isSecureTextEntry: Bool?) -> Bool {
-        suggestionsEnabled && englishSuggestionsEnabled && isSecureTextEntry != true
-    }
-
     public func allowsEmojiChips(isSecureTextEntry: Bool?) -> Bool {
         suggestionsEnabled && emojiWordSuggestionsEnabled && isSecureTextEntry != true
+    }
+
+    /// 도구 줄 이모지 배지(`[😊 20]`, v1.5.0)를 계산해도 되는가 — 이모지 칩 게이트 ∧ 이모지 도구 켬
+    /// (PDR `emoji-tool-badge.md` — 두 스위치는 사장님 결정, 도구 켬은 배지가 그 도구의 자리라서).
+    public func allowsEmojiToolBadge(isSecureTextEntry: Bool?) -> Bool {
+        allowsEmojiChips(isSecureTextEntry: isSecureTextEntry) && !disabledTools.contains(.emoji)
     }
 
     /// 종료 흔적 허용만 바꾼 복사본 — 앱이 활성화될 때 이용 분석 저장값을 옮겨 적는다(값이 같으면 `==`라 저장이 일어나지 않는다)
@@ -347,8 +365,13 @@ public struct KeyboardSettings: Codable, Equatable, Sendable {
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let base = KeyboardSettings.default
-        enabledHangulLayouts = try container.decodeIfPresent([HangulLayout].self, forKey: .enabledHangulLayouts) ?? base.enabledHangulLayouts
-        activeHangulLayout = try container.decodeIfPresent(HangulLayout.self, forKey: .activeHangulLayout) ?? base.activeHangulLayout
+        // 자판 두 필드는 모르는 값에 강하게 읽는다(설계 naratgeul.md 3-4절, 결정 D3). 예전에는 다른 판의 자판 값 하나(나랏글을 고른 뒤
+        // 진입점을 뺀 판으로 업데이트 등)가 throw해, 조립 지점의 `try?`가 **설정 전체**를 기본값으로 돌렸다(채움글·도구 순서·테마 전부).
+        // 목록은 원시 문자열로 읽어 모르는 원소만 버리고(순서 유지), 활성 자판은 모르는 값이면 그 필드만 기본값이다.
+        // 모양이 틀린 값(숫자·문자열 하나·원소 타입 섞임)도 그 필드만 기본값이다
+        enabledHangulLayouts = (try? container.decodeIfPresent([String].self, forKey: .enabledHangulLayouts))
+            .map { $0.compactMap(HangulLayout.init(rawValue:)) } ?? base.enabledHangulLayouts
+        activeHangulLayout = (try? container.decodeIfPresent(HangulLayout.self, forKey: .activeHangulLayout)) ?? base.activeHangulLayout
         keyboardHeight = try container.decodeIfPresent(KeyboardHeight.self, forKey: .keyboardHeight) ?? base.keyboardHeight
         // 배율이 없는 구 저장분은 3단계 선택을 배율로 옮긴다 — 슬라이더의 5% 그리드에
         // 스냅해서 (compact 196/216→0.9, tall 244/216→1.15) 라벨이 "91%"처럼 어긋나지 않게
@@ -368,9 +391,11 @@ public struct KeyboardSettings: Codable, Equatable, Sendable {
         longPressSymbolsEnabled = try container.decodeIfPresent(Bool.self, forKey: .longPressSymbolsEnabled) ?? base.longPressSymbolsEnabled
         // 모르는 값(다음 버전 저장분)은 기본값으로 — 설정 전체가 디코딩 실패로 날아가면 안 된다
         symbolKeyboardStyle = (try? container.decodeIfPresent(SymbolKeyboardStyle.self, forKey: .symbolKeyboardStyle)) ?? base.symbolKeyboardStyle
+        // 같은 이유 — 모르는 위치 값(다음 버전 저장분)은 가운데로. 번호는 앱만 쓰는 정수라 다른 정수 필드와 같이 읽는다
+        keypadPosition = (try? container.decodeIfPresent(KeypadPosition.self, forKey: .keypadPosition)) ?? base.keypadPosition
+        keypadPositionRevision = try container.decodeIfPresent(Int.self, forKey: .keypadPositionRevision) ?? base.keypadPositionRevision
         suggestionsEnabled = try container.decodeIfPresent(Bool.self, forKey: .suggestionsEnabled) ?? base.suggestionsEnabled
         emojiWordSuggestionsEnabled = try container.decodeIfPresent(Bool.self, forKey: .emojiWordSuggestionsEnabled) ?? base.emojiWordSuggestionsEnabled
-        englishSuggestionsEnabled = try container.decodeIfPresent(Bool.self, forKey: .englishSuggestionsEnabled) ?? base.englishSuggestionsEnabled
         verificationCodeSuggestionsEnabled = try container.decodeIfPresent(Bool.self, forKey: .verificationCodeSuggestionsEnabled) ?? base.verificationCodeSuggestionsEnabled
         pasteSuggestionEnabled = try container.decodeIfPresent(Bool.self, forKey: .pasteSuggestionEnabled) ?? base.pasteSuggestionEnabled
         clipboardHistoryEnabled = try container.decodeIfPresent(Bool.self, forKey: .clipboardHistoryEnabled) ?? base.clipboardHistoryEnabled
@@ -430,12 +455,15 @@ public enum HangulLayout: String, Codable, CaseIterable, Sendable {
     case dubeolsik
     case cheonjiin
     case danmoeum
+    /// 나랏글(v1.5.0, 설계 `docs/design-reviews/naratgeul.md`) — 4x4 격자, 획추가·쌍자음 키. 저장 원시값 `naratgeul`(바꾸면 고른 사용자의 설정이 두벌식으로 돌아간다)
+    case naratgeul
 
     public var displayName: String {
         switch self {
         case .dubeolsik: "두벌식"
         case .cheonjiin: "천지인"
         case .danmoeum: "단모음"
+        case .naratgeul: "나랏글"
         }
     }
 

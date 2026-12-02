@@ -8,7 +8,8 @@ import Foundation
 
 /// 자판 종류 — 글자가 아니라 어느 자판이었는지만
 public enum ExitTraceMode: String, Codable, Sendable, CaseIterable {
-    case unknown, dubeolsik, cheonjiin, danmoeum, english, symbols, numberPad, keypadNumber, keypadSymbols
+    // naratgeul(v1.5.0, 나랏글 설계 결정 D1) — 첫 출시 자판의 종료를 따로 본다. 값은 끝에 더한다(기존 원시값 불변)
+    case unknown, dubeolsik, cheonjiin, danmoeum, english, symbols, numberPad, keypadNumber, keypadSymbols, naratgeul
 }
 
 /// 열린 패널 — 성경 검색·채움글 후보 등은 `other` 하나로 묶는다(특정 기능 이용을 드러내지 않게, K2-05)
