@@ -298,9 +298,13 @@ public struct LayoutDefinition: Equatable, Sendable {
         ])
     }()
 
+    // ★ **달러 `$`는 2페이지 첫 줄 `€` 바로 앞** (2026-11-28 사장님 보고 「달러 기호를 입력할 수 없다」).
+    //   1페이지는 애플 영어 배열의 `$` 자리를 `₩`로 바꿨는데 2페이지가 애플 영어 기본값(`€ £ ¥ •`) 그대로라 `$`가 어디에도 없었다.
+    //   동그라미 `•`를 빼고 `$`를 넣는다(가운뎃점 `·`은 셋째 줄에 그대로) — **안드로이드 글쇠와 같은 배열**(사장님 결정, 두 앱을 맞춘다).
+    //   애플 한국어 자판은 `$ £ ¥ •`(`€` 없음)이지만 따르지 않았다 — 설계 `docs/design-reviews/symbol-currency.md`
     public static let symbolsAlternate: LayoutDefinition = {
         LayoutDefinition(rows: [
-            ["_", "\\", "|", "~", "<", ">", "€", "£", "¥", "•"].map(symbolKey),
+            ["_", "\\", "|", "~", "<", ">", "$", "€", "£", "¥"].map(symbolKey),
             ["※", "★", "☆", "♡", "♥", "♪", "→", "←", "↑", "↓"].map(symbolKey),
             ["°", "±", "×", "÷", "≠", "√", "∞", "·", "…", "✓"].map(symbolKey),
             symbolsPunctuationRow(pageLabel: "123"),
@@ -365,6 +369,7 @@ public struct LayoutDefinition: Equatable, Sendable {
     /// 기호 3페이지 — 1~3행 7×3 = **21칸**, 4행은 `[페이지][가][🌐][␣ 2][⌫][⏎]`.
     /// 1페이지는 자주 쓰는 것과 `. , * / - + @ ? !`(숫자 페이지 연타 키 둘의 VoiceOver 대체 경로)를 모았고,
     /// 쿼티형 기호 55개를 **정확히 한 번씩** 담는다(예전 2페이지의 `~ ☆ ♡` 중복은 뺐다 — 1페이지에 있다).
+    /// 2페이지는 2026-11-28에 쿼티형과 같이 `•`를 빼고 `€` 앞에 `$`(뒤 기호는 한 칸씩 밀려 `→`까지 2페이지에 남는다 — 안드로이드와 같다).
     /// 3페이지는 남은 13개 뒤를 빈칸으로 둔다(실사용 데이터 없이 채우지 않는다 — PDR 2-2절).
     static let keypadSymbolPages: [LayoutDefinition] = [
         keypadSymbolPage(1, [
@@ -374,8 +379,8 @@ public struct LayoutDefinition: Equatable, Sendable {
         ]),
         keypadSymbolPage(2, [
             "[", "]", "{", "}", "^", "\"", "'",
-            "_", "\\", "|", "<", ">", "€", "£",
-            "¥", "•", "※", "★", "♥", "♪", "→"
+            "_", "\\", "|", "<", ">", "$", "€",
+            "£", "¥", "※", "★", "♥", "♪", "→"
         ]),
         keypadSymbolPage(3, [
             "←", "↑", "↓", "°", "±", "×", "÷",
