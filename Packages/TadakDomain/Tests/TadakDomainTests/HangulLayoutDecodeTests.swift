@@ -22,7 +22,7 @@ struct HangulLayoutDecodeTests {
         settings.numberRowEnabled = true
         settings.snippetsEnabled = false
         settings.disabledSnippetPacks = ["greetings"]
-        settings.toolOrder = [.clipboard, .emoji, .bibleSearch, .cursorLeft, .cursorRight, .dismiss]
+        settings.toolOrder = [.clipboard, .emoji, .bibleSearch, .oneHanded, .cursorLeft, .cursorRight, .dismiss]
         settings.disabledTools = [.clipboard]
         settings.hapticEnabled = true
         settings.hapticIntensity = 0.4

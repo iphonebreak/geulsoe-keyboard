@@ -304,7 +304,8 @@ public struct KeyboardRootView: View {
         .modifier(ScrollEdgeEffectSuppression())
     }
 
-    /// 자판 한 줄 — 가운데면 지금 모습, 한쪽이면 키패드만 `keypadWidth`로 붙이고 빈자리에 버튼 하나(v1.5.0 W·P).
+    /// 자판 한 줄 — 넓게면 지금 모습, 한쪽이면 키패드만 `keypadWidth`로 붙이고 빈자리에 버튼 하나(v1.5.0 W·P),
+    /// 가운데(넓은 화면)면 키패드만 `keypadWidth`로 가운데에 두고 빈자리 버튼은 없다(14절 R2·R3 — 바깥 `frame`이 가운데로 모은다).
     ///
     /// **키패드는 언제나 가운데 자식이다** — 빈자리는 앞뒤의 `if`로만 생기고 사라진다. 그래서 위치가 바뀌어도
     /// `KeyboardLayoutView`의 구조적 정체성이 그대로이고(폭만 바뀐다) 키캡 서브트리를 갈아끼우지 않는다(CLAUDE.md 하드 룰).
@@ -756,12 +757,20 @@ struct SuggestionToolbar: View {
                 bibleBadgeCell
             } else if tool == .emoji, let count = state.emojiBadgeCount, let onToolTap {
                 emojiBadgeCell(count: count) { onToolTap(.emoji) }
+            } else if tool == .oneHanded {
+                // 한 손 키보드(v1.5.0 14절 R1) — 아이콘은 지금 그린 위치, 누르면 조립 지점이 다음 위치로 옮긴다
+                let position = state.keypadPlacement.position
+                toolButton(OneHandedToolIcon.symbolName(for: position), label: tool.displayName,
+                           value: OneHandedToolIcon.accessibilityValue(for: position),
+                           hint: OneHandedToolIcon.accessibilityHint) {
+                    onToolTap?(.oneHanded)
+                }
             } else {
                 toolButton(tool.symbolName, label: tool.displayName) {
                     switch tool {
                     case .cursorLeft: onCursorMove?(-1)
                     case .cursorRight: onCursorMove?(+1)
-                    case .dismiss, .clipboard, .emoji: onToolTap?(tool)
+                    case .dismiss, .clipboard, .emoji, .oneHanded: onToolTap?(tool)
                     case .bibleSearch: break   // 위 분기가 잡는다
                     }
                 }
@@ -811,7 +820,7 @@ struct SuggestionToolbar: View {
     }
 
     private func toolButton(
-        _ symbol: String, label: String, action: @escaping () -> Void
+        _ symbol: String, label: String, value: String? = nil, hint: String? = nil, action: @escaping () -> Void
     ) -> some View {
         // 배경 없이 아이콘만 (애플 툴바와 같은 감각 — 2026-09-02 사용자 요청). 터치 영역은
         // contentShape로 셀 전체를 잡는다 (.plain은 라벨의 불투명 픽셀만 히트 테스트한다).
@@ -824,6 +833,8 @@ struct SuggestionToolbar: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
+        .accessibilityValue(value ?? "")
+        .accessibilityHint(hint ?? "")
     }
 }
 

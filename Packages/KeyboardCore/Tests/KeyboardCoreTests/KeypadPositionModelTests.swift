@@ -109,8 +109,8 @@ struct KeypadPositionModelTests {
         #expect(mirror.saves.count - mirrorWritesBefore == (hasFullAccess ? 1 : 0))
     }
 
-    @Test("한 번 누름 — 마감 타이머가 울리면 가운데로")
-    func singleTapExpiresToCenter() {
+    @Test("한 번 누름 — 마감 타이머가 울리면 끔(꽉 채움)으로")
+    func singleTapExpiresToTurnOff() {
         let memory = CountingStore()
         let model = KeypadPositionModel(memoryStore: memory, mirrorStore: CountingStore())
         model.reconcile(settings: settings(.right, revision: 1), hasFullAccess: false)
@@ -118,8 +118,8 @@ struct KeypadPositionModelTests {
             Issue.record("대기를 열어야 한다"); return
         }
         #expect(model.expire(at: deadline, hasFullAccess: false) == .acted(moved: true))
-        #expect(model.position == .center)
-        #expect(memory.saves.last == KeypadPositionMemory(seenRevision: 1, position: .center))
+        #expect(model.position == .full)
+        #expect(memory.saves.last == KeypadPositionMemory(seenRevision: 1, position: .full))
     }
 
     @Test("★ 타이머가 마감 전에 울리면 대기를 남기고 같은 마감을 다시 알려 준다(리뷰 L2)")
@@ -131,7 +131,7 @@ struct KeypadPositionModelTests {
         #expect(model.expire(at: deadline - 0.01, hasFullAccess: false) == .waiting(deadline: deadline))
         #expect(model.position == .left)
         #expect(model.expire(at: deadline, hasFullAccess: false) == .acted(moved: true))
-        #expect(model.position == .center)
+        #expect(model.position == .full)
     }
 
     @Test("대기를 버린 뒤 늦게 온 타이머는 아무 일 없음")
@@ -163,11 +163,67 @@ struct KeypadPositionModelTests {
     func sameDestinationWritesNothing() {
         let memory = CountingStore(), mirror = CountingStore()
         let model = KeypadPositionModel(memoryStore: memory, mirrorStore: mirror)
-        model.reconcile(settings: settings(.center, revision: 1), hasFullAccess: true)
+        model.reconcile(settings: settings(.full, revision: 1), hasFullAccess: true)
         let (memoryWrites, mirrorWrites) = (memory.saves.count, mirror.saves.count)
-        #expect(!model.perform(.moveToCenter, current: .center, hasFullAccess: true))
+        #expect(!model.perform(.turnOff, current: .full, hasFullAccess: true))
         #expect(memory.saves.count == memoryWrites)
         #expect(mirror.saves.count == mirrorWrites)
+    }
+}
+
+@Suite("자판 위치 — 툴바 「한 손 키보드」 순환 (14절 R1)")
+struct KeypadPositionCycleTests {
+
+    @Test("★ 왼쪽 → 오른쪽 → 가운데 → 왼쪽 — 누를 때마다 기억에 쓴다, 전체 접근이면 거울에도")
+    func cyclesAndSaves() {
+        let memory = CountingStore(), mirror = CountingStore()
+        let model = KeypadPositionModel(memoryStore: memory, mirrorStore: mirror)
+        model.reconcile(settings: settings(.left, revision: 3), hasFullAccess: true)
+        let (memoryBase, mirrorBase) = (memory.saves.count, mirror.saves.count)
+
+        #expect(model.advance(hasFullAccess: true) == .right)
+        #expect(model.advance(hasFullAccess: true) == .middle)
+        #expect(model.advance(hasFullAccess: true) == .left)
+        #expect(model.position == .left)
+        #expect(Array(memory.saves.dropFirst(memoryBase)) == [
+            KeypadPositionMemory(seenRevision: 3, position: .right),
+            KeypadPositionMemory(seenRevision: 3, position: .middle),
+            KeypadPositionMemory(seenRevision: 3, position: .left)
+        ], "앱 번호를 함께 적어야 다음 설정 읽기에서 키보드 값이 이긴다")
+        #expect(mirror.saves.count == mirrorBase + 3)
+    }
+
+    @Test("★ 전체 접근 없음 — 거울은 건드리지 않고 기억만 쓴다")
+    func cycleWithoutFullAccess() {
+        let memory = CountingStore(), mirror = CountingStore()
+        let model = KeypadPositionModel(memoryStore: memory, mirrorStore: mirror)
+        model.reconcile(settings: settings(.full, revision: 1), hasFullAccess: false)
+        #expect(model.advance(hasFullAccess: false) == .left, "끔에서는 왼쪽으로 시작한다")
+        #expect(memory.saves.last == KeypadPositionMemory(seenRevision: 1, position: .left))
+        #expect(mirror.saves.isEmpty)
+        #expect(mirror.loads == 0)
+    }
+
+    @Test("순환은 빈자리 버튼 대기를 버린다 — 늦게 울린 타이머가 끔으로 되돌리지 않게")
+    func cycleCancelsPendingTap() {
+        let model = KeypadPositionModel(memoryStore: CountingStore(), mirrorStore: CountingStore())
+        model.reconcile(settings: settings(.left, revision: 1), hasFullAccess: false)
+        _ = model.release(at: 0, current: .left, hasFullAccess: false)
+        #expect(model.pendingDeadline != nil)
+        #expect(model.advance(hasFullAccess: false) == .right)
+        #expect(model.pendingDeadline == nil)
+        #expect(model.expire(at: 1, hasFullAccess: false) == TapOutcome.none)
+        #expect(model.position == .right)
+    }
+
+    @Test("앱에서 새로 고르면 앱 값이 이긴다 — 순환으로 옮긴 값보다")
+    func appChoiceAfterCycleWins() {
+        let model = KeypadPositionModel(memoryStore: CountingStore(), mirrorStore: CountingStore())
+        model.reconcile(settings: settings(.left, revision: 1), hasFullAccess: false)
+        _ = model.advance(hasFullAccess: false)
+        #expect(model.position == .right)
+        model.reconcile(settings: settings(.left, revision: 2), hasFullAccess: false)
+        #expect(model.position == .left)
     }
 }
 

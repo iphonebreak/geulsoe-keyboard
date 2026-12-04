@@ -114,15 +114,15 @@ struct KeyboardMetricsTests {
     @Test("아이패드 가로에서는 도구 행이 상한에 걸려 가운데로 모인다")
     func toolRowClampedOnWideKeyboard() {
         let available: CGFloat = 894 - 20   // 자판 폭 안의 툴바 가용 폭
-        // ★ 6칸에서도 상한이 걸려야 한다 — 6칸 상한은 650pt로 가용 874pt보다 작다
-        for count in [4, 5, 6] {
+        // ★ 7칸(v1.5.0 한 손 키보드 도구)에서도 상한이 걸려야 한다 — 7칸 상한은 760pt로 가용 874pt보다 작다
+        for count in [4, 5, 6, 7] {
             let cap = KeyboardMetrics.toolRowMaxWidth(count: count)
             #expect(cap < available, "도구 \(count)개 상한 \(cap)pt가 가용 \(available)pt보다 작아야 한다")
         }
         // 도구 5개일 때 버튼 중심 간격 = 버튼 폭 + 간격 = 110pt (수정 전 178pt)
         #expect(KeyboardMetrics.maxToolButtonWidth + KeyboardMetrics.toolButtonSpacing == 110)
-        // ★ 기본 도구 수가 바뀌면 위 [4,5,6] 범위도 다시 봐야 한다 — 그 전제를 여기서 잠근다
-        #expect(ToolbarTool.allCases.count == 6, "도구 수가 바뀌었다 — 이 파일의 count 범위를 갱신하라")
+        // ★ 기본 도구 수가 바뀌면 위 [4,5,6,7] 범위도 다시 봐야 한다 — 그 전제를 여기서 잠근다
+        #expect(ToolbarTool.allCases.count == 7, "도구 수가 바뀌었다 — 이 파일의 count 범위를 갱신하라")
     }
 
     /// 조립 지점은 배열에서 곧바로 상한을 얻는다. 배열 → 열 수 → 상한 경로가 이어지는지 본다.

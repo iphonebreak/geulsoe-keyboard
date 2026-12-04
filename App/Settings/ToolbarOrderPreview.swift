@@ -101,6 +101,8 @@ struct ToolbarOrderPreview: View {
     /// 이름표 두 줄이 들어갈 높이. `@ScaledMetric` 이 사용자 글자 크기에 맞춰 늘려 준다.
     /// 기준 30 은 기본 크기에서 `.caption2` 두 줄이 들어가던 값이라 **일반 크기 화면은 그대로다.**
     @ScaledMetric(relativeTo: .caption2) private var labelBoxHeight: CGFloat = 30
+    /// 이름표 글자 크기 — `.caption2`(기본 11pt)와 같이 Dynamic Type을 따른다. 좁은 칸에서는 `labelScale`을 곱한다
+    @ScaledMetric(relativeTo: .caption2) private var labelFontSize: CGFloat = 11
 
     var body: some View {
         GeometryReader { proxy in
@@ -253,7 +255,7 @@ struct ToolbarOrderPreview: View {
         return HStack(spacing: Metrics.cellSpacing) {
             ForEach(tools, id: \.self) { tool in
                 Text(tool.displayName)
-                    .font(.caption2)
+                    .font(.system(size: labelFontSize * Self.labelScale(cellWidth: cellWidth)))
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
                     .foregroundStyle(isOn(tool) ? Color.primary : Color.secondary)
@@ -275,6 +277,12 @@ struct ToolbarOrderPreview: View {
     }
 
     // MARK: 조작
+
+    /// 이름표 글자 축소 비율 — 칸이 기준 폭(SE 6칸)보다 좁으면 같은 비율로 줄인다(v1.5.0 — 한 손 키보드 도구로 7칸이 될 수 있다).
+    /// 비율은 TadakDomain `ToolbarStripLabel` 한 곳이 낸다 — 시험(`KeyboardSettingsTests`의 7칸 시험)이 같은 함수를 부른다.
+    static func labelScale(cellWidth: CGFloat) -> CGFloat {
+        CGFloat(ToolbarStripLabel.scale(cellWidth: Double(cellWidth)))
+    }
 
     /// 셀 폭 = `min(84, (스트립 안쪽 폭 − 간격×(n−1)) ÷ n)` (디자인 2.1).
     /// 상한 84는 아이패드에서 과하게 벌어지지 않게 하는 값이다.

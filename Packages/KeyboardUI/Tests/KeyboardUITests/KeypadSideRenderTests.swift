@@ -81,9 +81,9 @@ struct KeypadSideRenderTests {
         return (lo, hi)
     }
 
-    @Test("가운데 — 키가 화면 좌우 여백 3pt 안쪽 끝까지 찬다(지금 모습)", arguments: [CGFloat(375), 402, 440])
-    func centerFillsWidth(width: CGFloat) throws {
-        let image = try render(width: width, placement: KeypadPlacement(position: .center, kind: .phonePortrait, keypadWidth: nil))
+    @Test("끔 — 키가 화면 좌우 여백 3pt 안쪽 끝까지 찬다(지금 모습)", arguments: [CGFloat(375), 402, 440])
+    func fullFillsWidth(width: CGFloat) throws {
+        let image = try render(width: width, placement: KeypadPlacement(position: .full, kind: .phonePortrait, keypadWidth: nil))
         let span = try #require(keySpan(image, y: firstRowY, width: width))
         #expect(abs(span.min - 3) <= 1, "왼쪽 \(span.min)")
         #expect(abs(span.max - (width - 3)) <= 1, "오른쪽 \(span.max)")
@@ -128,10 +128,10 @@ struct KeypadSideRenderTests {
         #expect(outside, "툴바가 키패드 폭으로 줄었다")
     }
 
-    @Test("꽉 채우기(아이패드) — 넓은 화면 가운데는 키가 좌우 여백 3pt 안쪽 끝까지 찬다")
+    @Test("꽉 채우기(아이패드) — 넓은 화면 끔은 키가 좌우 여백 3pt 안쪽 끝까지 찬다")
     func fillsReachesEdges() throws {
         let width: CGFloat = 1180
-        let image = try render(width: width, placement: KeypadPlacement(position: .center, kind: .wideScreen, keypadWidth: nil),
+        let image = try render(width: width, placement: KeypadPlacement(position: .full, kind: .wideScreen, keypadWidth: nil),
                                fills: true)
         let span = try #require(keySpan(image, y: firstRowY, width: width))
         #expect(abs(span.min - 3) <= 1, "왼쪽 \(span.min)")
@@ -141,7 +141,7 @@ struct KeypadSideRenderTests {
     @Test("꽉 채우기 꺼짐(아이폰 가로·듀오) — 넓은 화면 가운데는 열 수에서 낸 폭 상한으로 가운데 모인다")
     func notFillingKeepsContentMaxWidth() throws {
         let width: CGFloat = 1180
-        let image = try render(width: width, placement: KeypadPlacement(position: .center, kind: .wideScreen, keypadWidth: nil))
+        let image = try render(width: width, placement: KeypadPlacement(position: .full, kind: .wideScreen, keypadWidth: nil))
         let maxWidth = KeyboardMetrics.contentMaxWidth(units: LayoutDefinition.dubeolsik.referenceUnits)
         #expect(maxWidth < width - 100, "시험 전제 — 폭 상한 \(maxWidth)이 화면보다 넉넉히 좁아야 한다")
         let span = try #require(keySpan(image, y: firstRowY, width: width))
@@ -154,7 +154,7 @@ struct KeypadSideRenderTests {
     func numberPadStaysCenteredWhenFilling() throws {
         let width: CGFloat = 1376
         let layout = LayoutDefinition.numberPad(.plain)
-        let image = try render(width: width, placement: KeypadPlacement(position: .center, kind: .wideScreen, keypadWidth: nil),
+        let image = try render(width: width, placement: KeypadPlacement(position: .full, kind: .wideScreen, keypadWidth: nil),
                                fills: true, layout: layout)
         let maxWidth = KeyboardMetrics.contentMaxWidth(for: layout)
         let span = try #require(keySpan(image, y: firstRowY, width: width))
@@ -176,8 +176,78 @@ struct KeypadSideRenderTests {
         #expect(abs(span.max - (width - 3)) <= 1, "오른쪽 \(span.max)")
     }
 
+    // MARK: 가운데·폭 단계 (14절 R2·R5)
+
+    @Test("★ 넓은 화면 가운데 — 키패드가 화면 가운데에, 좌우 빈자리에는 버튼이 없다", arguments: [CGFloat(393), 320, 560])
+    func wideMiddle(keypadWidth: CGFloat) throws {
+        let width: CGFloat = 1180
+        let image = try render(width: width, placement: KeypadPlacement(position: .middle, kind: .wideScreen,
+                                                                        keypadWidth: Double(keypadWidth)),
+                               fills: true)
+        let span = try #require(keySpan(image, y: firstRowY, width: width))
+        let left = (width - keypadWidth) / 2
+        #expect(abs(span.min - (left + 3)) <= 1, "왼쪽 \(span.min) — 기대 \(left + 3)")
+        #expect(abs(span.max - (left + keypadWidth - 3)) <= 1, "오른쪽 \(span.max)")
+        let leftInk = stride(from: CGFloat(0), to: left - 1, by: 0.5).contains { image.isInk(x: $0, y: areaMiddleY) }
+        let rightInk = stride(from: left + keypadWidth + 1, to: width, by: 0.5).contains { image.isInk(x: $0, y: areaMiddleY) }
+        #expect(!leftInk && !rightInk, "가운데에는 빈자리 버튼이 없다")
+    }
+
+    @Test("★ 아이폰 세로 가운데 — 끔과 같이 넓게 그린다", arguments: [CGFloat(375), 440])
+    func phoneMiddleFillsWidth(width: CGFloat) throws {
+        let image = try render(width: width, placement: KeypadPlacement(position: .middle, kind: .phonePortrait, keypadWidth: nil))
+        let span = try #require(keySpan(image, y: firstRowY, width: width))
+        #expect(abs(span.min - 3) <= 1, "왼쪽 \(span.min)")
+        #expect(abs(span.max - (width - 3)) <= 1, "오른쪽 \(span.max)")
+    }
+
+    @Test("넓은 화면 넓게(560) 오른쪽 — 키패드 560pt가 오른쪽 끝에, 빈자리 버튼은 그 왼쪽 가장자리")
+    func wideRightWideLevel() throws {
+        let width: CGFloat = 1180
+        let image = try render(width: width, placement: KeypadPlacement(position: .right, kind: .wideScreen, keypadWidth: 560),
+                               fills: true)
+        let span = try #require(keySpan(image, y: firstRowY, width: width))
+        #expect(abs(span.min - (width - 557)) <= 1, "왼쪽 \(span.min)")
+        #expect(abs(span.max - (width - 3)) <= 1, "오른쪽 \(span.max)")
+        let near = stride(from: width - 604, to: width - 560, by: 0.5).contains { image.isInk(x: $0, y: areaMiddleY) }
+        #expect(near, "빈자리 버튼이 키패드 옆에 없다")
+    }
+
+    @Test("툴바 「한 손 키보드」 도구가 그려진다 — 도구 하나만 두면 툴바에 아이콘이 있다")
+    func oneHandedToolDrawn() throws {
+        let width: CGFloat = 402
+        let image = try render(width: width, placement: KeypadPlacement(position: .left, kind: .phonePortrait, keypadWidth: 320),
+                               tools: [.oneHanded])
+        let toolbarY = KeyboardRootView.toolbarHeight / 2
+        let ink = stride(from: CGFloat(0), to: width, by: 0.5).contains { image.isInk(x: $0, y: toolbarY) }
+        #expect(ink, "도구 아이콘이 없다")
+    }
+
     @Test("넓은 화면 키패드 폭은 KeyboardUI 아이폰 기준 폭과 같은 수다 — 두 상수가 갈라지지 않게")
     func wideKeypadWidthMatchesPhoneReference() {
         #expect(CGFloat(KeypadPlacementRule.wideScreenKeypadWidth) == KeyboardMetrics.phoneReferenceWidth)
+    }
+}
+
+@Suite("툴바 「한 손 키보드」 아이콘·VoiceOver 값 (14-4절)")
+struct OneHandedToolIconTests {
+
+    @Test("아이콘은 지금 그린 위치 — 왼쪽·오른쪽 한 손 기호, 가운데·끔은 키보드")
+    func symbols() {
+        #expect(OneHandedToolIcon.symbolName(for: .left) == "keyboard.onehanded.left")
+        #expect(OneHandedToolIcon.symbolName(for: .right) == "keyboard.onehanded.right")
+        #expect(OneHandedToolIcon.symbolName(for: .middle) == "keyboard")
+        #expect(OneHandedToolIcon.symbolName(for: .full) == "keyboard")
+    }
+
+    @Test("VoiceOver 값은 설정 앱 목록과 같은 낱말")
+    func accessibilityValues() {
+        #expect(OneHandedToolIcon.accessibilityValue(for: .full) == "끔")
+        #expect(OneHandedToolIcon.accessibilityValue(for: .left) == "왼쪽")
+        #expect(OneHandedToolIcon.accessibilityValue(for: .middle) == "가운데")
+        #expect(OneHandedToolIcon.accessibilityValue(for: .right) == "오른쪽")
+        for position in KeypadPosition.allCases {
+            #expect(OneHandedToolIcon.accessibilityValue(for: position) == position.displayName)
+        }
     }
 }

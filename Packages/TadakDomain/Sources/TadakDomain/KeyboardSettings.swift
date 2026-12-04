@@ -45,14 +45,17 @@ public struct KeyboardSettings: Codable, Equatable, Sendable {
 
     // MARK: 자판 위치 (v1.5.0 W·P — PDR `wide-screen-keypad.md` 5절)
 
-    /// 설정 앱에서 고른 자판 위치(기본 가운데). **키보드가 실제로 쓰는 값은 아니다** — 키보드는 빈자리 버튼으로 옮긴 값을
+    /// 설정 앱에서 고른 자판 위치(기본 끔 = 꽉 채움). **키보드가 실제로 쓰는 값은 아니다** — 키보드는 빈자리 버튼으로 옮긴 값을
     /// 자기 전용 컨테이너에 따로 기억하고, `KeypadPositionResolver.resolve`가 둘 중 마지막으로 고른 쪽을 고른다.
-    /// 한쪽 위치를 쓸 수 없는 화면이면 저장값은 두고 가운데로 그린다(W4 — KeyboardCore `KeypadPlacementRule`).
+    /// 한쪽 위치를 쓸 수 없는 화면이면 저장값은 두고 꽉 채워 그린다(W4 — KeyboardCore `KeypadPlacementRule`).
     public var keypadPosition: KeypadPosition
     /// 설정 앱에서 **고를 때마다 +1**(같은 값을 다시 골라도 — `withKeypadPositionChosen`). 키보드 기억의 `seenRevision`과
     /// 「≠」이면 앱 값이 이긴다. 설정을 기본값으로 되돌리는 경로가 생기면 0으로 되돌리지 말고 **이전 값 + 1**로 올린다 —
     /// 키보드가 0을 본 기억을 들고 있으면 0 == 0이라 키보드 값이 이긴다.
     public var keypadPositionRevision: Int
+    /// 작은 키패드 폭 단계(v1.5.0 14절 R4·R5, 기본 보통). **앱에서만 바꾼다** — 앱 → 키보드 읽기라 번호·거울·키보드 기억이 없다.
+    /// 실제 폭은 KeyboardCore `KeypadPlacementRule`이 화면 판정과 함께 낸다.
+    public var keypadWidthLevel: KeypadWidthLevel
 
     // MARK: 툴바
 
@@ -197,6 +200,28 @@ public struct KeyboardSettings: Codable, Equatable, Sendable {
         return result
     }
 
+    /// 구 저장분의 `toolOrder`에 `.oneHanded`(한 손 키보드)를 **구절 찾기 바로 뒤**로 끼운다 (v1.5.0, PDR `wide-screen-keypad.md` 14-4절).
+    ///
+    /// `insertingBibleSearch`와 같은 이유로 필요하다 — 그냥 두면 `orderedTools`가 맨 끝(내리기 뒤)에 붙이고,
+    /// 순서 편집을 한 번 건드리면 그 자리가 영구 저장된다. 앵커가 구절 찾기인 이유: 새 설치의 기본 자리(`allCases`)가
+    /// 그 바로 뒤라 같은 자리에 맞추고, v1.1.0 이관 뒤로 구절 찾기는 `toolOrder`에 늘 있다(끔은 `disabledTools`가 아니라
+    /// `bibleSearchEnabled`). 그래도 방어로 이모지 뒤 → 내리기 앞 → 맨 뒤 순으로 물러난다.
+    /// **이미 있으면 그대로 둔다** — 사용자가 옮겨 둔 자리를 되돌리지 않는다(존재 판정이라 플래그가 필요 없다).
+    public static func insertingOneHanded(into order: [ToolbarTool]) -> [ToolbarTool] {
+        guard !order.contains(.oneHanded) else { return order }
+        var result = order
+        if let bible = result.firstIndex(of: .bibleSearch) {
+            result.insert(.oneHanded, at: bible + 1)
+        } else if let emoji = result.firstIndex(of: .emoji) {
+            result.insert(.oneHanded, at: emoji + 1)
+        } else if let dismiss = result.firstIndex(of: .dismiss) {
+            result.insert(.oneHanded, at: dismiss)
+        } else {
+            result.append(.oneHanded)
+        }
+        return result
+    }
+
     /// 저장된 순서 + 누락된 도구(신규) 보정. 중복은 첫 등장만 남긴다.
     public var orderedTools: [ToolbarTool] {
         var seen = Set<ToolbarTool>()
@@ -244,8 +269,9 @@ public struct KeyboardSettings: Codable, Equatable, Sendable {
         numberRowEnabled: Bool = false,
         longPressSymbolsEnabled: Bool = true,
         symbolKeyboardStyle: SymbolKeyboardStyle = .qwerty,
-        keypadPosition: KeypadPosition = .center,
+        keypadPosition: KeypadPosition = .full,
         keypadPositionRevision: Int = 0,
+        keypadWidthLevel: KeypadWidthLevel = .standard,
         suggestionsEnabled: Bool = true,
         emojiWordSuggestionsEnabled: Bool = true,
         verificationCodeSuggestionsEnabled: Bool = true,
@@ -296,6 +322,7 @@ public struct KeyboardSettings: Codable, Equatable, Sendable {
         self.symbolKeyboardStyle = symbolKeyboardStyle
         self.keypadPosition = keypadPosition
         self.keypadPositionRevision = keypadPositionRevision
+        self.keypadWidthLevel = keypadWidthLevel
         self.suggestionsEnabled = suggestionsEnabled
         self.emojiWordSuggestionsEnabled = emojiWordSuggestionsEnabled
         self.verificationCodeSuggestionsEnabled = verificationCodeSuggestionsEnabled
@@ -391,9 +418,11 @@ public struct KeyboardSettings: Codable, Equatable, Sendable {
         longPressSymbolsEnabled = try container.decodeIfPresent(Bool.self, forKey: .longPressSymbolsEnabled) ?? base.longPressSymbolsEnabled
         // 모르는 값(다음 버전 저장분)은 기본값으로 — 설정 전체가 디코딩 실패로 날아가면 안 된다
         symbolKeyboardStyle = (try? container.decodeIfPresent(SymbolKeyboardStyle.self, forKey: .symbolKeyboardStyle)) ?? base.symbolKeyboardStyle
-        // 같은 이유 — 모르는 위치 값(다음 버전 저장분)은 가운데로. 번호는 앱만 쓰는 정수라 다른 정수 필드와 같이 읽는다
+        // 같은 이유 — 모르는 위치 값(다음 버전 저장분)은 끔(꽉 채움)으로. 번호는 앱만 쓰는 정수라 다른 정수 필드와 같이 읽는다
         keypadPosition = (try? container.decodeIfPresent(KeypadPosition.self, forKey: .keypadPosition)) ?? base.keypadPosition
         keypadPositionRevision = try container.decodeIfPresent(Int.self, forKey: .keypadPositionRevision) ?? base.keypadPositionRevision
+        // 모르는 단계(다음 버전 저장분)·틀린 형은 보통으로 — 설정 전체가 디코딩 실패로 날아가면 안 된다
+        keypadWidthLevel = (try? container.decodeIfPresent(KeypadWidthLevel.self, forKey: .keypadWidthLevel)) ?? base.keypadWidthLevel
         suggestionsEnabled = try container.decodeIfPresent(Bool.self, forKey: .suggestionsEnabled) ?? base.suggestionsEnabled
         emojiWordSuggestionsEnabled = try container.decodeIfPresent(Bool.self, forKey: .emojiWordSuggestionsEnabled) ?? base.emojiWordSuggestionsEnabled
         verificationCodeSuggestionsEnabled = try container.decodeIfPresent(Bool.self, forKey: .verificationCodeSuggestionsEnabled) ?? base.verificationCodeSuggestionsEnabled
@@ -442,6 +471,9 @@ public struct KeyboardSettings: Codable, Equatable, Sendable {
             try container.decodeIfPresent(Bool.self, forKey: .bibleSearchInToolOrderMigrated) ?? false
         toolOrder = KeyboardSettings.insertingBibleSearch(into: toolOrder)
         bibleSearchInToolOrderMigrated = true
+        // v1.5.0 — 「한 손 키보드」 도구를 구절 찾기 바로 뒤로 끼운다(`insertingOneHanded`).
+        //   구절 찾기와 같은 존재 판정이라 플래그를 두지 않는다 — 한 번 끼우면 다시 발동하지 않는다.
+        toolOrder = KeyboardSettings.insertingOneHanded(into: toolOrder)
         hapticEnabled = try container.decodeIfPresent(Bool.self, forKey: .hapticEnabled) ?? base.hapticEnabled
         hapticIntensity = try container.decodeIfPresent(Double.self, forKey: .hapticIntensity) ?? base.hapticIntensity
         keySoundEnabled = try container.decodeIfPresent(Bool.self, forKey: .keySoundEnabled) ?? base.keySoundEnabled
@@ -515,6 +547,10 @@ public enum ToolbarTool: String, Codable, CaseIterable, Sendable {
     /// `disabledTools`는 옵트아웃이라 여기에 얹으면 「기본 꺼짐」 결정과 어긋난다.
     /// 판정은 `isToggleableInSettings`가 한 곳에서 한다.
     case bibleSearch
+    /// 「한 손 키보드」 — 누르면 왼쪽 → 오른쪽 → 가운데 순환(v1.5.0, PDR `wide-screen-keypad.md` 14절 R1).
+    /// **이 화면이 한쪽 위치를 쓸 수 있을 때만** 보인다(`visibleTools`의 `keypadPositionAvailable`). 기존 사용자는
+    /// `KeyboardSettings.insertingOneHanded(into:)`가 구절 찾기 바로 뒤에 끼운다. 전체 접근 무관.
+    case oneHanded
     /// 맨 끝 — v1.0.1에서 옮겼다 (사용자 요청: 자주 쓰는 도구를 앞으로).
     case dismiss
 
@@ -592,6 +628,8 @@ public enum ToolbarTool: String, Codable, CaseIterable, Sendable {
         //   단축어와 구분이 안 됐다** — 이 기능의 정체는 「단어로」다.
         //   「성경」을 넣지 않는다: 도구 목록에서는 📖 아이콘이, 성경 화면에서는 제목이 그 몫을 한다.
         case .bibleSearch: "단어로 구절 찾기"
+        // 애플 설정과 같은 말 — 설정 앱 「한 손 키보드」 줄과 같은 이름이다(v1.5.0)
+        case .oneHanded: "한 손 키보드"
         }
     }
 
@@ -605,6 +643,8 @@ public enum ToolbarTool: String, Codable, CaseIterable, Sendable {
         case .emoji: "face.smiling"
         // 툴바 배지(`KeyboardRootView.badgeCapsule`)와 같은 기호
         case .bibleSearch: "book"
+        // 설정 앱 순서 편집의 고정 아이콘. 키보드 툴바는 지금 위치를 그린다(KeyboardUI — 14-4절)
+        case .oneHanded: "keyboard.onehanded.left"
         }
     }
 
@@ -735,13 +775,17 @@ public extension KeyboardSettings {
     /// 거기 두면 테스트가 식을 복제하고, 그러면 프로덕션을 고쳐도 테스트가 전부 통과한다.
     ///
     /// - Parameter hasBibleBadge: 지금 배지에 띄울 건수가 **있는가**(0건이면 거짓).
+    /// - Parameter keypadPositionAvailable: 이 화면이 한쪽 위치를 쓸 수 있는가(KeyboardCore `KeypadPlacement.kind != .full`).
+    ///   거짓이면 「한 손 키보드」 도구를 뺀다 — 아이폰 가로·플로팅·Slide Over에서는 눌러도 그림이 바뀌지 않는다(14절 R1).
     func visibleTools(
         hasFullAccess: Bool,
         isSecureTextEntry: Bool?,
-        hasBibleBadge: Bool
+        hasBibleBadge: Bool,
+        keypadPositionAvailable: Bool
     ) -> [ToolbarTool] {
         orderedTools.filter { tool in
             guard tool.worksWithoutFullAccess || hasFullAccess else { return false }
+            guard tool != .oneHanded || keypadPositionAvailable else { return false }
             guard tool.isToggleableInSettings else {
                 return hasBibleBadge && allowsBibleSearch(isSecureTextEntry: isSecureTextEntry)
             }

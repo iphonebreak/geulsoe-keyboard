@@ -29,8 +29,8 @@ public final class KeypadPositionModel {
     /// 마지막으로 본 설정 앱 번호 — 버튼으로 고를 때 기억에 함께 적어야 다음 설정 읽기에서 이 값이 이긴다
     private var appRevision = 0
 
-    /// 기억한 위치(화면 판정 전) — 한쪽을 쓸 수 없는 화면이면 조립 지점이 가운데로 그린다(W4)
-    public private(set) var position: KeypadPosition = .center
+    /// 기억한 위치(화면 판정 전) — 한쪽을 쓸 수 없는 화면이면 조립 지점이 넓게 그린다(W4)
+    public private(set) var position: KeypadPosition = .full
 
     public init(memoryStore: KeypadPositionMemoryStore, mirrorStore: KeypadPositionMirrorStore) {
         self.memoryStore = memoryStore
@@ -68,7 +68,7 @@ public final class KeypadPositionModel {
     /// 예전에는 대기가 남은 채 타이머가 없어 다음 누름이 「두 번째」로 읽혔다).
     public func expire(at time: TimeInterval, hasFullAccess: Bool) -> TapOutcome {
         if let action = gate.expire(at: time) {
-            // 타이머가 내는 행동은 가운데뿐이라 `current`가 결과를 바꾸지 않는다
+            // 타이머가 내는 행동은 끄기(넓게)뿐이라 `current`가 결과를 바꾸지 않는다
             return .acted(moved: apply(action, current: position, hasFullAccess: hasFullAccess))
         }
         if let deadline = gate.pendingDeadline { return .waiting(deadline: deadline) }
@@ -83,6 +83,17 @@ public final class KeypadPositionModel {
         return apply(action, current: current, hasFullAccess: hasFullAccess)
     }
 
+    /// 툴바 「한 손 키보드」 도구를 눌렀다 — 기억한 값에서 다음 위치로(왼쪽 → 오른쪽 → 가운데 → 왼쪽, 끔이면 왼쪽 — 14절 R1).
+    /// 빈자리 버튼 대기는 버린다(늦게 울린 타이머가 끔으로 되돌리지 않게). 저장은 빈자리 버튼과 같다 — 기억 늘, 거울은 전체 접근일 때만.
+    /// - Returns: 옮긴 위치(늘 바뀐다 — 순환에 제자리가 없다)
+    @discardableResult
+    public func advance(hasFullAccess: Bool) -> KeypadPosition {
+        gate.cancel()
+        let destination = position.cycled
+        save(destination, hasFullAccess: hasFullAccess)
+        return destination
+    }
+
     /// 대기를 버린다 — 키를 눌렀거나 키보드가 내려갔다(아무 일 없음, PDR 4-3)
     public func cancelPending() {
         gate.cancel()
@@ -92,10 +103,15 @@ public final class KeypadPositionModel {
     private func apply(_ action: KeypadPositionTapGate.Action, current: KeypadPosition, hasFullAccess: Bool) -> Bool {
         let destination = action.destination(from: current)
         guard destination != position else { return false }
+        save(destination, hasFullAccess: hasFullAccess)
+        return true
+    }
+
+    /// 기억(늘) + 거울(전체 접근일 때만)에 적고 위치를 바꾼다
+    private func save(_ destination: KeypadPosition, hasFullAccess: Bool) {
         let memory = KeypadPositionResolver.choose(destination, appRevision: appRevision)
         memoryStore.save(memory)
         if hasFullAccess { mirrorStore.save(memory) }
         position = destination
-        return true
     }
 }

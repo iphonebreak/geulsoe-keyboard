@@ -594,7 +594,7 @@ final class KeyboardViewController: UIInputViewController {
         keypadPositionCoordinator.reconcile(settings: settings, hasFullAccess: hasFullAccess)  // 설정 앱에서 자판 위치를 골랐다
         syncKeypadPlacement()
         // 제약과 SwiftUI 높이를 **함께** 건다 — 위 `reloadSettingsIfChanged`가 넣은 `viewState.keyboardHeight`는 위치를 맞추기 전 값이라
-        // 아이패드에서 한쪽 ↔ 가운데를 바꾸면 216 ↔ 325가 갈라진다(제약만 바꾸면 다음 레이아웃도 같다고 보고 넘어간다)
+        // 아이패드에서 한쪽 ↔ 끔(꽉 채움)을 바꾸면 216 ↔ 325가 갈라진다(제약만 바꾸면 다음 레이아웃도 같다고 보고 넘어간다)
         applyKeyboardHeight()
         refreshLayout()
         updateVisibleTools()
@@ -1728,7 +1728,9 @@ final class KeyboardViewController: UIInputViewController {
         let tools = settings.visibleTools(
             hasFullAccess: hasFullAccess,
             isSecureTextEntry: textDocumentProxy.isSecureTextEntry,
-            hasBibleBadge: viewState.bibleMatchCount != nil
+            hasBibleBadge: viewState.bibleMatchCount != nil,
+            // 한 손 키보드 도구는 이 화면이 한쪽 위치를 쓸 수 있을 때만(v1.5.0 14절 R1 — 아이폰 가로·플로팅에서는 숨김)
+            keypadPositionAvailable: viewState.keypadPlacement.kind != .full
         )
         if viewState.visibleTools != tools { viewState.visibleTools = tools }
     }
@@ -1779,6 +1781,10 @@ final class KeyboardViewController: UIInputViewController {
             if opensPanel, viewState?.recommendedEmojis != recommended { viewState?.recommendedEmojis = recommended }
             viewState?.showsEmojiPanel.toggle()
             updateSuggestionBar()
+        case .oneHanded:
+            // 한 손 키보드 순환(v1.5.0 14절 R1) — 왼쪽 → 오른쪽 → 가운데. 조합·연타를 끊지 않는다(빈자리 버튼과 같다 — R7).
+            // 배치·높이는 코디네이터의 `onChange`가 다시 건다
+            keypadPositionCoordinator.advance(hasFullAccess: hasFullAccess)
         case .cursorLeft, .cursorRight:
             break  // UI가 onCursorMove로 보낸다
         case .bibleSearch:
@@ -2208,7 +2214,7 @@ final class KeyboardViewController: UIInputViewController {
             onKeypadSideButton: { [weak self] event in
                 guard let self else { return }
                 self.keypadPositionCoordinator.handle(
-                    event, current: self.viewState?.keypadPlacement.position ?? .center, hasFullAccess: self.hasFullAccess)
+                    event, current: self.viewState?.keypadPlacement.position ?? .full, hasFullAccess: self.hasFullAccess)
             },
             fillsContainer: Self.fillInputViewWithHost,   // 14차 H1 — 상자 전체 채움 + 하단 정렬
             transparentAbove: Self.transparentAboveContent  // 16차 — 자판 사각형 뒤에만 칠한다
@@ -2519,10 +2525,17 @@ final class KeyboardViewController: UIInputViewController {
     /// 폭 상한·목표 종횡비·키 폭 식은 전부 `KeyboardMetrics`에 있다 —
     /// **UI가 실제로 그리는 값과 여기가 갈라지면 종횡비가 어긋난다.**
     private var keyboardBaseHeight: CGFloat {
-        // 넓은 화면에서 키패드를 한쪽에 붙이면 키패드가 아이폰 크기다 — 높이도 아이폰 216 규칙(v1.5.0 W3).
-        // 키보드 전체가 낮아진다(툴바는 키패드 바로 위). 아이폰 세로 한쪽은 원래 216이라 따로 볼 것이 없다
-        let placement = keypadPlacement
-        if placement.kind == .wideScreen, placement.keypadWidth != nil { return Self.phoneBaseHeight }
+        // 넓은 화면에서 작은 키패드(한쪽·가운데)면 높이도 키패드 폭에 비례한다 — 보통(393pt)이면 아이폰 216 규칙(v1.5.0 W3·14절 R6),
+        // 꽉 채운 자판 높이는 넘지 않는다. 키보드 전체가 낮아진다(툴바는 키패드 바로 위). 아이폰 세로는 폭과 무관하게 216 그대로
+        let full = fullBaseHeight
+        if let compact = KeypadPlacementRule.compactBaseHeight(for: keypadPlacement, fullHeight: Double(full)) {
+            return CGFloat(compact).rounded()
+        }
+        return full
+    }
+
+    /// 꽉 채운(넓게) 자판의 기준 높이 — 아이폰 216 고정, 아이패드는 키 폭에서 되짚는다(위 `keyboardBaseHeight` 설명)
+    private var fullBaseHeight: CGFloat {
         guard traitCollection.userInterfaceIdiom == .pad else { return Self.phoneBaseHeight }
         let units = viewState?.layout.referenceUnits ?? 10
         // KeyboardUI가 자판 영역을 그리는 폭과 같은 함수로 되짚는다 — 아이패드는 꽉 채운다(v1.5.0 A1, 숫자 패드만 1.4.0 폭 상한 그대로 — N4)
@@ -2545,11 +2558,12 @@ final class KeyboardViewController: UIInputViewController {
 
     /// 자판 위치 배치 — 화면 판정(`KeypadPlacementRule`, idiom 안 봄)과 기억한 위치에서 낸다(PDR `wide-screen-keypad.md` 3절).
     /// **높이(`keyboardBaseHeight`)와 SwiftUI 상태(`syncKeypadPlacement`)가 이 값 하나를 본다** — 갈라지면 넓은 화면에서
-    /// 아이폰 크기 키패드가 아이패드 높이로 그려진다. 창이 붙기 전이면 화면을 몰라 가운데다.
+    /// 아이폰 크기 키패드가 아이패드 높이로 그려진다. 창이 붙기 전이면 화면을 몰라 꽉 채운다.
     private var keypadPlacement: KeypadPlacement {
         let screen = view.window?.windowScene?.screen.bounds
         let shortSide = screen.map { Double(min($0.width, $0.height)) }
         return KeypadPlacementRule.placement(stored: keypadPositionCoordinator.position,
+                                             widthLevel: settings.keypadWidthLevel,
                                              screenShortSide: shortSide, viewWidth: Double(layoutWidth))
     }
 
@@ -2563,8 +2577,12 @@ final class KeyboardViewController: UIInputViewController {
         if viewState.keypadPlacement != placement {
             let screenKindChanged = viewState.keypadPlacement.kind != placement.kind
             viewState.keypadPlacement = placement
-            // 넓은 화면 ↔ 아닌 화면(회전·Split View·플로팅)이면 추천단어 개수가 바뀐다 — 다음 키를 기다리지 않고 다시 낸다(sync와 같은 경로)
-            if screenKindChanged { updateSuggestionBar() }
+            // 넓은 화면 ↔ 아닌 화면(회전·Split View·플로팅)이면 추천단어 개수가 바뀐다 — 다음 키를 기다리지 않고 다시 낸다(sync와 같은 경로).
+            // 한 손 키보드 도구도 이 판정으로 숨고 나타난다(14절 R1)
+            if screenKindChanged {
+                updateVisibleTools()
+                updateSuggestionBar()
+            }
         }
         let fills = fillsAvailableWidth
         if viewState.fillsAvailableWidth != fills { viewState.fillsAvailableWidth = fills }
