@@ -45,11 +45,13 @@ struct KeypadSideRenderTests {
     }
 
     private func render(width: CGFloat, placement: KeypadPlacement, tools: [ToolbarTool] = [],
+                        pages: [[ToolbarTool]]? = nil, toolPage: Int = 0,
                         fills: Bool = false, layout: LayoutDefinition = .dubeolsik) throws -> Rendered {
         let state = KeyboardViewState(layout: layout, themeSpec: spec, appearance: .light,
                                       keyboardHeight: keyboardHeight, showsKeyPreview: false,
                                       fillsAvailableWidth: fills,
-                                      visibleTools: tools, keypadPlacement: placement)
+                                      toolPages: pages ?? (tools.isEmpty ? [] : [tools]), toolPage: toolPage,
+                                      keypadPlacement: placement)
         let view = KeyboardRootView(state: state, onEvent: { _ in }, onKeypadSideButton: { _ in })
             .frame(width: width)
             .background(Color.black)
@@ -223,6 +225,86 @@ struct KeypadSideRenderTests {
         #expect(ink, "도구 아이콘이 없다")
     }
 
+    /// 툴바 한가운데 띠(y 19~27)에서 잉크가 있는 가장 왼쪽·오른쪽 x
+    private func toolbarInkSpan(_ image: Rendered, width: CGFloat) -> (min: CGFloat, max: CGFloat)? {
+        var minX: CGFloat?, maxX: CGFloat?
+        for y in stride(from: CGFloat(19), through: 27, by: 0.5) {
+            for x in stride(from: CGFloat(0), to: width, by: 0.5) where image.isInk(x: x, y: y) {
+                minX = min(minX ?? x, x); maxX = max(maxX ?? x, x)
+            }
+        }
+        guard let minX, let maxX else { return nil }
+        return (minX, maxX)
+    }
+
+    @Test("★ 가운데 아이콘은 키보드 양옆에 안쪽 삼각형 — 끔의 키보드 아이콘보다 넓다")
+    func middleIconHasInwardArrows() throws {
+        let width: CGFloat = 402
+        let middle = try render(width: width, placement: KeypadPlacement(position: .middle, kind: .phonePortrait, keypadWidth: nil),
+                                tools: [.oneHanded])
+        let full = try render(width: width, placement: KeypadPlacement(position: .full, kind: .phonePortrait, keypadWidth: nil),
+                              tools: [.oneHanded])
+        let middleSpan = try #require(toolbarInkSpan(middle, width: width))
+        let fullSpan = try #require(toolbarInkSpan(full, width: width))
+        #expect(middleSpan.max - middleSpan.min > fullSpan.max - fullSpan.min + 8,
+                "가운데 \(middleSpan) / 끔 \(fullSpan)")
+        // 가운데 정렬은 그대로 — 두 아이콘의 가운데가 같은 자리
+        #expect(abs((middleSpan.min + middleSpan.max) - (fullSpan.min + fullSpan.max)) / 2 <= 1.5)
+    }
+
+    /// 툴바 아래쪽 가운데(페이지 점 자리)에 잉크가 있는가
+    private func hasPageDots(_ image: Rendered, width: CGFloat) -> Bool {
+        let bottom = KeyboardRootView.toolbarHeight
+        return stride(from: bottom - 9, through: bottom - 2, by: 0.5).contains { y in
+            stride(from: width / 2 - 12, through: width / 2 + 12, by: 0.5).contains { image.isInk(x: $0, y: y) }
+        }
+    }
+
+    @Test("★ 도구가 두 페이지면 툴바 아래 가운데에 페이지 점, 한 페이지면 없다")
+    func pageDotsOnlyWithTwoPages() throws {
+        let width: CGFloat = 375
+        let placement = KeypadPlacement(position: .full, kind: .phonePortrait, keypadWidth: nil)
+        let two = try render(width: width, placement: placement,
+                             pages: [[.cursorLeft, .cursorRight, .clipboard, .emoji, .dismiss], [.oneHanded]])
+        #expect(hasPageDots(two, width: width), "두 페이지인데 점이 없다")
+        let one = try render(width: width, placement: placement,
+                             pages: [[.cursorLeft, .cursorRight, .clipboard, .emoji, .dismiss]])
+        #expect(!hasPageDots(one, width: width), "한 페이지인데 점이 있다")
+    }
+
+    /// 툴바 한가운데 띠에 잉크가 있는가
+    private func hasCenterInk(_ image: Rendered, width: CGFloat) -> Bool {
+        stride(from: CGFloat(19), through: 27, by: 0.5).contains { y in
+            stride(from: width / 2 - 6, through: width / 2 + 6, by: 0.5).contains { image.isInk(x: $0, y: y) }
+        }
+    }
+
+    @Test("★ 두 페이지는 지금 페이지 번호대로 그린다 — 0이면 1페이지만, 1이면 2페이지만")
+    func twoPagesDrawCurrentPageOnly() throws {
+        let width: CGFloat = 375
+        let placement = KeypadPlacement(position: .full, kind: .phonePortrait, keypadWidth: nil)
+        // 1페이지 커서 둘은 가운데를 비우고 양옆에, 2페이지 한 손 키보드 하나는 한가운데에 그려진다
+        let pages: [[ToolbarTool]] = [[.cursorLeft, .cursorRight], [.oneHanded]]
+        let first = try render(width: width, placement: placement, pages: pages, toolPage: 0)
+        let firstSpan = try #require(toolbarInkSpan(first, width: width))
+        #expect(firstSpan.min < width / 2 - 30 && firstSpan.max > width / 2 + 30, "1페이지 커서 두 개가 안 보인다 \(firstSpan)")
+        #expect(!hasCenterInk(first, width: width), "1페이지인데 한가운데에 2페이지 아이콘")
+
+        let second = try render(width: width, placement: placement, pages: pages, toolPage: 1)
+        let secondSpan = try #require(toolbarInkSpan(second, width: width))
+        #expect(hasCenterInk(second, width: width), "2페이지인데 한 손 키보드 아이콘이 없다")
+        #expect(secondSpan.max - secondSpan.min < 40, "2페이지에 1페이지 커서가 함께 그려졌다 \(secondSpan)")
+    }
+
+    @Test("페이지 번호가 범위 밖이면 마지막 페이지 — 페이지 수가 줄어도 빈 화면이 아니다")
+    func outOfRangePageClamps() throws {
+        let width: CGFloat = 375
+        let placement = KeypadPlacement(position: .full, kind: .phonePortrait, keypadWidth: nil)
+        let image = try render(width: width, placement: placement,
+                               pages: [[.cursorLeft, .cursorRight], [.oneHanded]], toolPage: 5)
+        #expect(hasCenterInk(image, width: width))
+    }
+
     @Test("넓은 화면 키패드 폭은 KeyboardUI 아이폰 기준 폭과 같은 수다 — 두 상수가 갈라지지 않게")
     func wideKeypadWidthMatchesPhoneReference() {
         #expect(CGFloat(KeypadPlacementRule.wideScreenKeypadWidth) == KeyboardMetrics.phoneReferenceWidth)
@@ -232,12 +314,12 @@ struct KeypadSideRenderTests {
 @Suite("툴바 「한 손 키보드」 아이콘·VoiceOver 값 (14-4절)")
 struct OneHandedToolIconTests {
 
-    @Test("아이콘은 지금 그린 위치 — 왼쪽·오른쪽 한 손 기호, 가운데·끔은 키보드")
-    func symbols() {
-        #expect(OneHandedToolIcon.symbolName(for: .left) == "keyboard.onehanded.left")
-        #expect(OneHandedToolIcon.symbolName(for: .right) == "keyboard.onehanded.right")
-        #expect(OneHandedToolIcon.symbolName(for: .middle) == "keyboard")
-        #expect(OneHandedToolIcon.symbolName(for: .full) == "keyboard")
+    @Test("아이콘은 지금 그린 위치 — 왼쪽·오른쪽 한 손 기호, 가운데는 안쪽 삼각형 + 키보드, 끔은 키보드")
+    func glyphs() {
+        #expect(OneHandedToolIcon.glyph(for: .left) == .symbol("keyboard.onehanded.left"))
+        #expect(OneHandedToolIcon.glyph(for: .right) == .symbol("keyboard.onehanded.right"))
+        #expect(OneHandedToolIcon.glyph(for: .middle) == .keyboardBetweenInwardArrows)
+        #expect(OneHandedToolIcon.glyph(for: .full) == .symbol("keyboard"))
     }
 
     @Test("VoiceOver 값은 설정 앱 목록과 같은 낱말")

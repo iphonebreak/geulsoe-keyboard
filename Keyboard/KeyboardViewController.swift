@@ -398,6 +398,9 @@ final class KeyboardViewController: UIInputViewController {
         // 자판 위치 — 설정 앱 값과 키보드 기억 중 마지막으로 고른 쪽(높이는 아래 `applyKeyboardHeight`가 함께 건다)
         keypadPositionCoordinator.reconcile(settings: settings, hasFullAccess: hasFullAccess)
         syncKeypadPlacement()
+        // 툴바 두 페이지 — 키보드가 뜰 때는 항상 1페이지부터(사장님 결정 2026-12-04, PDR `toolbar-pages.md`)
+        // (후보가 도구 행을 가렸다 비킬 때는 그대로 — 페이지는 뷰 상태가 쥔다, `KeyboardViewState.toolPage`)
+        if viewState?.toolPage != 0 { viewState?.toolPage = 0 }
         exitTrace.willAppear(fullAccess: hasFullAccess, mode: exitTraceMode, panel: exitTracePanel,
                              width: view.bounds.width, screenWidth: ExitTraceHooks.screenWidth(of: view))
         // 키보드 크래시 보고(스위치·기본 켜짐, 백로그 14 (나)) — 판정은 KeyboardCore, SDK 호출은 `KeyboardDiagnostics` 한 파일(N4′)
@@ -1723,16 +1726,16 @@ final class KeyboardViewController: UIInputViewController {
         guard let viewState else { return }
         // 사용자 편집 순서(orderedTools — 신규 도구는 뒤에 보정) → 설정·권한 필터
         //
-        // 식은 `KeyboardSettings.visibleTools(hasFullAccess:isSecureTextEntry:hasBibleBadge:)`에 있다 —
+        // 식은 `KeyboardSettings.toolPages`(= `visibleTools` 필터 + 두 페이지 나누기, 빈 페이지 건너뜀)에 있다 —
         // 합성 게이트와 **같은 이유**로 도메인에 둔다(익스텐션 타깃은 `swift test`가 닿지 않는다).
-        let tools = settings.visibleTools(
+        let pages = settings.toolPages(
             hasFullAccess: hasFullAccess,
             isSecureTextEntry: textDocumentProxy.isSecureTextEntry,
             hasBibleBadge: viewState.bibleMatchCount != nil,
             // 한 손 키보드 도구는 이 화면이 한쪽 위치를 쓸 수 있을 때만(v1.5.0 14절 R1 — 아이폰 가로·플로팅에서는 숨김)
             keypadPositionAvailable: viewState.keypadPlacement.kind != .full
         )
-        if viewState.visibleTools != tools { viewState.visibleTools = tools }
+        if viewState.toolPages != pages { viewState.toolPages = pages }
     }
 
     /// 툴바(도구·칩·후보·이모지) 탭 — 진동만 (사용자 요청 2026-09-02). 클릭음은 자판 키 전용.

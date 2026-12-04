@@ -462,19 +462,28 @@ struct SuggestionToolbar: View {
                 }
             }
             if !hasCandidates {
-                if state.visibleTools.isEmpty {
+                if state.toolPages.isEmpty {
                     Text("글쇠")
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(theme.keyText.opacity(0.5))
                     Spacer()
+                } else if state.toolPages.count > 1 {
+                    // 두 페이지 — 옆으로 넘기고 아래 가운데에 페이지 점(v1.5.0, PDR `toolbar-pages.md`).
+                    // 지금 페이지는 `state.toolPage` — 키보드가 뜰 때 조립 지점이 0으로, 후보가 가렸다 비켜도 그대로
+                    ToolPagesRow(pages: state.toolPages, currentPage: Bindable(state).toolPage,
+                                 dotColor: theme.keyText) { tools in
+                        toolButtons(tools)
+                    }
+                    .transition(.opacity)
                 } else {
                     // 도구 행은 남은 폭을 균등 분배하되, 버튼 하나가 아이폰에서보다 넓어지지는
                     // 않게 묶고 가운데로 모은다 (REQ-4). 아이폰은 상한에 걸리지 않아 그대로다.
                     // 추천단어 후보의 균등 분배는 손대지 않는다 — 규칙이 다른 두 콘텐츠다.
+                    let tools = state.toolPages[0]
                     HStack(spacing: KeyboardMetrics.toolButtonSpacing) {
-                        toolButtons
+                        toolButtons(tools)
                     }
-                    .frame(maxWidth: KeyboardMetrics.toolRowMaxWidth(count: state.visibleTools.count))
+                    .frame(maxWidth: KeyboardMetrics.toolRowMaxWidth(count: tools.count))
                     .frame(maxWidth: .infinity)
                     .transition(.opacity)
                 }
@@ -748,11 +757,11 @@ struct SuggestionToolbar: View {
         .background(theme.functionKey, in: Capsule())
     }
 
-    /// 도구 행 — 후보가 없을 때의 기본 툴바 내용 (PDR toolbar-tools). 아이콘·라벨은 `ToolbarTool`이 정한다
-    /// (설정 앱 도구 행과 같은 아이콘·문구).
+    /// 도구 행(한 페이지) — 후보가 없을 때의 기본 툴바 내용 (PDR toolbar-tools). 아이콘·라벨은 `ToolbarTool`이 정한다
+    /// (설정 앱 도구 행과 같은 아이콘·문구). 두 페이지면 `ToolPagesRow`가 페이지마다 부른다.
     @ViewBuilder
-    private var toolButtons: some View {
-        ForEach(state.visibleTools, id: \.self) { tool in
+    private func toolButtons(_ tools: [ToolbarTool]) -> some View {
+        ForEach(tools, id: \.self) { tool in
             if tool == .bibleSearch {
                 bibleBadgeCell
             } else if tool == .emoji, let count = state.emojiBadgeCount, let onToolTap {
@@ -760,7 +769,7 @@ struct SuggestionToolbar: View {
             } else if tool == .oneHanded {
                 // 한 손 키보드(v1.5.0 14절 R1) — 아이콘은 지금 그린 위치, 누르면 조립 지점이 다음 위치로 옮긴다
                 let position = state.keypadPlacement.position
-                toolButton(OneHandedToolIcon.symbolName(for: position), label: tool.displayName,
+                toolButton(glyph: OneHandedToolIcon.glyph(for: position), label: tool.displayName,
                            value: OneHandedToolIcon.accessibilityValue(for: position),
                            hint: OneHandedToolIcon.accessibilityHint) {
                     onToolTap?(.oneHanded)
@@ -822,11 +831,16 @@ struct SuggestionToolbar: View {
     private func toolButton(
         _ symbol: String, label: String, value: String? = nil, hint: String? = nil, action: @escaping () -> Void
     ) -> some View {
+        toolButton(glyph: .symbol(symbol), label: label, value: value, hint: hint, action: action)
+    }
+
+    private func toolButton(
+        glyph: ToolGlyph, label: String, value: String? = nil, hint: String? = nil, action: @escaping () -> Void
+    ) -> some View {
         // 배경 없이 아이콘만 (애플 툴바와 같은 감각 — 2026-09-02 사용자 요청). 터치 영역은
         // contentShape로 셀 전체를 잡는다 (.plain은 라벨의 불투명 픽셀만 히트 테스트한다).
         Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 20, weight: .medium))
+            toolGlyph(glyph)
                 .foregroundStyle(theme.keyText.opacity(0.85))
                 .frame(maxWidth: .infinity, minHeight: 38)
                 .contentShape(Rectangle())
@@ -835,6 +849,26 @@ struct SuggestionToolbar: View {
         .accessibilityLabel(label)
         .accessibilityValue(value ?? "")
         .accessibilityHint(hint ?? "")
+    }
+
+    /// 도구 버튼 모양 — 기호 하나는 20pt medium, 한 손 키보드 가운데는 안쪽 삼각형 둘 사이에 키보드(`OneHandedToolIcon.MiddleGlyph`)
+    @ViewBuilder
+    private func toolGlyph(_ glyph: ToolGlyph) -> some View {
+        switch glyph {
+        case .symbol(let name):
+            Image(systemName: name)
+                .font(.system(size: 20, weight: .medium))
+        case .keyboardBetweenInwardArrows:
+            let metrics = OneHandedToolIcon.MiddleGlyph.self
+            HStack(spacing: metrics.spacing) {
+                Image(systemName: metrics.leadingArrow)
+                    .font(.system(size: metrics.arrowSize, weight: .medium))
+                Image(systemName: metrics.keyboard)
+                    .font(.system(size: metrics.keyboardSize, weight: .medium))
+                Image(systemName: metrics.trailingArrow)
+                    .font(.system(size: metrics.arrowSize, weight: .medium))
+            }
+        }
     }
 }
 

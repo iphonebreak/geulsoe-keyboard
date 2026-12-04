@@ -140,7 +140,8 @@ struct ToolbarTab: View {
                 Button("기본 순서로 되돌리기") {
                     withAnimation(.spring(response: 0.34, dampingFraction: 0.82)) {
                         // **순서만** 되돌린다 — on/off는 건드리지 않는다. 그래서 "기본값"이 아니라 "기본 순서"다.
-                        settings.toolOrder = ToolbarTool.allCases
+                        // 두 페이지 모두(한 손 키보드는 2페이지로 — v1.5.0 툴바 2페이지)
+                        settings = settings.withDefaultToolOrder()
                     }
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 }

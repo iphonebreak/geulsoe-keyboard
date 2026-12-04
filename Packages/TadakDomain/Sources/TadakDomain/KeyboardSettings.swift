@@ -129,6 +129,16 @@ public struct KeyboardSettings: Codable, Equatable, Sendable {
     /// 툴바 도구 표시 순서 (사용자 편집 가능). 목록에 없는 도구는 `orderedTools`가 뒤에 붙인다 —
     /// 새 도구가 추가돼도 구 저장분에서 사라지지 않는다.
     public var toolOrder: [ToolbarTool]
+    /// 툴바 **2페이지**에 있는 도구 (v1.5.0, PDR `docs/design-reviews/toolbar-pages.md`).
+    ///
+    /// **집합**이다 — 페이지 안 순서는 `toolOrder`가 정한다. 여기 없는 도구는 1페이지다(미래의 새 도구도 1페이지 끝 —
+    /// `orderedTools`의 보정 그대로). 두 목록으로 나누지 않은 이유: 이관·`orderedTools`·`mergingHiddenTools`가 전부
+    /// 한 줄 순서를 전제로 시험에 잠겨 있고, 집합 하나면 「한 도구는 한 페이지에만」이 구조로 보장된다.
+    /// 키가 없는 옛 저장분은 기본값(`defaultSecondPageTools`)으로 읽혀 **이관 플래그가 필요 없다**(출시된 판에는 한 손 키보드 도구가 없었다).
+    public var secondPageTools: [ToolbarTool]
+
+    /// 2페이지 기본값 — 한 손 키보드 하나. 1페이지는 1.4.0까지의 여섯 도구 그대로다(사장님 결정 2026-12-04)
+    public static let defaultSecondPageTools: [ToolbarTool] = [.oneHanded]
     /// v1.0.1 툴바 순서 1회성 전환을 마쳤는가.
     ///
     /// **한 번 `true`가 되면 `toolOrder`를 다시는 자동으로 건드리지 않는다.** 값 비교만으로
@@ -207,6 +217,8 @@ public struct KeyboardSettings: Codable, Equatable, Sendable {
     /// 그 바로 뒤라 같은 자리에 맞추고, v1.1.0 이관 뒤로 구절 찾기는 `toolOrder`에 늘 있다(끔은 `disabledTools`가 아니라
     /// `bibleSearchEnabled`). 그래도 방어로 이모지 뒤 → 내리기 앞 → 맨 뒤 순으로 물러난다.
     /// **이미 있으면 그대로 둔다** — 사용자가 옮겨 둔 자리를 되돌리지 않는다(존재 판정이라 플래그가 필요 없다).
+    /// 툴바 2페이지(`secondPageTools`) 뒤로 이 자리는 **한 줄 순서를 새 설치(`allCases`)와 같게 맞추는 것뿐**이다 —
+    /// 한 손 키보드는 2페이지에 있으므로 1페이지 순서에 끼어들지 않는다.
     public static func insertingOneHanded(into order: [ToolbarTool]) -> [ToolbarTool] {
         guard !order.contains(.oneHanded) else { return order }
         var result = order
@@ -297,6 +309,7 @@ public struct KeyboardSettings: Codable, Equatable, Sendable {
         enabledTools: [ToolbarTool] = ToolbarTool.allCases,
         disabledTools: [ToolbarTool] = [],
         toolOrder: [ToolbarTool] = ToolbarTool.allCases,
+        secondPageTools: [ToolbarTool] = KeyboardSettings.defaultSecondPageTools,
         // 신규 설치는 처음부터 새 순서라 전환할 것이 없다 — 완료로 시작한다.
         toolOrderMigratedV101: Bool = true,
         // 같은 이유 — `allCases`에 `.bibleSearch`가 이미 들어 있다.
@@ -342,6 +355,7 @@ public struct KeyboardSettings: Codable, Equatable, Sendable {
         self.enabledTools = enabledTools
         self.disabledTools = disabledTools
         self.toolOrder = toolOrder
+        self.secondPageTools = secondPageTools
         self.toolOrderMigratedV101 = toolOrderMigratedV101
         self.bibleSearchInToolOrderMigrated = bibleSearchInToolOrderMigrated
         self.hapticEnabled = hapticEnabled
@@ -447,6 +461,10 @@ public struct KeyboardSettings: Codable, Equatable, Sendable {
             .map(ToolbarTool.decodeList) ?? base.disabledTools
         toolOrder = try container.decodeIfPresent([String].self, forKey: .toolOrder)
             .map(ToolbarTool.decodeList) ?? base.toolOrder
+        // v1.5.0 툴바 2페이지 — 키가 없으면(옛 저장분) 기본값 = 한 손 키보드만 2페이지. 빈 배열은 「2페이지 비움」 그대로.
+        // 모양이 틀린 값(배열이 아님·원소 타입 섞임)은 **이 필드만** 기본값이다(`try?` — 위 자판 필드와 같은 이유)
+        secondPageTools = (try? container.decodeIfPresent([String].self, forKey: .secondPageTools))
+            .map(ToolbarTool.decodeList) ?? base.secondPageTools
         // v1.0.1 툴바 순서 1회성 전환.
         //
         // 기본값이 `base`가 아니라 **리터럴 `false`**인 것이 핵심이다. `base`(= `.default`)는
@@ -793,6 +811,24 @@ public extension KeyboardSettings {
         }
     }
 
+    /// ★ 키보드 도구 행의 **페이지들** (v1.5.0, PDR `toolbar-pages.md`) — 보이는 도구가 있는 페이지만 담는다(0·1·2개).
+    ///
+    /// 필터는 `visibleTools`와 같고 페이지는 나누기만 한다(`secondPageTools`). **빈 페이지는 건너뛴다** —
+    /// 2페이지가 비면(한 손 키보드를 못 쓰는 화면·끈 경우) 넘김 없이 한 줄, 1페이지를 다 옮겼으면 2페이지 도구가 한 줄로 보인다.
+    /// 둘이면 조립 지점이 옆으로 넘기는 행을 그린다. 페이지 안 순서는 저장 순서다.
+    func toolPages(
+        hasFullAccess: Bool,
+        isSecureTextEntry: Bool?,
+        hasBibleBadge: Bool,
+        keypadPositionAvailable: Bool
+    ) -> [[ToolbarTool]] {
+        let visible = visibleTools(hasFullAccess: hasFullAccess, isSecureTextEntry: isSecureTextEntry,
+                                   hasBibleBadge: hasBibleBadge, keypadPositionAvailable: keypadPositionAvailable)
+        let first = visible.filter { !secondPageTools.contains($0) }
+        let second = visible.filter { secondPageTools.contains($0) }
+        return [first, second].filter { !$0.isEmpty }
+    }
+
     /// ★ 설정 앱 **순서 편집 스트립에 보이는** 도구들 (사용자 지시 2026-09-22).
     ///
     /// 전날에는 꺼진 📖도 **흐리게** 보여 줬다(「켰을 때 어디 나타날지 미리 알 수 있다」).
@@ -806,6 +842,37 @@ public extension KeyboardSettings {
     /// 사용자가 끌어 둔 자리를 잃지 않는다 — `mergingHiddenTools(into:)`가 그것을 지킨다.
     func toolsShownInOrderEditor() -> [ToolbarTool] {
         orderedTools.filter { $0.isToggleableInSettings || bibleSearchEnabled }
+    }
+
+    /// 순서 편집의 **한 페이지 줄**에 보이는 도구 (v1.5.0 툴바 2페이지) — `toolsShownInOrderEditor()`를 페이지로 나눈 것.
+    func toolsShownInOrderEditor(onSecondPage: Bool) -> [ToolbarTool] {
+        toolsShownInOrderEditor().filter { secondPageTools.contains($0) == onSecondPage }
+    }
+
+    /// ★ 두 페이지 줄에서 고친 **보이는** 순서를 저장분으로 바꾼 **새 값** (v1.5.0 툴바 2페이지).
+    ///
+    /// 한 줄 순서는 1페이지 뒤에 2페이지를 이어 `mergingHiddenTools`에 넘긴다 — 꺼져 숨은 구절 찾기는 **원래 자리 번호**에 되꽂힌다.
+    /// 숨은 도구는 **페이지도 지킨다**(2페이지에 숨어 있었으면 2페이지). 2페이지 목록은 저장 순서로 정규화해
+    /// 같은 배치면 같은 값이 된다(불필요한 저장·Darwin 알림이 없다).
+    /// - Parameters:
+    ///   - first: 1페이지 줄에 보이는 도구들의 새 순서. 두 줄 합쳐 중복·누락이 없다고 가정한다(스트립이 그렇게 준다).
+    ///   - second: 2페이지 줄에 보이는 도구들의 새 순서. 비어도 된다.
+    func withEditedToolPages(first: [ToolbarTool], second: [ToolbarTool]) -> KeyboardSettings {
+        let shown = Set(toolsShownInOrderEditor())
+        let hiddenOnSecond = secondPageTools.filter { !shown.contains($0) }
+        let secondSet = Set(second + hiddenOnSecond)
+        var copy = self
+        copy.toolOrder = mergingHiddenTools(into: first + second)
+        copy.secondPageTools = copy.orderedTools.filter(secondSet.contains)
+        return copy
+    }
+
+    /// 「기본 순서로 되돌리기」 — 두 페이지 모두 기본 배치로 돌린 **새 값**. 켜고 끄기(`disabledTools`)는 건드리지 않는다.
+    func withDefaultToolOrder() -> KeyboardSettings {
+        var copy = self
+        copy.toolOrder = ToolbarTool.allCases
+        copy.secondPageTools = KeyboardSettings.defaultSecondPageTools
+        return copy
     }
 
     /// ★★ 스트립에서 재배열한 결과를 **저장할 때** 쓸 전체 순서.

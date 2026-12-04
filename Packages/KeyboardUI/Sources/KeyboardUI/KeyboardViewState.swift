@@ -36,9 +36,19 @@ public final class KeyboardViewState {
     /// 일반 칩은 보이는 것(잘린 미리보기)과 넣는 것(원문 전체)이 다르다. 그 둘을 문자열 하나로는
     /// 표현할 수 없어 값 타입으로 올렸다 (`KeyboardCore.PasteSuggestion`).
     public var pasteSuggestion: PasteSuggestion?
-    /// 툴바 도구 행에 보일 도구들 — 조립 지점이 설정(disabledTools)·권한(FA) 필터 후 넣는다.
+    /// 툴바 도구 행의 **페이지들** — 조립 지점이 `KeyboardSettings.toolPages`(설정·권한 필터 + 페이지 나누기)로 넣는다.
+    /// 보이는 도구가 있는 페이지만 담긴다(0·1·2개). 둘이면 옆으로 넘기는 행과 페이지 점을 그린다(v1.5.0, PDR `toolbar-pages.md`).
     /// 후보(칩·추천단어)가 하나라도 있으면 후보가 우선한다 (PDR toolbar-tools).
-    public var visibleTools: [ToolbarTool]
+    public var toolPages: [[ToolbarTool]]
+    /// 툴바 도구 행이 두 페이지일 때 **지금 보이는 페이지**(0 = 1페이지). 넘김 행이 손을 뗄 때 고치고, 그리는 쪽은 이 번호만 본다
+    /// (범위 밖이면 마지막 페이지로 본다 — `ToolPageSwipe.clamped`).
+    ///
+    /// - 키보드가 뜰 때 조립 지점이 0으로 되돌린다(`viewWillAppear` — 사장님 결정 2026-12-04 「항상 1페이지」).
+    /// - 후보(추천단어·칩)가 도구 행을 가렸다 비켜도 **그대로**다(사장님 결정 2026-12-04 「보던 페이지 유지」) — 그래서 넘김 행의
+    ///   `@State`가 아니라 여기 둔다. 행이 새로 만들어져도 이 번호로 그린다.
+    /// - 행 안에 스크롤 위치 같은 숨은 상태가 없다 — 컨트롤러·이 상태는 뜰 때마다 새로 만들어지지만 SwiftUI 호스트는 재사용되는데,
+    ///   예전 판(시스템 스크롤 뷰 + `.id` 토큰)은 그 사이에서 2페이지가 남았다(시뮬레이터 실측 2026-12-04, PDR 「키보드 표시 규칙」).
+    public var toolPage: Int
     /// 자판 대신 이모지 그리드를 보여줄지.
     public var showsEmojiPanel: Bool
     /// 도구 줄 이모지 배지(`[😊 20]`, v1.5.0)에 띄울 개수 — **nil이면 배지 없음**(평소 이모지 도구 버튼).
@@ -108,7 +118,8 @@ public final class KeyboardViewState {
         snippetSuggestion: SnippetSuggestion? = nil,
         wordSuggestions: [WordSuggestionCandidate] = [],
         pasteSuggestion: PasteSuggestion? = nil,
-        visibleTools: [ToolbarTool] = [],
+        toolPages: [[ToolbarTool]] = [],
+        toolPage: Int = 0,
         showsEmojiPanel: Bool = false,
         emojiBadgeCount: Int? = nil,
         recommendedEmojis: [String] = [],
@@ -138,7 +149,8 @@ public final class KeyboardViewState {
         self.snippetSuggestion = snippetSuggestion
         self.wordSuggestions = wordSuggestions
         self.pasteSuggestion = pasteSuggestion
-        self.visibleTools = visibleTools
+        self.toolPages = toolPages
+        self.toolPage = toolPage
         self.showsEmojiPanel = showsEmojiPanel
         self.emojiBadgeCount = emojiBadgeCount
         self.recommendedEmojis = recommendedEmojis
