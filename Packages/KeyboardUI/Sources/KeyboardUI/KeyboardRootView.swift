@@ -188,6 +188,14 @@ public struct KeyboardRootView: View {
     }
 
     public var body: some View {
+        rootBody
+            // 확대 미리보기가 키 위에 남은 공간을 재는 좌표 공간(`KeyPreviewPlacement`) — 루트 윗변 = 키보드 뷰 위 경계다.
+            // 수식어 하나라 구조를 바꾸지 않는다
+            .coordinateSpace(.named(KeyPreviewPlacement.rootSpace))
+    }
+
+    @ViewBuilder
+    private var rootBody: some View {
         let theme = self.theme
         if fillsContainer {
             // **H1 — 상자를 전부 채우고 내용은 아래로.**
