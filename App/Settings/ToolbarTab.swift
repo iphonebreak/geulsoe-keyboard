@@ -12,8 +12,7 @@ struct ToolbarTab: View {
     /// 클립보드 기록을 **끔 → 켬**으로 바꾼 그 순간에만 뜨는 권한 안내.
     /// 이미 켜 둔 사용자를 다시 괴롭히지 않으려고 전환 방향을 본다.
     @State private var showsClipboardPermissionSheet = false
-    /// 도구 순서 편집 모드 — 시스템 EditButton("편집") 대신 "순서 편집"으로 이름을 붙인다 (사용자 요청 2026-09-08)
-    @State private var isEditingOrder = false
+    // 도구 편집 모드(「순서 편집」 2026-09-08 → 「편집」 2026-12-07)는 없앴다 — 늘 꾹 눌러 끌어 편집한다(사장님 결정 2026-12-07 실기)
 
     /// 지금 떠 있는 토스트 문구. nil이면 안 보인다.
     @State private var toast: String?
@@ -42,13 +41,8 @@ struct ToolbarTab: View {
                 ClipboardPermissionSheet()
             }
             // `.environment(\.editMode, ...)`를 걸지 않는다 — 그건 `.onMove`(세로 List 재배열) 전용이었고,
-            // 켜 두면 이 Form의 **다른 행들까지** 편집 모드 모양이 된다. 가로 미리보기는 자체 제스처를 쓴다.
-            .toolbar {
-                // 순서 편집 — 이 모드에서만 미리보기 셀에 드래그가 붙는다
-                Button(isEditingOrder ? "완료" : "순서 편집") {
-                    withAnimation { isEditingOrder.toggle() }
-                }
-            }
+            // 켜 두면 이 Form의 **다른 행들까지** 편집 모드 모양이 된다. 가로 미리보기는 자체 터치(UIKit 인식기)를 쓴다.
+            // 오른쪽 위 '편집' 버튼은 없앴다 — 편집 모드 없이 늘 꾹 눌러 끈다(사장님 결정 2026-12-07)
         }
     }
 
@@ -70,13 +64,8 @@ struct ToolbarTab: View {
     /// **이걸로 두 사용자가 같아진다.** 지금까지 VoiceOver 사용자만
     /// `accessibilityValue`로 이유를 알고 있었고 **시각 사용자는 몰랐다**(푸터 줄이 사라져서).
     ///
-    /// ★ **「같은 상수」가 아니라 「같은 말의 두 표기」다** (2026-09-22 정정).
-    /// 예전 주석은 *"같은 상수에서 나오므로 갈릴 수 없다"*고 적었는데 **상수는 둘**이다 —
-    /// 화면용 `bibleSwitchHint`(「채움글 > 성경에서…」)와
-    /// 낭독용 `bibleSwitchHintSpoken`(「채움글, 성경에서…」). 차이는 **구두점뿐**이고,
-    /// `>`를 읽히지 않으려고 일부러 나눈 것이다. 둘이 한 파일에 나란히 있어
-    /// **뜻이 갈리면 눈에 띈다** — 그것이 이 배치의 보장이다.
-    /// 그런데 `showToast`가 화면용 하나를 양쪽에 쓰고 있었다(검증자 지적). 지금은 갈라서 준다.
+    /// `showToast`는 화면용·낭독용을 **따로** 받는다 — VoiceOver가 읽지 않는 구두점(`>` 등)이 든 문구면 낭독용을 쉼표로 나눠 넘긴다.
+    /// 지금 쓰임(빈칸 없음 안내)은 두 표기가 같다.
     @ViewBuilder
     private var toastView: some View {
         if let toast {
@@ -95,8 +84,7 @@ struct ToolbarTab: View {
         }
     }
 
-    /// 애니메이션 값은 이 저장소 관례(`.spring(response: 0.22~0.34)`)를 그대로 쓴다 —
-    /// `ToolbarOrderPreview.move`와 **같은 값**이라 같은 화면에서 감각이 어긋나지 않는다.
+    /// 애니메이션 값은 이 저장소 관례(`.spring(response: 0.22~0.34)`)를 그대로 쓴다.
     private static let toastAnimation: Animation = .spring(response: 0.28, dampingFraction: 0.85)
 
     /// - Parameters:
@@ -120,33 +108,31 @@ struct ToolbarTab: View {
         withAnimation(Self.toastAnimation) { toast = nil }
     }
 
-    /// 도구 섹션 — **가로 미리보기 한 줄이 세로 `Toggle` 리스트를 대체한다** (사용자 요청 2026-09-14).
-    /// 세로 리스트를 남겨 두면 같은 것을 두 군데서 조작하게 되고, 불편하다고 한 그 리스트가 그대로 남는다.
+    /// 도구 섹션 — **위 툴바 미리보기(밀어 넘김·페이지 점) + 아래 도구 목록**(v1.5.0 네이버식, 사장님 결정 2026-12-07).
+    /// 세로 `Toggle` 리스트는 2026-09-14에 가로 미리보기로 대체했고, 두 줄 미리보기(2026-12-04)는 이것으로 대체했다.
+    /// 편집 모드는 없다 — 늘 꾹 눌러 끌어 넣고·옮기고·빼며, 「기본 순서로 되돌리기」도 늘 보인다(2026-12-07 실기 뒤).
     private var toolsSection: some View {
         Section {
-            ToolbarOrderPreview(settings: $settings, isEditing: isEditingOrder) { _ in
-                // 여기서 못 끄는 도구를 눌렀다 — 지금은 📖 하나뿐이다.
-                // **두 모드 다** 알린다. 평소 모드가 더 헷갈리기 때문이다(그때는 탭이 실제로
-                // 다른 도구를 켜고 끈다). 도구를 가려 문구를 나누지 않는다 —
-                // 나뉘는 날 `tool`을 받아 갈래를 만든다.
-                showToast(
-                    ToolbarOrderPreview.bibleSwitchHint,
-                    spoken: ToolbarOrderPreview.bibleSwitchHintSpoken
-                )
-            }
+            // 「여기서 못 빼는 도구」(구절 찾기) 토스트는 2026-12-08에 지웠다 — 구절 찾기도 다른 도구처럼 끌어내면 빠진다
+            ToolbarOrderPreview(
+                settings: $settings,
+                onNoRoom: {
+                    // 차 있는 칸 뒤로 페이지 끝까지 빈칸이 없어 못 놓았다(사장님 결정 2026-12-07 — 놓을 수 없음 + 토스트)
+                    showToast(ToolbarOrderPreview.noRoomHint, spoken: ToolbarOrderPreview.noRoomHint)
+                }
+            )
                 .listRowInsets(EdgeInsets(top: 14, leading: 10, bottom: 14, trailing: 10))
                 .listRowBackground(Color(.secondarySystemGroupedBackground))
-            if isEditingOrder {
-                Button("기본 순서로 되돌리기") {
-                    withAnimation(.spring(response: 0.34, dampingFraction: 0.82)) {
-                        // **순서만** 되돌린다 — on/off는 건드리지 않는다. 그래서 "기본값"이 아니라 "기본 순서"다.
-                        settings.toolOrder = ToolbarTool.allCases
-                    }
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            Button("기본 순서로 되돌리기") {
+                withAnimation(.spring(response: 0.34, dampingFraction: 0.82)) {
+                    // **순서만** 되돌린다 — on/off는 건드리지 않는다. 그래서 "기본값"이 아니라 "기본 순서"다.
+                    // 두 페이지 모두(한 손 키보드는 켜 두었으면 2페이지 첫 칸으로, 꺼져 있으면(기본 — 2026-12-08) 2페이지가 비어 키보드는 한 페이지)
+                    settings = settings.withDefaultToolOrder()
                 }
-                .font(.footnote)
-                .frame(maxWidth: .infinity, alignment: .trailing)
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
             }
+            .font(.footnote)
+            .frame(maxWidth: .infinity, alignment: .trailing)
         } header: {
             Text("도구")
         } footer: {
@@ -168,7 +154,7 @@ struct ToolbarTab: View {
     /// | 「순서를 바꾸려면 오른쪽 위 '순서 편집'을 누르세요」 | 편집 버튼이 오른쪽 위에 **보이므로** 글이 없어도 찾는다 |
     /// | 「아이콘을 끌어서 자리를 옮기세요」(편집 중) | 편집 모드에 들어온 사람은 이미 그것을 하러 온 것이다 |
     /// | 「지금은 툴바에 도구가 하나도 보이지 않아요」 | **아래 ★ 참조** |
-    /// | 「단어로 구절 찾기는 채움글 > 성경에서 켜고 꺼요」 | **아래 ★★ 참조** |
+    /// | 「단어로 구절 찾기는 채움글 > 성경에서 켜고 꺼요」 | 2026-12-08부터 구절 찾기도 다른 도구처럼 끌어 넣고 빼므로 설명할 예외가 없다 |
     ///
     /// ## ★ 「도구가 하나도 안 보임」 안내를 지웠고, 그 수정도 함께 죽었다
     ///
@@ -176,25 +162,27 @@ struct ToolbarTab: View {
     /// 고쳤다 — 안 고치면 안내가 영영 안 떴기 때문이다. **이번에 안내 자체가 사라져
     /// 그 프로퍼티의 호출자가 0건이 됐고, 그래서 `toggleableTools`를 지웠다**(2026-09-22 확인).
     ///
-    /// 같은 사실을 담은 `ToolbarTool.isToggleableInSettings`는 **살아 있다** —
-    /// `KeyboardSettings.visibleTools`·`toolsShownInOrderEditor`와
-    /// `ToolbarOrderPreview`의 탭 가드·접근성 값이 그것을 쓴다.
+    /// 같은 사실을 담던 `ToolbarTool.isToggleableInSettings`도 2026-12-08에 지웠다 — 구절 찾기도 툴바 편집에서
+    /// 넣고 빼게 되어(사장님 결정) 「끌 수 없는 도구」가 없어졌다.
     ///
     /// 도구를 전부 끈 사용자는 툴바가 빈 것을 보게 된다. **스트립에서 꺼진 아이콘이 흐리게
     /// 보이므로** 되켤 길 자체는 화면에 있다.
     ///
-    /// ## ★★ 남는 어색함 — 📖만 탭으로 안 꺼진다
+    /// 구절 찾기(📖)도 다른 도구처럼 끌어 넣고 끌어낸다(`disabledTools`, 2026-12-08 사장님 결정). 채움글 > 성경 스위치는 기능만 켜고 끄고,
+    /// 기능이 꺼진 채 키보드에서 누르면 켜는 곳을 알려 주는 판이 열린다. 근거 `docs/v1.5.0/design-reviews/bible-tool-always-visible.md` 「개정 2」.
     ///
-    /// 푸터는 「아이콘을 눌러 도구를 ON/OFF」라고 말하는데 **📖은 눌러도 안 꺼진다**
-    /// (끄기는 채움글 > 성경). 전날 그 예외를 설명하는 줄이 여기 있었고,
-    /// **사용자가 지우라고 했다.**
+    /// ## ★ 첫 줄은 2026-12-07에 바꿨다 — 네이버식 편집, 같은 날 편집 버튼을 없앴다
     ///
-    /// 그래서 예외는 남기되 설명은 없다. **탭으로 끄게 만들지 않는다** — 그렇게 하면
-    /// 그것이 곧 「툴바 탭의 성경 스위치」이고, 사용자가 그것을 하지 말라고 했다(2026-09-21).
-    /// 대신 **OFF면 아예 안 보이므로**(이번 4번) 「보이는데 안 꺼지는」 상황 자체가
-    /// 켠 사용자에게만 생긴다. 근거·기록: `docs/design-reviews/bible-badge-tool-order.md`.
+    /// 「아이콘을 눌러 도구를 ON/OFF」는 아이콘 탭이 켜고 끄던 시절 문장이다. 이제 탭으로 켜고 끄지 않는다
+    /// (꾹 눌러 끌어서 넣고 옮기며, 툴바 밖으로 끌어내 뺀다). 둘째 줄은 사용자가 쓴 그대로 둔다.
+    ///
+    /// ## ★ 첫 줄은 2026-12-08에 사장님 문구로 다시 바꿨다
+    ///
+    /// 옛 첫 줄 「도구를 꾹 눌러 끌어서 넣거나 옮기고, 툴바 밖으로 끌어내면 빠져요.」 → 사장님 원문 그대로
+    /// 「도구를 드래그하여 툴바 안에 넣거나 제거하세요」(「툴바 안에」 띄어 씀, **마침표 없음** — 원문에 없다).
+    /// 빈 페이지 안내(`ToolbarOrderPreview`의 「아래 도구를 꾹 눌러 끌어 오세요」)는 그대로 둔다(사장님 결정).
     private var toolsFooter: String {
-        "아이콘을 눌러 도구를 ON/OFF\n클립보드 도구는 전체접근 권한이 필요해요."
+        "도구를 드래그하여 툴바 안에 넣거나 제거하세요\n클립보드 도구는 전체접근 권한이 필요해요."
     }
 
     /// 클립보드 절 — **예전 「전체 접근」 절을 여기로 합쳤다** (사용자 요청 2026-09-15:
@@ -209,7 +197,7 @@ struct ToolbarTab: View {
     /// ## 안내가 왜 "1단계 / 2단계"인가 — 병렬이 아니라 순서다
     ///
     /// 예전 문구는 「전체 접근 허용」과 「다른 앱에서 붙여넣기」를 **두 줄로 나란히** 적었다.
-    /// 검증자가 시뮬레이터에서 걸어 보니 그게 틀렸다(`docs/release/settings-path-truth.md`):
+    /// 검증자가 시뮬레이터에서 걸어 보니 그게 틀렸다(`docs/v1.0.1/release/settings-path-truth.md`):
     ///
     /// - 「전체 접근 허용」 행은 **글쇠 스위치를 켜는 그 순간 같은 화면에 생긴다.** 화면 이동 없음.
     /// - 「다른 앱에서 붙여넣기」 행은 **처음에 아예 없다.** 설치로도, 키보드를 켜도, 전체 접근을
@@ -223,7 +211,7 @@ struct ToolbarTab: View {
     /// 컨테이너 앱은 `hasFullAccess`를 읽을 수 없다. "지금 꺼져 있어요" 류의 상태 문구를
     /// 만들지 않는다 — 오탐(신규 설치 직후 허용 상태인데 "꺼짐")과 미탐(허용 뒤 철회를 모름)을
     /// 구분할 수 없어서다. **요건만** 조건 없이 말한다. 조건부 잠금은 v1.1.0으로 미뤘다
-    /// (`docs/release/v1.1.0-backlog.md` 1절).
+    /// (`docs/v1.1.0/release/v1.1.0-backlog.md` 1절).
     private var clipboardSection: some View {
         Section {
             Toggle(isOn: clipboardHistoryBinding) {
@@ -241,7 +229,7 @@ struct ToolbarTab: View {
             // 복사한 **일반 텍스트**도 칩으로 — 사용자 요청 2026-09-15
             // ("네이버키보드와 동일하게 1줄로 보여준다 … 누르면 붙여넣기가 됨").
             // 인증번호 토글과 **따로 둔다**: 이쪽은 복사한 내용이 그대로 화면에 보인다
-            // (설계 `docs/design-reviews/paste-chip-plan.md` C-5).
+            // (설계 `docs/v1.0.0/design-reviews/paste-chip-plan.md` C-5).
             Toggle(isOn: fullAccessBinding(\.pasteSuggestionEnabled)) {
                 settingLabel("복사한 텍스트 제안")
             }

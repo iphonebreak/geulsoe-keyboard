@@ -1,6 +1,6 @@
 import Foundation
 
-// 백로그 14 (가) — 발신함 → 이벤트 계획(순수)과 저장소 프로토콜. PDR `docs/design-reviews/keyboard-crashlytics.md` 2-8·8-2.
+// 백로그 14 (가) — 발신함 → 이벤트 계획(순수)과 저장소 프로토콜. PDR `docs/v1.3.2/design-reviews/keyboard-crashlytics.md` 2-8·8-2.
 //
 // 앱 리포터(`App/Diagnostics/KeyboardExitReporter.swift`, 다음 과제)는 이 계획을 그대로 Analytics 이벤트로 옮기기만 한다 —
 // 이벤트 이름·파라미터 키는 여기 상수뿐이고, 값은 열거형 `rawValue`·정수뿐이다.

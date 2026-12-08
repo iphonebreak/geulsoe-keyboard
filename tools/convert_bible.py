@@ -19,7 +19,7 @@
 **1961년 발행 당시 표기를 유지**한다. 권리자(대한성서공회)가 저작재산권 만료를 공개 확인하면서
 **동일성유지권 준수**를 요구했으므로 원문에 가까운 쪽을 쓴다.
 다만 **둘 다 `할찌어다 → 할지어다` 축에서는 현대 표기로 손질돼 있다**(양쪽 185건으로 같다) —
-LifeBible 이 "1961년 원문 그 자체"라는 뜻은 아니다. 실측: docs/release/bundle-audit.md 부록 C.
+LifeBible 이 "1961년 원문 그 자체"라는 뜻은 아니다. 실측: docs/v1.0.1/release/bundle-audit.md 부록 C.
 
 ═══ 왜 Dart 도구를 부르지 않고 직접 읽나 ═══
 
@@ -51,8 +51,8 @@ Hive 프레임: [uint32 길이][키타입 1B][키][값][crc 4B]
 같은 곳 저작권 FAQ 는 사용료 없이 쓸 수 있되 **성명표시권·동일성유지권은 남으며 무단 변경·절삭은
 허용되지 않는다**고 적는다. 그래서 아래 가드들이 있다 — 본문이 빈 절은 곧 절삭이다.
   https://www.bskorea.or.kr/bbs/board.php?bo_table=copyright_faq&wr_id=5
-근거: docs/design-reviews/snippet-autocomplete.md, docs/release/ip-audit.md,
-      docs/release/bundle-audit.md 부록 A·B·C
+근거: docs/v1.0.0/design-reviews/snippet-autocomplete.md, docs/v1.0.1/release/ip-audit.md,
+      docs/v1.0.1/release/bundle-audit.md 부록 A·B·C
 
 사용: python3 tools/convert_bible.py
 """

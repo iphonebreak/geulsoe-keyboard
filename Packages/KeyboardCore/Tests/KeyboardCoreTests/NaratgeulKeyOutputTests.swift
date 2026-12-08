@@ -5,7 +5,7 @@ import Testing
 
 /// **키 하나의 문서 연산열** — 나랏글은 키 하나의 이벤트를 모두 오토마타에 먹인 뒤 한 번에 낸다(`JamoSource.coalescesKeyOutput`) —
 /// 글자 키 하나 = 지우기 묶음 ≤ 1 + 넣기 ≤ 1. 기존 세 자판은 기본값(안 접음)이라 이벤트마다 반영한다(연산열 불변 —
-/// `ThreeLayoutControllerGoldenTests` 900행). 설계 `docs/design-reviews/naratgeul.md` 1-3절, 안드로이드 `NaratgeulKeyOutputTest`.
+/// `ThreeLayoutControllerGoldenTests` 900행). 설계 `docs/v1.5.0/design-reviews/naratgeul.md` 1-3절, 안드로이드 `NaratgeulKeyOutputTest`.
 ///
 /// iOS는 조합을 「직전 조합 글자 수만큼 지우고 다시 넣기」로 표현한다 — 안드로이드의 `Commit`·`SetComposing`이 여기서는
 /// `delete(조합 글자 수)` + `insert(확정분 + 조합 + 보류)` 한 쌍이다.

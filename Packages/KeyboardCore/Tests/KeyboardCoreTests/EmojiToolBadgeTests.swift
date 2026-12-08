@@ -3,7 +3,7 @@ import Testing
 import TadakDomain
 @testable import KeyboardCore
 
-// v1.5.0 이모지 도구 배지 — PDR `docs/design-reviews/emoji-tool-badge.md`
+// v1.5.0 이모지 도구 배지 — PDR `docs/v1.5.0/design-reviews/emoji-tool-badge.md`
 
 private struct BadgeEmojiIndex: EmojiAnnotationIndex {
     static let cldr: [String: EmojiAnnotation] = [

@@ -3,7 +3,7 @@ import SwiftUI
 /// 영어 추천단어 줄(B5 C12 — 실기 결함 수정 2026-10-15). 칩과 구분선을 번갈아 받아 **긴 후보에 더 넓게** 배분한다.
 ///
 /// 왜 따로 있나: 툴바 `HStack`은 칩을 같은 폭으로 나눈다. 393pt 아이폰에서 칩 글자 칸은 85pt인데 `communication`(1배 117pt)은
-/// 0.7배 하한에서도 86pt라 말줄임됐다(실기 `docs/release/device-v131-2/c12-communic-truncated.png`). 한글 줄은 건드리지 않고 —
+/// 0.7배 하한에서도 86pt라 말줄임됐다(실기 `docs/v1.3.1/release/device-v131-2/c12-communic-truncated.png`). 한글 줄은 건드리지 않고 —
 /// 툴바가 영어 줄일 때만 이 레이아웃을 쓴다. 배분식은 `KeyboardMetrics.englishChipWidths`(시험으로 고정).
 ///
 /// - 이상 폭(제안 폭 없음)은 **0.7배 하한으로 잘리지 않는 최소 폭**을 돌려준다 — 툴바의 `ViewThatFits`가 이 값으로

@@ -176,7 +176,7 @@ public struct LayoutDefinition: Equatable, Sendable {
     // **조합 중 스페이스**가 맡는다 (Apple 10키 원형, `JamoSource.spaceAdvancesWhileComposing`).
     // 한글 키 라벨은 28pt(`labelSize`) — 4열의 넓은 키에 22pt는 작다는 피드백.
     // 키 id의 자모가 그대로 JamoSource 키다. 자음 키 라벨은 순환 순서 앞 두 개를 보여준다.
-    // 배열·동작 근거: docs/design-reviews/cheonjiin-danmoeum-layouts.md
+    // 배열·동작 근거: docs/v1.0.0/design-reviews/cheonjiin-danmoeum-layouts.md
 
     public static let cheonjiin: LayoutDefinition = {
         func jamo(_ key: String, _ label: String) -> Key {
@@ -234,7 +234,7 @@ public struct LayoutDefinition: Equatable, Sendable {
 
     // MARK: - 나랏글 (4행 × 4열 그리드)
     //
-    // 삼성 키보드 나랏글 배열 — 안드로이드 글쇠 `LayoutDefinition.naratgeul`을 옮겼다(설계 docs/design-reviews/naratgeul.md 1-4절).
+    // 삼성 키보드 나랏글 배열 — 안드로이드 글쇠 `LayoutDefinition.naratgeul`을 옮겼다(설계 docs/v1.5.0/design-reviews/naratgeul.md 1-4절).
     // 기능 키 라벨만 iOS 관례(「123」·「ABC」 — 결정 D2)이고, 4행 끝에 지구본 ¼ 자리를 둔다(3-1절): 화면에 나가는 문자 자판은
     // 언제나 지구본이 빠지므로(`removingGlobe` 천지인 갈래·`mergingGlobeIntoLanguageKey`) 한영이 그 자리를 통째로 가져
     // `[획추가][ㅡ][쌍자음][123½][한영½]` = 안드로이드 배열이 된다.
@@ -301,7 +301,7 @@ public struct LayoutDefinition: Equatable, Sendable {
     // ★ **달러 `$`는 2페이지 첫 줄 `€` 바로 앞** (2026-11-28 사장님 보고 「달러 기호를 입력할 수 없다」).
     //   1페이지는 애플 영어 배열의 `$` 자리를 `₩`로 바꿨는데 2페이지가 애플 영어 기본값(`€ £ ¥ •`) 그대로라 `$`가 어디에도 없었다.
     //   동그라미 `•`를 빼고 `$`를 넣는다(가운뎃점 `·`은 셋째 줄에 그대로) — **안드로이드 글쇠와 같은 배열**(사장님 결정, 두 앱을 맞춘다).
-    //   애플 한국어 자판은 `$ £ ¥ •`(`€` 없음)이지만 따르지 않았다 — 설계 `docs/design-reviews/symbol-currency.md`
+    //   애플 한국어 자판은 `$ £ ¥ •`(`€` 없음)이지만 따르지 않았다 — 설계 `docs/v1.5.0/design-reviews/symbol-currency.md`
     public static let symbolsAlternate: LayoutDefinition = {
         LayoutDefinition(rows: [
             ["_", "\\", "|", "~", "<", ">", "$", "€", "£", "¥"].map(symbolKey),
@@ -314,7 +314,7 @@ public struct LayoutDefinition: Equatable, Sendable {
 
     // MARK: - 키패드형 숫자·기호 (설정 `symbolKeyboardStyle == .keypad`, v1.2.0 ⑥ · 2026-09-28 개정)
     //
-    // PDR `docs/design-reviews/number-symbol-keypad.md` 「개정 — 아래 줄 없애기」 배치표 그대로. **4페이지 한 키 순환** —
+    // PDR `docs/v1.2.0/design-reviews/number-symbol-keypad.md` 「개정 — 아래 줄 없애기」 배치표 그대로. **4페이지 한 키 순환** —
     // 숫자(0) → 기호1 → 기호2 → 기호3 → 숫자. 페이지 키는 탭 = 다음, 길게 = 이전(`alternate`),
     // 길게 누르기가 있다는 표시는 `alternateHint`(문자 이벤트가 아니라 `alternateLabel`이 비기 때문).
     //
@@ -359,7 +359,7 @@ public struct LayoutDefinition: Equatable, Sendable {
     /// 규칙(15pt)을 타서 넓은 키에 작게 박힌다. **id가 달라야 한다**(뷰가 id로 키를 가린다).
     /// 2026-09-28 2차 개정(사장님 원문 「,.-/에는 '-'을빼고 '*'을 넣자」): `.,-/` → `.,*/`, `-`는 새 부호 키로.
     /// **3차 개정(반론 뒤 A안)**: 부호 키 `+-` → **`-+`** — 탭 = `-`, 연타 = `+`. 하이픈이 가장 잦은 기호라 첫 탭에 둔다
-    /// (전화번호 `010-1234-5678` 16 → 14탭 — `docs/design-reviews/keypad-v3-critique-product.md`).
+    /// (전화번호 `010-1234-5678` 16 → 14탭 — `docs/v1.2.0/design-reviews/keypad-v3-critique-product.md`).
     /// 연타 규칙은 `InputController`가 글자 목록만 보고 돌린다 — 키를 바꿔도 로직은 그대로다.
     private static let keypadPunctuationCycleKey = Key(
         id: "kp-cycle-punct", label: ".,*/", event: .multiTap([".", ",", "*", "/"]), width: 1.75, labelSize: 22)

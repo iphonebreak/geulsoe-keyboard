@@ -1,4 +1,4 @@
-// v1.5.0 이모지 칩 「+n」과 고르는 패널 — PDR `docs/design-reviews/emoji-chip-alternatives.md`(사장님 결정 2026-11-26).
+// v1.5.0 이모지 칩 「+n」과 고르는 패널 — PDR `docs/v1.5.0/design-reviews/emoji-chip-alternatives.md`(사장님 결정 2026-11-26).
 //
 // 채움글 겹치는 후보(U7, `SnippetCandidateGate`)를 그대로 따른다 — 칩 누름 단계는 KeyboardUI `ChipPressState`가 쥐고,
 // 무장·칸 탭 판정은 여기 순수 함수다(익스텐션 타깃은 `swift test`가 닿지 않는다). VC·칩 뷰는 배선만 한다.

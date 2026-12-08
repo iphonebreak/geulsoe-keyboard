@@ -3,7 +3,7 @@ import Testing
 import TadakDomain
 @testable import KeyboardCore
 
-// v1.5.0 이모지 칩 「+n」과 고르는 패널 — PDR `docs/design-reviews/emoji-chip-alternatives.md`
+// v1.5.0 이모지 칩 「+n」과 고르는 패널 — PDR `docs/v1.5.0/design-reviews/emoji-chip-alternatives.md`
 
 private struct FixedEmojiIndex: EmojiAnnotationIndex {
     static let cldr: [String: EmojiAnnotation] = [

@@ -1,7 +1,7 @@
 import Foundation
 
 /// 단어 하나에 걸린 이모지들 — CLDR 한국어 이모지 주석의 역색인 한 항목
-/// (PDR `docs/design-reviews/emoji-word-suggestion.md` 2절, 반입 기록 `emoji-data-import.md`).
+/// (PDR `docs/v1.3.0/design-reviews/emoji-word-suggestion.md` 2절, 반입 기록 `emoji-data-import.md`).
 public struct EmojiAnnotation: Equatable, Sendable {
     /// CLDR 파일 순서 그대로(코드포인트 순 — 「자동차」의 첫 값은 🚕). 칩 이모지는 이 목록과 손질 목록 값을
     /// 합친 묶음에서 랜덤으로 뽑는다(확정 결정 D9 — `EmojiCuration.candidates(for:annotation:)`).

@@ -15,7 +15,7 @@ import TadakDomain
 ///
 /// `-c release` 가 **필수다.** 디버그 빌드는 바운즈 체크 때문에 스캔이 수십 배 느려서
 /// 그 숫자로는 아무 것도 판단할 수 없다. 근거 표는
-/// `docs/design-reviews/v1.1.0-round2-findings.md` A-1(macOS 호스트 / swiftc -O).
+/// `docs/v1.1.0/design-reviews/v1.1.0-round2-findings.md` A-1(macOS 호스트 / swiftc -O).
 ///
 /// ## 최악은 10회다 (2026-09-21 오후)
 ///

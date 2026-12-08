@@ -246,7 +246,7 @@ public enum KeyboardMetrics {
     /// **안드로이드 글쇠와 같은 규칙이다**(그쪽 계획 `plan-wide-screen.md` — 「넓은 화면이면 정렬과 관계없이 4개」).
     /// 넓은 화면 판정은 한 손 키보드와 **같은 판정**(KeyboardCore `KeypadPlacementRule` — 화면 짧은 변 ≥ 600 ∧ 키보드 뷰 폭 ≥ 600)을
     /// 조립 지점이 넘긴다 — KeyboardUI는 idiom도 화면도 모른다. 한 손 키보드로 한쪽에 붙여도 추천 줄은 화면 폭이라 4개다.
-    /// 아이폰 가로·플로팅·좁은 창은 넓은 화면이 아니라 3개 그대로다. PDR `docs/design-reviews/wide-screen-suggestions.md`.
+    /// 아이폰 가로·플로팅·좁은 창은 넓은 화면이 아니라 3개 그대로다. PDR `docs/v1.5.0/design-reviews/wide-screen-suggestions.md`.
     static let phoneWordSuggestionBase = 3
     static let wideScreenWordSuggestionBase = 4
 

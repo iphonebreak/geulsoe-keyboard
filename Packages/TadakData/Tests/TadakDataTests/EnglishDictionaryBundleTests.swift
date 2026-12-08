@@ -118,7 +118,7 @@ struct EnglishDictionaryBundleTests {
     }
 }
 
-/// 기획자 합성 접두 표(`docs/release/b5-data/synthetic-prefix-table.tsv`, 107행 — 구현자와 독립) — (범주, 원하는 완성어, 3자, 4자)
+/// 기획자 합성 접두 표(`docs/v1.3.1/release/b5-data/synthetic-prefix-table.tsv`, 107행 — 구현자와 독립) — (범주, 원하는 완성어, 3자, 4자)
 private let syntheticPrefixes: [(String, String, String, String?)] = [
         ("메신저·일상", "thanks", "tha", "than"),
         ("메신저·일상", "please", "ple", "plea"),

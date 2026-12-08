@@ -96,7 +96,7 @@ struct BibleSearchCascadeTests {
     // 뒤집는 이유는 같은 입력이 이제 무엇을 내는지가 이 변경의 계약이기 때문이다 —
     // 다음 사람이 「왜 「사랑해」에 배지가 안 뜨지」 할 때 여기서 답을 찾아야 한다.
     //
-    // 근거: `docs/design-reviews/bible-suffix-strip-critique-A.md`·`-B.md`,
+    // 근거: `docs/v1.1.0/design-reviews/bible-suffix-strip-critique-A.md`·`-B.md`,
     //       결정 기록 `bible-suffix-strip-removal.md`.
 
     /// 예전 이름 `trimsSuffixOfLastWord` — 「마지막 낱말에서 어미를 뗀다」를 뒤집었다.

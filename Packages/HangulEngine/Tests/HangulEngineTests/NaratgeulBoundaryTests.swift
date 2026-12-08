@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import HangulEngine
 
-/// 나랏글 소스 보류안의 경계 — 정적 검사와 계수(설계 `docs/design-reviews/naratgeul.md` 4절 1단계, 안드로이드 `NaratgeulBoundaryTest`).
+/// 나랏글 소스 보류안의 경계 — 정적 검사와 계수(설계 `docs/v1.5.0/design-reviews/naratgeul.md` 4절 1단계, 안드로이드 `NaratgeulBoundaryTest`).
 ///
 /// (가) 오토마타는 바뀌지 않았다 — 파일 해시는 `AutomatonInvariantTests`가 고정하고, 여기서는 공개 연산 목록을 고정한다.
 /// (나) `onContext`·`pendingBackspaceEndsComposition`·`coalescesKeyOutput`을 구현한 제품 코드는 `NaratgeulSource` 하나뿐이다.

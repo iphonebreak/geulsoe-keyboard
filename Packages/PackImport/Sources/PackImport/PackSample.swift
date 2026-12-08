@@ -1,8 +1,8 @@
 import Foundation
 
-/// 고정 샘플 — 3-A 「처음이라면」의 번호형·문구형 샘플과 3-C 공유 시트(PDR `docs/design-reviews/external-snippet-packs.md` 6-6·13-1(R5), AC-29).
+/// 고정 샘플 — 3-A 「처음이라면」의 번호형·문구형 샘플과 3-C 공유 시트(PDR `docs/v1.3.0/design-reviews/external-snippet-packs.md` 6-6·13-1(R5), AC-29).
 ///
-/// 번들 리소스 `Samples/`는 기획자 원본 `docs/design/external-snippet-packs/sample-*.original.csv`와 그 원본에서 만든 xlsx
+/// 번들 리소스 `Samples/`는 기획자 원본 `docs/v1.3.0/design/external-snippet-packs/sample-*.original.csv`와 그 원본에서 만든 xlsx
 /// (`tools/generate_sample_xlsx.py`, 1-e ④)를 **바이트 그대로** 복사한 것이다(6-6 ③ — 번들 이름만 `sample-*.csv`·`sample-*.xlsx`,
 /// 해시는 제작 기록 `sample-build-record.md`와 같다: `PackSampleTests`). 내용은 가짜 문구다(U6). 이 모듈은 앱 전용이라 샘플도 키보드 바이너리에 실리지 않는다.
 /// **판이 내보내는 형식만 꺼낸다**(`bundledURL`) — CSV 전용판은 xlsx 샘플이 번들에 있어도 알약·공유 사본 어디에도 닿지 않는다(AC-35, 1-e ④ 판별 규칙).

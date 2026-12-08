@@ -36,9 +36,20 @@ public final class KeyboardViewState {
     /// 일반 칩은 보이는 것(잘린 미리보기)과 넣는 것(원문 전체)이 다르다. 그 둘을 문자열 하나로는
     /// 표현할 수 없어 값 타입으로 올렸다 (`KeyboardCore.PasteSuggestion`).
     public var pasteSuggestion: PasteSuggestion?
-    /// 툴바 도구 행에 보일 도구들 — 조립 지점이 설정(disabledTools)·권한(FA) 필터 후 넣는다.
+    /// 툴바 도구 행의 **페이지들** — 조립 지점이 `KeyboardSettings.toolPages`(칸 배치 + 설정·권한 판정으로 접기)로 넣는다.
+    /// 페이지마다 **6칸 고정**(nil = 빈칸, 네이버식 고정 칸 — 2026-12-07 사장님 결정). 보이는 도구가 있는 페이지만 담긴다(0·1·2개).
+    /// 둘이면 옆으로 넘기는 행과 다른 페이지 쪽 가장자리 그림자를 그린다(v1.5.0, PDR `toolbar-pages.md`).
     /// 후보(칩·추천단어)가 하나라도 있으면 후보가 우선한다 (PDR toolbar-tools).
-    public var visibleTools: [ToolbarTool]
+    public var toolPages: [[ToolbarTool?]]
+    /// 툴바 도구 행이 두 페이지일 때 **지금 보이는 페이지**(0 = 1페이지). 넘김 행이 손을 뗄 때 고치고, 그리는 쪽은 이 번호만 본다
+    /// (범위 밖이면 마지막 페이지로 본다 — `ToolPageSwipe.clamped`).
+    ///
+    /// - 키보드가 뜰 때 조립 지점이 0으로 되돌린다(`viewWillAppear` — 사장님 결정 2026-12-04 「항상 1페이지」).
+    /// - 후보(추천단어·칩)가 도구 행을 가렸다 비켜도 **그대로**다(사장님 결정 2026-12-04 「보던 페이지 유지」) — 그래서 넘김 행의
+    ///   `@State`가 아니라 여기 둔다. 행이 새로 만들어져도 이 번호로 그린다.
+    /// - 행 안에 스크롤 위치 같은 숨은 상태가 없다 — 컨트롤러·이 상태는 뜰 때마다 새로 만들어지지만 SwiftUI 호스트는 재사용되는데,
+    ///   예전 판(시스템 스크롤 뷰 + `.id` 토큰)은 그 사이에서 2페이지가 남았다(시뮬레이터 실측 2026-12-04, PDR 「키보드 표시 규칙」).
+    public var toolPage: Int
     /// 자판 대신 이모지 그리드를 보여줄지.
     public var showsEmojiPanel: Bool
     /// 도구 줄 이모지 배지(`[😊 20]`, v1.5.0)에 띄울 개수 — **nil이면 배지 없음**(평소 이모지 도구 버튼).
@@ -69,6 +80,10 @@ public final class KeyboardViewState {
     public var bibleMatchCount: Int?
     /// 자판 대신 성경 검색 패널을 보여줄지.
     public var showsBibleSearchPanel: Bool
+    /// 열린 구절 판에 **무엇을** 그리나 — 결과 판·단어 없음 판(2026-12-07)·꺼짐 판(2026-12-08). `showsBibleSearchPanel`이 참일 때만 뜻이 있다.
+    /// 조립 지점이 열 때 정하고 판을 닫을 때(`closeBibleSearchPanel`) `.results`로 되돌린다 — 열린 동안은 바꾸지 않는다(얼림).
+    /// 플래그 둘(단어 없음·꺼짐)이 아니라 값 하나인 이유: 두 안내 판이 동시에 켜지는 뜻 없는 상태를 만들 수 없게.
+    public var bibleSearchPanelContent: BibleSearchPanelContent = .results
     /// 패널 머리 칩에 보이는 검색어 — 캐스케이드가 실제로 맞춘 구절이다.
     public var bibleSearchQuery: String
     /// 패널에 그릴 결과 행들 (랭킹 순). 조립 지점이 본문을 읽어 미리보기까지 만들어 넣는다.
@@ -91,8 +106,9 @@ public final class KeyboardViewState {
     // MARK: - 자판 위치 (v1.5.0 W·P)
 
     /// 키패드를 어디에 그릴지 — 조립 지점이 `KeypadPlacementRule`(화면 판정)과 기억한 위치로 정해 넣는다.
-    /// `keypadWidth`가 있으면 키패드만 그 폭으로 한쪽에 붙이고 빈자리에 버튼 하나를 둔다. 툴바·패널은 화면 폭 그대로다.
-    /// 높이(`keyboardHeight`)는 조립 지점이 **같은 값**으로 다시 건다 — 넓은 화면 한쪽이면 아이폰 216 규칙(PDR 4-2).
+    /// `keypadWidth`가 있으면 키패드만 그 폭으로 한쪽에 붙이고 빈자리에 버튼 하나를 둔다(가운데면 버튼 없이 가운데에 — 14절 R2).
+    /// 툴바·패널은 화면 폭 그대로다. 툴바 「한 손 키보드」 도구 아이콘도 이 값의 `position`을 그린다.
+    /// 높이(`keyboardHeight`)는 조립 지점이 **같은 값**으로 다시 건다 — 넓은 화면 작은 키패드면 216 × 폭 / 393(PDR 4-2·14절 R6).
     public var keypadPlacement: KeypadPlacement
 
     public init(
@@ -107,7 +123,8 @@ public final class KeyboardViewState {
         snippetSuggestion: SnippetSuggestion? = nil,
         wordSuggestions: [WordSuggestionCandidate] = [],
         pasteSuggestion: PasteSuggestion? = nil,
-        visibleTools: [ToolbarTool] = [],
+        toolPages: [[ToolbarTool?]] = [],
+        toolPage: Int = 0,
         showsEmojiPanel: Bool = false,
         emojiBadgeCount: Int? = nil,
         recommendedEmojis: [String] = [],
@@ -124,7 +141,7 @@ public final class KeyboardViewState {
         showsSnippetCandidatesPanel: Bool = false,
         snippetCandidates: [SnippetCandidate] = [],
         emojiAlternatives: EmojiAlternativesPanel? = nil,
-        keypadPlacement: KeypadPlacement = KeypadPlacement(position: .center, kind: .full, keypadWidth: nil)
+        keypadPlacement: KeypadPlacement = KeypadPlacement(position: .full, kind: .full, keypadWidth: nil)
     ) {
         self.layout = layout
         self.isShifted = isShifted
@@ -137,7 +154,8 @@ public final class KeyboardViewState {
         self.snippetSuggestion = snippetSuggestion
         self.wordSuggestions = wordSuggestions
         self.pasteSuggestion = pasteSuggestion
-        self.visibleTools = visibleTools
+        self.toolPages = toolPages
+        self.toolPage = toolPage
         self.showsEmojiPanel = showsEmojiPanel
         self.emojiBadgeCount = emojiBadgeCount
         self.recommendedEmojis = recommendedEmojis

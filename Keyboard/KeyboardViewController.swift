@@ -28,7 +28,7 @@ final class KeyboardViewController: UIInputViewController {
     /// 바이트 빈도표가 두 벌 생긴다.
     private let bibleRepository = BundledBibleRepository()
     /// 성경 검색 캐스케이드 — **낱말 창만** 쓴다(계획서 3-1).
-    /// 말끝 떼기는 2026-09-21 제거 — `docs/design-reviews/bible-suffix-strip-removal.md`.
+    /// 말끝 떼기는 2026-09-21 제거 — `docs/v1.1.0/design-reviews/bible-suffix-strip-removal.md`.
     ///
     /// ★ **`makeSearcher()`가 여기서 처음 불린다** — 그 순간 본문 4.4MB를 훑어 바이트 빈도표가
     /// 만들어진다. 이 `lazy`가 **꺼 둔 사용자에게 그 비용을 안 내게 하는 자리**다(반론자1 A-6).
@@ -136,7 +136,7 @@ final class KeyboardViewController: UIInputViewController {
     /// ## ★ 인스턴스가 아니라 타입에 둔다 (2026-09-15 사양 변경)
     ///
     /// 실기 계측상 **키보드 등장마다 이 VC가 새로 만들어지고 이전 것은 해제된다**
-    /// (`docs/release/flicker-evidence/device-frameprobe-2026-09-11.csv`). 인스턴스 변수였을 때는
+    /// (`docs/v1.0.0/release/flicker-evidence/device-frameprobe-2026-09-11.csv`). 인스턴스 변수였을 때는
     /// ✕ 억제가 그 등장 한 번만 살아서, 키보드를 내렸다 올리면 같은 칩이 그대로 되살아났다.
     /// 채움글 칩이 `dismissedSnippetTail`을 `static`으로 올려 피한 함정을 이쪽만 밟고 있었다.
     ///
@@ -179,7 +179,7 @@ final class KeyboardViewController: UIInputViewController {
     /// 이모지 「최근 사용」 — **키보드 전용 컨테이너**(App Group 아님, 전체 접근 무관, v1.2.0 ⑤).
     /// ★ 실기에서 재시작 뒤 값이 남지 않는 것으로 밝혀지면 **이 한 줄만** `InMemoryEmojiHistoryRepository.shared`로
     ///   바꾼다(PDR `emoji-recent-persist.md` 6-3절 후퇴안 — 판정·테스트는 그대로 쓴다).
-    ///   확인 절차: `docs/release/v1.2.0-emoji-recent-device-check.md`
+    ///   확인 절차: `docs/v1.2.0/release/v1.2.0-emoji-recent-device-check.md`
     private let emojiHistoryRepository: EmojiHistoryRepository = KeyboardOwnEmojiHistoryRepository()
     /// 자판 위치(v1.5.0 W·P) — 기억은 키보드 전용 컨테이너, 거울은 전체 접근일 때만 App Group(PDR `wide-screen-keypad.md` 5절)
     private lazy var keypadPositionCoordinator: KeypadPositionCoordinator = {
@@ -398,6 +398,9 @@ final class KeyboardViewController: UIInputViewController {
         // 자판 위치 — 설정 앱 값과 키보드 기억 중 마지막으로 고른 쪽(높이는 아래 `applyKeyboardHeight`가 함께 건다)
         keypadPositionCoordinator.reconcile(settings: settings, hasFullAccess: hasFullAccess)
         syncKeypadPlacement()
+        // 툴바 두 페이지 — 키보드가 뜰 때는 항상 1페이지부터(사장님 결정 2026-12-04, PDR `toolbar-pages.md`)
+        // (후보가 도구 행을 가렸다 비킬 때는 그대로 — 페이지는 뷰 상태가 쥔다, `KeyboardViewState.toolPage`)
+        if viewState?.toolPage != 0 { viewState?.toolPage = 0 }
         exitTrace.willAppear(fullAccess: hasFullAccess, mode: exitTraceMode, panel: exitTracePanel,
                              width: view.bounds.width, screenWidth: ExitTraceHooks.screenWidth(of: view))
         // 키보드 크래시 보고(스위치·기본 켜짐, 백로그 14 (나)) — 판정은 KeyboardCore, SDK 호출은 `KeyboardDiagnostics` 한 파일(N4′)
@@ -594,7 +597,7 @@ final class KeyboardViewController: UIInputViewController {
         keypadPositionCoordinator.reconcile(settings: settings, hasFullAccess: hasFullAccess)  // 설정 앱에서 자판 위치를 골랐다
         syncKeypadPlacement()
         // 제약과 SwiftUI 높이를 **함께** 건다 — 위 `reloadSettingsIfChanged`가 넣은 `viewState.keyboardHeight`는 위치를 맞추기 전 값이라
-        // 아이패드에서 한쪽 ↔ 가운데를 바꾸면 216 ↔ 325가 갈라진다(제약만 바꾸면 다음 레이아웃도 같다고 보고 넘어간다)
+        // 아이패드에서 한쪽 ↔ 끔(꽉 채움)을 바꾸면 216 ↔ 325가 갈라진다(제약만 바꾸면 다음 레이아웃도 같다고 보고 넘어간다)
         applyKeyboardHeight()
         refreshLayout()
         updateVisibleTools()
@@ -715,7 +718,7 @@ final class KeyboardViewController: UIInputViewController {
         updateSuggestionBar(userEdited: true)
     }
 
-    // MARK: - ⌫ 길게 누르기 단어 단계 (PDR `docs/design-reviews/backspace-word-acceleration.md`)
+    // MARK: - ⌫ 길게 누르기 단어 단계 (PDR `docs/v1.3.2/design-reviews/backspace-word-acceleration.md`)
 
     /// ⌫ 터치다운(동기) — 누름 세대와 문서 식별자를 둔다. 돌려주는 값 = 이 누름에서 단어 단계를 써도 되나:
     /// secure면 문맥을 읽지 않고(글자 반복만), VoiceOver·스위치 제어 중에는 끈다(D2), 출시 상수가 꺼져 있으면 끈다(C2W-04).
@@ -911,10 +914,6 @@ final class KeyboardViewController: UIInputViewController {
         if userEdited, let dismissedTail = Self.dismissedSnippetTail, dismissedTail != inputController.textTail {
             Self.dismissedSnippetTail = nil
         }
-        // 배지도 같은 규칙 — 사용자 편집으로 꼬리가 바뀌면 다시 뜬다
-        if userEdited, let dismissedTail = Self.dismissedBibleTail, dismissedTail != inputController.textTail {
-            Self.dismissedBibleTail = nil
-        }
         // 채움글 칩(`snippet`)은 붙여넣기 칩 판정 **뒤**에 낸다 — 붙여넣기 칩이 먼저다(D19, 아래 `SnippetChipGate`).
 
         // 채움글 후보가 있으면 툴바는 채움글 칩만 보인다 — 추천단어("절대"·"저를")는 함께
@@ -1008,10 +1007,23 @@ final class KeyboardViewController: UIInputViewController {
         // 설정이 OFF로 바뀌면 Darwin 알림 → 120ms 뒤 `updateSuggestionBar()`가 불린다.
         // 그때 패널이 열려 있으면 아래 「얼림」 분기로 먼저 들어가 **OFF가 무시된다.**
         // 그래서 게이트 검사가 앞에 있어야 한다 — 꺼지면 **열린 패널이 즉시 닫히고 결과가 비워진다.**
+        //
+        // ## 꺼짐 판(2026-12-08)은 거꾸로다 — 기능이 꺼져 있어서 연 판이다
+        //
+        // 게이트가 닫혀 있는 것이 그 판의 정상 상태라 「게이트가 닫히면 닫기」를 걸면 열자마자 닫힌다. 대신 **기능이 켜지면 닫는다** —
+        // 설정 앱에서 켜고 돌아오면 Darwin 알림 → 120ms 뒤 `applySettingsLive` → 여기서, 판이 '꺼져 있어요'라고 사실과 다른 말을 하지 않게.
+        // 비밀번호 칸으로 옮겨도 닫는다(그 칸에서는 도구 칸이 접힌다). 판정은 `BibleSearchToolTap.keepsFeatureOffPanel`.
+        // 닫은 뒤에는 아래 분기가 지금 상태대로 이어 간다(켜졌으면 예약까지 — 다음 탭이 결과 판이나 단어 없음 판을 연다).
+        if viewState.showsBibleSearchPanel, viewState.bibleSearchPanelContent == .featureOff,
+           !BibleSearchToolTap.keepsFeatureOffPanel(isFeatureOn: settings.isBibleSearchFeatureOn,
+                                                    isSecureTextEntry: textDocumentProxy.isSecureTextEntry) {
+            closeBibleSearchPanel()
+        }
         if !canSearchBible {
             // ★ 옵셔널 체인이다 — 꺼진 사용자에게 스케줄러(=빈도표)를 만들지 않는다
             bibleSearchScheduler?.cancel()
-            if viewState.showsBibleSearchPanel { closeBibleSearchPanel() }
+            // 꺼짐 판은 남긴다(바로 위 — 그 판은 게이트가 닫혀 있어서 연 판이다)
+            if viewState.showsBibleSearchPanel, viewState.bibleSearchPanelContent != .featureOff { closeBibleSearchPanel() }
         } else if viewState.showsBibleSearchPanel {
             // 얼림 — 아무 것도 하지 않는다.
             //
@@ -1026,7 +1038,14 @@ final class KeyboardViewController: UIInputViewController {
             // 사용자에게는 *눌러도 아무 일이 안 일어나는 패널*로 보인다 — 그 상태로 두느니 닫는다.
             //
             // K4 — 선택 영역이 생겨도 닫는다. 구절 행은 `insertSnippet`이라 선택 영역이 있으면 거절된다(같은 「먹통 패널」).
-            if let result = bibleSearchScheduler?.result,
+            //
+            // ## 안내 판(단어 없음 2026-12-07·꺼짐 2026-12-08)은 이 검사도 건너뛴다
+            //
+            // 넣을 구절이 없어 「먹통 패널」이 될 일이 없다. 호스트가 글을 바꿔 단어가 잡혀도 판은 열 때 모습 그대로 둔다
+            // (결과 판의 얼림과 같은 뜻 — 사용자가 손대지 않은 화면이 저절로 바뀌지 않게). 닫는 길은 도구·'돌아가기'·✕·다른 판·게이트 꺼짐
+            // (꺼짐 판은 기능 켜짐·비밀번호 칸)이다.
+            if viewState.bibleSearchPanelContent == .results,
+               let result = bibleSearchScheduler?.result,
                !inputController.textTail.hasSuffix(result.typedText) || !allowsSnippetInsertion {
                 closeBibleSearchPanel()
             }
@@ -1041,8 +1060,9 @@ final class KeyboardViewController: UIInputViewController {
         // 0건이면 배지 없음 — 캐스케이드가 이미 nil을 준다
         let badgeCount = searchResult?.matches.count
 
-        // 열려 있던 패널은 결과가 사라지면 함께 닫는다 — 빈 패널만 남으면 나갈 길이 칩뿐이다
-        if badgeCount == nil, viewState.showsBibleSearchPanel {
+        // 열려 있던 패널은 결과가 사라지면 함께 닫는다 — 빈 패널만 남으면 나갈 길이 칩뿐이다.
+        //   안내 판(단어 없음·꺼짐)은 처음부터 결과가 없는 판이라 이 규칙에서 뺀다(빼지 않으면 열자마자 닫힌다 — 2026-12-07·08)
+        if badgeCount == nil, viewState.showsBibleSearchPanel, viewState.bibleSearchPanelContent == .results {
             closeBibleSearchPanel()
         }
 
@@ -1126,9 +1146,10 @@ final class KeyboardViewController: UIInputViewController {
         if viewState.pasteSuggestion != chip {
             viewState.pasteSuggestion = chip
         }
-        // ★ 배지 유무가 **도구 칸 하나를 여닫으므로** 여기서도 도구 목록을 다시 낸다 (v1.1.0).
-        //   예전에는 등장(`viewWillAppear`)과 설정 재로드 두 곳에서만 불렀다 —
-        //   그대로 두면 0건 → 1건이 돼도 📖 칸이 안 생긴다.
+        // 여기서도 도구 목록을 다시 낸다. 구절 찾기 개수는 이제 칸을 여닫지 않는다(2026-12-07 — 켜져 있으면 칸은 늘 있고
+        //   개수는 배지냐 아이콘이냐만 정한다). 남은 이유는 **같은 앱 안의 입력란 전환**이다 — 비밀번호 칸으로 옮기면
+        //   구절 찾기 칸이 접히고 나오면 돌아와야 하는데, 등장(`viewWillAppear`)·설정 재로드·화면 종류 변화 말고
+        //   입력란 전환에 도구 목록을 다시 내는 곳은 이 경로(sync → 후보 줄 갱신)뿐이다.
         //   `updateVisibleTools`의 `!=` 가드가 있어 값이 같으면 무효화가 안 난다.
         updateVisibleTools()
     }
@@ -1156,21 +1177,54 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func canSearchBibleNow(tail: String) -> Bool {
-        guard canSearchBible, Self.dismissedBibleTail == nil else { return false }
+        guard canSearchBible else { return false }
         return !tail.isEmpty
     }
 
-    /// 배지 탭 — 패널을 열고 닫는다.
+    /// 구절 찾기 도구(배지·아이콘)·판 '돌아가기' 탭 — 결과 판·단어 없음 판·꺼짐 판을 열고, 열려 있으면 닫는다.
+    ///
+    /// 할 일은 `BibleSearchToolTap`이 가른다(2026-12-07 사장님 결정 — 도구가 늘 보인다, 2026-12-08 — 기능이 꺼져 있으면 꺼짐 판).
+    /// 개수를 **조합 확정 앞**에서 읽는다 — 손가락이 본 것(배지냐 아이콘이냐)대로 움직이게.
     private func handleBibleBadgeTap() {
         playToolbarHaptic()
+        let action = BibleSearchToolTap.action(isPanelOpen: viewState?.showsBibleSearchPanel == true,
+                                               isFeatureOn: settings.isBibleSearchFeatureOn,
+                                               matchCount: viewState?.bibleMatchCount)
         // 도구 사용 = 조합 확정 (천지인 pending이 패널을 관통하지 않게 — 다른 패널과 같은 규칙)
         inputController?.commitComposition()
-        if viewState?.showsBibleSearchPanel == true {
-            closeBibleSearchPanel()
-        } else {
-            openBibleSearchPanel()
+        switch action {
+        case .closePanel: closeBibleSearchPanel()
+        case .openPanel: openBibleSearchPanel()
+        case .openNoWordPanel: openBibleMessagePanel(.noWord)
+        case .openFeatureOffPanel: openBibleMessagePanel(.featureOff)
         }
         updateSuggestionBar()
+    }
+
+    /// 안내 판 — 구절 찾기 도구를 누르면 자판 자리에 열린다. 단어가 없으면 단어 없음 판(2026-12-07 사장님 결정:
+    /// 「클립보드, 이모지 툴바 누르면 내용이 보이듯이 중앙에 내용으로」), 기능이 꺼져 있으면 꺼짐 판(2026-12-08 사장님 결정:
+    /// 「툴바에서 누르고 기능이 꺼져 있는경우 켜달라고 내용에 보이도록 하자」). 판 가운데 안내 줄과 '돌아가기'만 있다.
+    ///
+    /// - 이모지 판·클립보드 판·후보 패널은 닫는다 — 결과 판을 열 때(`openBibleSearchPanel`)와 같은 규칙.
+    ///   이모지 '추천' 탭 목록은 뒤이은 `updateSuggestionBar`가 판이 닫힌 것을 보고 거둔다(`EmojiToolBadge.keepsRecommendations`).
+    /// - 예약된 검색을 버린다 — 검색 지연 중에 눌렀으면 곧 결과가 와서 도구 칸만 배지로 바뀌어 판('찾을 수 없어요')과
+    ///   어긋난다. 판이 열린 동안은 얼림이라 다시 예약하지 않고, 판을 닫으면 다음 후보 줄 갱신이 새로 예약한다.
+    /// - VoiceOver: 판이 자판을 대신해도 초점은 누른 도구에 남아 바뀐 것을 모른다. 그래서 판 문구를 알림으로 한 번 읽는다
+    ///   (판 안의 문구는 접근성 트리에 남아 있어 다시 짚어 들을 수 있다 — `BibleSearchPanelView.message`).
+    /// - 열린 동안 얼린다 — 「결과가 사라지면 닫기」·「꼬리가 어긋나면 닫기」를 받지 않는다. 꺼짐 판은 게이트 꺼짐으로도 닫지 않고,
+    ///   기능이 켜지거나 비밀번호 칸이면 닫는다(`updateSuggestionBar`의 `keepsFeatureOffPanel`).
+    private func openBibleMessagePanel(_ content: BibleSearchPanelContent) {
+        guard let viewState, let announcement = content.announcement else { return }
+        bibleSearchScheduler?.cancel()
+        viewState.bibleSearchQuery = ""
+        viewState.bibleSearchRows = []
+        if viewState.showsEmojiPanel { viewState.showsEmojiPanel = false }
+        if viewState.showsClipboardPanel { viewState.showsClipboardPanel = false }
+        closeSnippetCandidatesPanel()   // 패널 분기에서 구절 판보다 앞이다
+        closeEmojiAlternativesPanel()
+        viewState.bibleSearchPanelContent = content
+        viewState.showsBibleSearchPanel = true
+        UIAccessibility.post(notification: .announcement, argument: announcement)
     }
 
     /// 결과 주소마다 본문을 **그때 한 번** 읽어 미리보기를 만든다.
@@ -1190,12 +1244,15 @@ final class KeyboardViewController: UIInputViewController {
         if viewState.showsClipboardPanel { viewState.showsClipboardPanel = false }
         closeSnippetCandidatesPanel()   // U7 — 후보 패널이 패널 분기 맨 앞이다
         closeEmojiAlternativesPanel()   // v1.5.0 — 이모지 고르는 패널도 성경 패널보다 앞이다
+        viewState.bibleSearchPanelContent = .results
         viewState.showsBibleSearchPanel = true
     }
 
+    /// 결과 판·안내 판(단어 없음·꺼짐)을 함께 닫는다 — 닫는 길(도구·'돌아가기'·✕·다른 판·게이트 꺼짐·기능 켜짐·등장)이 모두 여기를 지난다
     private func closeBibleSearchPanel() {
         guard let viewState else { return }
         viewState.showsBibleSearchPanel = false
+        if viewState.bibleSearchPanelContent != .results { viewState.bibleSearchPanelContent = .results }
         viewState.bibleSearchRows = []
         viewState.bibleSearchQuery = ""
     }
@@ -1235,22 +1292,8 @@ final class KeyboardViewController: UIInputViewController {
     }
 
 
-    /// ✕로 내린 성경 배지의 꼬리 — 사용자가 편집해 꼬리가 바뀌기 전까지 배지를 숨긴다.
-    /// 숨어 있는 동안은 **스캔도 돌지 않는다.**
-    ///
-    /// ## ★ 인스턴스가 아니라 타입에 둔다 — 되돌리지 마라 (2026-09-21)
-    ///
-    /// 이 파일 위쪽 `pasteboardConsumption` 주석이 실기 계측 근거와 함께 적어 둔 그대로다:
-    /// **키보드 등장마다 이 VC가 새로 만들어지고 이전 것은 해제된다**
-    /// (`docs/release/flicker-evidence/device-frameprobe-2026-09-11.csv`).
-    /// 인스턴스 변수면 ✕ 억제가 **그 등장 한 번만 살아서**, 키보드를 내렸다 올리면 방금 내린
-    /// 배지가 그대로 되살아난다. 채움글 칩이 `dismissedSnippetTail`을 타입으로 올려 피한 함정을
-    /// 성경 배지만 다시 밟고 있었다(검증자 3-2 지적).
-    ///
-    /// **채움글의 `dismissedSnippetTail`과 충돌하지 않는다** — 둘은 **별개의 키**다.
-    /// 같은 꼬리 문자열이 들어가더라도 하나는 채움글 칩을, 다른 하나는 성경 배지를 숨길 뿐이고
-    /// 해제 조건(사용자 편집으로 꼬리가 바뀜)도 각자 따로 본다.
-    private static var dismissedBibleTail: String?
+    // ✕로 내린 성경 배지를 숨기던 타입 변수(`dismissedBibleTail`, 2026-09-21~)는 2026-12-07에 지웠다 —
+    // 구절 찾기 도구가 늘 보이고 ✕ 뒤에도 개수를 그대로 보인다(사장님 결정, PDR `bible-tool-always-visible.md`).
 
     /// ✕로 내린 추천단어 — 그 단어(접두)를 이어 치는 동안 억제되고, 단어가 끝나면 자동 해제
     /// (사용자 요청 2026-09-03). 키보드 재표시 시 초기화.
@@ -1309,12 +1352,9 @@ final class KeyboardViewController: UIInputViewController {
             Self.pasteboardConsumption = probedPasteboardConsumption
             pasteSuggestion = nil
         }
-        // 배지도 함께 내린다 — 후보 행을 통째로 내리는 버튼인데 배지만 남으면
-        // 도구 행으로 영영 못 돌아간다(배지가 있으면 후보 행이 유지된다).
-        if viewState.bibleMatchCount != nil {
-            Self.dismissedBibleTail = inputController.textTail
-            if viewState.showsBibleSearchPanel { closeBibleSearchPanel() }
-        }
+        // 구절 개수는 내리지 않는다(2026-12-07 사장님 결정 — 도구 줄의 구절 찾기 칸에 그대로 보인다, 이모지 도구 배지와 같다).
+        // 열려 있던 구절 판만 닫는다 — ✕는 내리는 버튼이다
+        if viewState.showsBibleSearchPanel { closeBibleSearchPanel() }
         updateSuggestionBar()
     }
 
@@ -1704,33 +1744,25 @@ final class KeyboardViewController: UIInputViewController {
 
     /// 설정(disabledTools)과 권한(FA)으로 거른 도구 목록을 뷰에 반영한다.
     ///
-    /// ## ★ `.bibleSearch`만 `disabledTools`를 타지 않는다 (v1.1.0)
+    /// ## ★ `.bibleSearch`도 `disabledTools`로 넣고 뺀다 (2026-12-08 — 기본 꺼짐)
     ///
-    /// 그 도구의 on/off는 **채움글 > 성경 > 「단어로 구절 찾기」**(합성 게이트)가 정한다.
-    /// `disabledTools`는 옵트아웃이라(끈 것만 담는다) 여기에 얹으면 **스위치를 끈 사용자에게도
-    /// 📖 자리가 생긴다** — 「기본 꺼짐」 결정과 정면으로 어긋난다.
-    ///
-    /// 거기에 **배지 유무**를 더 본다. 0건이면 칸을 **없앤다**(자리를 비워 두지 않는다) —
-    /// 사용자가 같은 날 추천단어 줄에서 빈 칸을 직접 물렸기 때문이다
-    /// (`docs/design-reviews/bible-badge-slot-revert.md`).
-    /// **그 대가로 도구 자리가 입력마다 움직인다.** 알고 고른 것이고, 대안(빈 칸 유지)은
-    /// `bible-badge-tool-order.md`에 후보로 남아 있다.
-    ///
-    /// ★ 어긋난 저장분(`bibleSearchEnabled`가 참인데 `disabledTools`에 `bibleSearch`)은
-    /// **무해하게 둔다** — 디코더가 조용히 지우면 나중에 복구할 근거가 사라진다.
-    /// 대신 쓰는 쪽을 막는다(`ToolbarOrderPreview.toggle`이 이 도구를 무시한다).
+    /// 툴바에 두면 **기능이 꺼져 있어도 칸이 늘 있고**(비밀번호 칸에서만 접힌다), 개수가 있으면 배지, 없으면 아이콘으로 그린다.
+    /// 누르면 결과 판·단어 없음 판, 기능이 꺼져 있으면 꺼짐 판이 열린다(`handleBibleBadgeTap`, PDR `bible-tool-always-visible.md`).
+    /// 예전에는 0건이면 칸을 없앴고(`bible-badge-tool-order.md`), 2026-12-07까지는 채움글 > 성경 스위치가 칸을 정했다.
     private func updateVisibleTools() {
         guard let viewState else { return }
-        // 사용자 편집 순서(orderedTools — 신규 도구는 뒤에 보정) → 설정·권한 필터
+        // 사용자가 정한 칸 배치(페이지마다 6칸 고정 — 빈칸 포함) → 설정·권한 필터로 숨는 도구는 칸을 접어 당김
         //
-        // 식은 `KeyboardSettings.visibleTools(hasFullAccess:isSecureTextEntry:hasBibleBadge:)`에 있다 —
+        // 식은 `KeyboardSettings.toolPages`(= 고정 칸 `effectiveToolSlots`에서 숨은 도구 접기, 도구 없는 페이지 건너뜀)에 있다 —
         // 합성 게이트와 **같은 이유**로 도메인에 둔다(익스텐션 타깃은 `swift test`가 닿지 않는다).
-        let tools = settings.visibleTools(
+        let pages = settings.toolPages(
             hasFullAccess: hasFullAccess,
             isSecureTextEntry: textDocumentProxy.isSecureTextEntry,
-            hasBibleBadge: viewState.bibleMatchCount != nil
+            // 구절 찾기는 툴바에 두면 개수·기능 켜짐과 무관하게 칸이 있다(2026-12-07·08) — 개수는 뷰가 배지냐 아이콘이냐로만 쓴다
+            // 한 손 키보드 도구는 이 화면이 한쪽 위치를 쓸 수 있을 때만(v1.5.0 14절 R1 — 아이폰 가로·플로팅에서는 숨김)
+            keypadPositionAvailable: viewState.keypadPlacement.kind != .full
         )
-        if viewState.visibleTools != tools { viewState.visibleTools = tools }
+        if viewState.toolPages != pages { viewState.toolPages = pages }
     }
 
     /// 툴바(도구·칩·후보·이모지) 탭 — 진동만 (사용자 요청 2026-09-02). 클릭음은 자판 키 전용.
@@ -1779,6 +1811,10 @@ final class KeyboardViewController: UIInputViewController {
             if opensPanel, viewState?.recommendedEmojis != recommended { viewState?.recommendedEmojis = recommended }
             viewState?.showsEmojiPanel.toggle()
             updateSuggestionBar()
+        case .oneHanded:
+            // 한 손 키보드 순환(v1.5.0 14절 R1) — 왼쪽 → 오른쪽 → 가운데. 조합·연타를 끊지 않는다(빈자리 버튼과 같다 — R7).
+            // 배치·높이는 코디네이터의 `onChange`가 다시 건다
+            keypadPositionCoordinator.advance(hasFullAccess: hasFullAccess)
         case .cursorLeft, .cursorRight:
             break  // UI가 onCursorMove로 보낸다
         case .bibleSearch:
@@ -1923,7 +1959,7 @@ final class KeyboardViewController: UIInputViewController {
 
     /// **11차 시도 토글 (임시, 2026-09-10) — 후보 2 "그 구간에 아무것도 그리지 않는다".**
     ///
-    /// 근거: 10차 계측(`docs/release/flicker-attempt-10.md` 3-2)과 반론자 2차 (c).
+    /// 근거: 10차 계측(`docs/v1.0.0/release/flicker-attempt-10.md` 3-2)과 반론자 2차 (c).
     /// 계단의 주체는 우리 제약이 아니라 시스템 `_UIHostedWindow`/레이아웃 패스다 —
     /// 상수는 내내 최종값인데 `winH`·`pvh`·`mvh`만 874→444→266으로 함께 움직였다.
 
@@ -2031,7 +2067,7 @@ final class KeyboardViewController: UIInputViewController {
 
     /// **15차 — 과대 구간에서 위를 잘라내지 않는다.**
     ///
-    /// 검증자 실기 A/B 계측(`docs/release/qa-report-device-flicker-harness.md` 5절)이 원인을 짚었다:
+    /// 검증자 실기 A/B 계측(`docs/v1.0.0/release/qa-report-device-flicker-harness.md` 5절)이 원인을 짚었다:
     /// H1을 켜서 `#fill`의 `gap`이 13/13 전부 0이 됐는데도(호스트가 입력 뷰를 852pt로 가득 채운다)
     /// **화면 결과는 13차와 똑같았다.** 두 빌드의 `maskH`가 모두 **310**이었기 때문이다.
     ///
@@ -2058,7 +2094,7 @@ final class KeyboardViewController: UIInputViewController {
     /// **16차 — 우리 콘텐츠 위쪽을 진짜 투명으로 둔다.**
     ///
     /// 검증자가 16라운드 만에 처음으로 **실제로 합성되는 것**을 쟀다
-    /// (`docs/release/qa-report-keyboard-comparison.md` 5절): 우리가 컴포지터에 **처음 넘기는 프레임**이
+    /// (`docs/v1.0.0/release/qa-report-keyboard-comparison.md` 5절): 우리가 컴포지터에 **처음 넘기는 프레임**이
     /// `vh=852, hh=852, bgA=1.00, opq=1` — **852pt 불투명 면인데 내용은 297pt**다. 나머지 555pt가
     /// 단색으로 26~150ms 유지된다. **사용자가 보는 판이 바로 그 555pt 단색이다.**
     ///
@@ -2208,7 +2244,7 @@ final class KeyboardViewController: UIInputViewController {
             onKeypadSideButton: { [weak self] event in
                 guard let self else { return }
                 self.keypadPositionCoordinator.handle(
-                    event, current: self.viewState?.keypadPlacement.position ?? .center, hasFullAccess: self.hasFullAccess)
+                    event, current: self.viewState?.keypadPlacement.position ?? .full, hasFullAccess: self.hasFullAccess)
             },
             fillsContainer: Self.fillInputViewWithHost,   // 14차 H1 — 상자 전체 채움 + 하단 정렬
             transparentAbove: Self.transparentAboveContent  // 16차 — 자판 사각형 뒤에만 칠한다
@@ -2459,7 +2495,7 @@ final class KeyboardViewController: UIInputViewController {
     /// 120%+숫자 줄의 요청 312pt가 상한 284pt에 걸려 사용자가 켠 설정이 조용히 덜 먹혔다.
     /// 그렇다고 비율을 전역으로 올리면 **가로 방어선이 풀린다**: 0.543까지 올려야 SE가 통과하는데
     /// 그러면 아이폰 가로 상한이 151 → 198pt로 헐거워져 REQ-2가 잡은 값이 되돌아간다
-    /// (`docs/release/ip1-baseline.md` 5절에서 단일 비율로는 동시 만족이 **불가능**함을 수치로 보였다).
+    /// (`docs/v1.0.1/release/ip1-baseline.md` 5절에서 단일 비율로는 동시 만족이 **불가능**함을 수치로 보였다).
     ///
     /// **그래서 종횡비를 입력으로 쓴다.** 세로로 긴 화면(높이/폭 > 1)일수록 더 준다.
     /// `if isLandscape` 같은 **명시적 방향 분기는 두지 않는다** — 가로는 높이/폭이 1 미만이라
@@ -2519,10 +2555,17 @@ final class KeyboardViewController: UIInputViewController {
     /// 폭 상한·목표 종횡비·키 폭 식은 전부 `KeyboardMetrics`에 있다 —
     /// **UI가 실제로 그리는 값과 여기가 갈라지면 종횡비가 어긋난다.**
     private var keyboardBaseHeight: CGFloat {
-        // 넓은 화면에서 키패드를 한쪽에 붙이면 키패드가 아이폰 크기다 — 높이도 아이폰 216 규칙(v1.5.0 W3).
-        // 키보드 전체가 낮아진다(툴바는 키패드 바로 위). 아이폰 세로 한쪽은 원래 216이라 따로 볼 것이 없다
-        let placement = keypadPlacement
-        if placement.kind == .wideScreen, placement.keypadWidth != nil { return Self.phoneBaseHeight }
+        // 넓은 화면에서 작은 키패드(한쪽·가운데)면 높이도 키패드 폭에 비례한다 — 보통(393pt)이면 아이폰 216 규칙(v1.5.0 W3·14절 R6),
+        // 꽉 채운 자판 높이는 넘지 않는다. 키보드 전체가 낮아진다(툴바는 키패드 바로 위). 아이폰 세로는 폭과 무관하게 216 그대로
+        let full = fullBaseHeight
+        if let compact = KeypadPlacementRule.compactBaseHeight(for: keypadPlacement, fullHeight: Double(full)) {
+            return CGFloat(compact).rounded()
+        }
+        return full
+    }
+
+    /// 꽉 채운(넓게) 자판의 기준 높이 — 아이폰 216 고정, 아이패드는 키 폭에서 되짚는다(위 `keyboardBaseHeight` 설명)
+    private var fullBaseHeight: CGFloat {
         guard traitCollection.userInterfaceIdiom == .pad else { return Self.phoneBaseHeight }
         let units = viewState?.layout.referenceUnits ?? 10
         // KeyboardUI가 자판 영역을 그리는 폭과 같은 함수로 되짚는다 — 아이패드는 꽉 채운다(v1.5.0 A1, 숫자 패드만 1.4.0 폭 상한 그대로 — N4)
@@ -2545,11 +2588,12 @@ final class KeyboardViewController: UIInputViewController {
 
     /// 자판 위치 배치 — 화면 판정(`KeypadPlacementRule`, idiom 안 봄)과 기억한 위치에서 낸다(PDR `wide-screen-keypad.md` 3절).
     /// **높이(`keyboardBaseHeight`)와 SwiftUI 상태(`syncKeypadPlacement`)가 이 값 하나를 본다** — 갈라지면 넓은 화면에서
-    /// 아이폰 크기 키패드가 아이패드 높이로 그려진다. 창이 붙기 전이면 화면을 몰라 가운데다.
+    /// 아이폰 크기 키패드가 아이패드 높이로 그려진다. 창이 붙기 전이면 화면을 몰라 꽉 채운다.
     private var keypadPlacement: KeypadPlacement {
         let screen = view.window?.windowScene?.screen.bounds
         let shortSide = screen.map { Double(min($0.width, $0.height)) }
         return KeypadPlacementRule.placement(stored: keypadPositionCoordinator.position,
+                                             widthLevel: settings.keypadWidthLevel,
                                              screenShortSide: shortSide, viewWidth: Double(layoutWidth))
     }
 
@@ -2563,8 +2607,12 @@ final class KeyboardViewController: UIInputViewController {
         if viewState.keypadPlacement != placement {
             let screenKindChanged = viewState.keypadPlacement.kind != placement.kind
             viewState.keypadPlacement = placement
-            // 넓은 화면 ↔ 아닌 화면(회전·Split View·플로팅)이면 추천단어 개수가 바뀐다 — 다음 키를 기다리지 않고 다시 낸다(sync와 같은 경로)
-            if screenKindChanged { updateSuggestionBar() }
+            // 넓은 화면 ↔ 아닌 화면(회전·Split View·플로팅)이면 추천단어 개수가 바뀐다 — 다음 키를 기다리지 않고 다시 낸다(sync와 같은 경로).
+            // 한 손 키보드 도구도 이 판정으로 숨고 나타난다(14절 R1)
+            if screenKindChanged {
+                updateVisibleTools()
+                updateSuggestionBar()
+            }
         }
         let fills = fillsAvailableWidth
         if viewState.fillsAvailableWidth != fills { viewState.fillsAvailableWidth = fills }
@@ -2792,7 +2840,7 @@ private final class ClickableInputView: UIInputView, UIInputViewAudioFeedback {
                 // ★ **그러므로 `nil` 말고 다른 것을 칠하지 마라.** 15차가 여기에 불투명 테마색을
                 // 칠했고 그것이 검증자가 실측한 555pt 단색의 한 축이었다. 되돌아가는 길이다.
                 //
-                // 근거 전문: docs/release/flicker-resolved-2026-09-22.md
+                // 근거 전문: docs/v1.1.0/release/flicker-resolved-2026-09-22.md
                 paint = nil                                   // 진짜 투명 — 단색 금지
 
             } else {

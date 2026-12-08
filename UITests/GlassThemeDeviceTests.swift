@@ -8,7 +8,7 @@ import TadakDomain
 /// 자판 전환 직후)과 스페이스 반응 시간을 계측해 첨부(XCTAttachment)로 남긴다. 판정은 사람이 첨부를 본다.
 ///
 /// 키 좌표는 배열 데이터(하단 행 폭 비율)에서 계산한다 — 익스텐션 요소의 frame은 XCUITest에 로컬 좌표로 보고돼
-/// element.tap()이 엉뚱한 곳을 누른다 (docs/simulator-input-verification.md).
+/// element.tap()이 엉뚱한 곳을 누른다 (docs/common/simulator-input-verification.md).
 final class GlassThemeDeviceTests: XCTestCase {
 
     private var app: XCUIApplication!

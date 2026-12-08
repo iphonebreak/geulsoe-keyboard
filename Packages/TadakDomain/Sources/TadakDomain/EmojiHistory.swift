@@ -1,6 +1,6 @@
 import Foundation
 
-/// 이모지 「최근 사용」 기록 — 최근순, 최대 16개 (v1.2.0 ⑤, PDR `docs/design-reviews/emoji-recent-persist.md`).
+/// 이모지 「최근 사용」 기록 — 최근순, 최대 16개 (v1.2.0 ⑤, PDR `docs/v1.2.0/design-reviews/emoji-recent-persist.md`).
 ///
 /// ## 어디에 저장되나 — 키보드 전용 컨테이너 (App Group 아님)
 ///

@@ -3,7 +3,7 @@ import KeyboardCore
 import KeyboardUI
 import TadakDomain
 
-/// 자판 위치(v1.5.0 W·P) — 조립 지점 쪽 배선. PDR `docs/design-reviews/wide-screen-keypad.md` 4-3·5·5-2절.
+/// 자판 위치(v1.5.0 W·P) — 조립 지점 쪽 배선. PDR `docs/v1.5.0/design-reviews/wide-screen-keypad.md` 4-3·5·5-2절.
 ///
 /// **판정은 전부 KeyboardCore `KeypadPositionModel`에 있다** — 기억·거울을 언제 쓰는가(전체 접근이 없으면 거울을
 /// 읽지도 쓰지도 않는다), 한 번·두 번 누름, 이른 타이머 다시 걸기. `swift test`가 가짜 저장소로 쓰기 횟수를 센다.
@@ -14,9 +14,9 @@ final class KeypadPositionCoordinator {
     private let model: KeypadPositionModel
     private var expireWork: DispatchWorkItem?
 
-    /// 기억한 위치(화면 판정 전) — 한쪽을 쓸 수 없는 화면이면 VC가 가운데로 그린다(W4)
+    /// 기억한 위치(화면 판정 전) — 한쪽을 쓸 수 없는 화면이면 VC가 넓게 그린다(W4)
     var position: KeypadPosition { model.position }
-    /// 빈자리 버튼으로 위치가 바뀌었다 — VC가 배치·높이를 다시 건다
+    /// 빈자리 버튼·툴바 도구로 위치가 바뀌었다 — VC가 배치·높이를 다시 건다
     var onChange: (() -> Void)?
 
     init(memoryStore: KeypadPositionMemoryStore, mirrorStore: KeypadPositionMirrorStore) {
@@ -40,6 +40,13 @@ final class KeypadPositionCoordinator {
             cancelTimer()
             if model.perform(action, current: current, hasFullAccess: hasFullAccess) { onChange?() }
         }
+    }
+
+    /// 툴바 「한 손 키보드」 도구 — 다음 위치로(왼쪽 → 오른쪽 → 가운데, 14절 R1). 빈자리 버튼 대기·타이머는 버린다
+    func advance(hasFullAccess: Bool) {
+        cancelTimer()
+        model.advance(hasFullAccess: hasFullAccess)
+        onChange?()
     }
 
     /// 대기를 버린다 — 키를 눌렀거나 키보드가 내려갔다(아무 일 없음, PDR 4-3)

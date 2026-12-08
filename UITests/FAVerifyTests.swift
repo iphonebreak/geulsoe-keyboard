@@ -382,7 +382,7 @@ final class FAVerifyTests: XCTestCase {
 
     /// 자판 영역은 **스프링보드 정규화 좌표**로 친다 — 호스트 좌표는 자판에 닿지 않고,
     /// 익스텐션 요소의 rect 는 익스텐션 윈도우 로컬이라 쓸 수 없다
-    /// (`docs/simulator-input-verification.md`).
+    /// (`docs/common/simulator-input-verification.md`).
     private func tapKey(_ dx: CGFloat, _ dy: CGFloat, _ name: String) {
         springboard.coordinate(withNormalizedOffset: CGVector(dx: dx, dy: dy)).tap()
         notes.append("  키캡 탭: \(name)")

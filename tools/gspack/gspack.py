@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """글쇠 잠금 팩(.gspack) 파이썬 도구 — 라이브러리 + CLI.
 
-설계 SSOT: docs/design-reviews/external-snippet-packs.md 12절(12-2 형식·12-3 상한·12-4 비밀번호·
+설계 SSOT: docs/v1.3.0/design-reviews/external-snippet-packs.md 12절(12-2 형식·12-3 상한·12-4 비밀번호·
 12-5 KDF/AEAD·12-6 AAD·12-7 실패 코드·12-8 안쪽 CSV·12-9 제작 규칙·12-11 벡터).
 
 ★ **독립 구현이다** — 앱(Swift `PackImport/GSPack*`)과 코드를 나누지 않는다. 같은 코드로 만든 파일을

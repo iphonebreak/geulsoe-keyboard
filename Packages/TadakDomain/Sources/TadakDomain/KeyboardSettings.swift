@@ -45,14 +45,17 @@ public struct KeyboardSettings: Codable, Equatable, Sendable {
 
     // MARK: 자판 위치 (v1.5.0 W·P — PDR `wide-screen-keypad.md` 5절)
 
-    /// 설정 앱에서 고른 자판 위치(기본 가운데). **키보드가 실제로 쓰는 값은 아니다** — 키보드는 빈자리 버튼으로 옮긴 값을
+    /// 설정 앱에서 고른 자판 위치(기본 끔 = 꽉 채움). **키보드가 실제로 쓰는 값은 아니다** — 키보드는 빈자리 버튼으로 옮긴 값을
     /// 자기 전용 컨테이너에 따로 기억하고, `KeypadPositionResolver.resolve`가 둘 중 마지막으로 고른 쪽을 고른다.
-    /// 한쪽 위치를 쓸 수 없는 화면이면 저장값은 두고 가운데로 그린다(W4 — KeyboardCore `KeypadPlacementRule`).
+    /// 한쪽 위치를 쓸 수 없는 화면이면 저장값은 두고 꽉 채워 그린다(W4 — KeyboardCore `KeypadPlacementRule`).
     public var keypadPosition: KeypadPosition
     /// 설정 앱에서 **고를 때마다 +1**(같은 값을 다시 골라도 — `withKeypadPositionChosen`). 키보드 기억의 `seenRevision`과
     /// 「≠」이면 앱 값이 이긴다. 설정을 기본값으로 되돌리는 경로가 생기면 0으로 되돌리지 말고 **이전 값 + 1**로 올린다 —
     /// 키보드가 0을 본 기억을 들고 있으면 0 == 0이라 키보드 값이 이긴다.
     public var keypadPositionRevision: Int
+    /// 작은 키패드 폭 단계(v1.5.0 14절 R4·R5, 기본 보통). **앱에서만 바꾼다** — 앱 → 키보드 읽기라 번호·거울·키보드 기억이 없다.
+    /// 실제 폭은 KeyboardCore `KeypadPlacementRule`이 화면 판정과 함께 낸다.
+    public var keypadWidthLevel: KeypadWidthLevel
 
     // MARK: 툴바
 
@@ -69,7 +72,7 @@ public struct KeyboardSettings: Codable, Equatable, Sendable {
     /// `verificationCodeSuggestionsEnabled` 와 **따로 둔다.** 성격이 다르다 —
     /// 인증번호 칩은 숫자만 보이지만 이쪽은 **복사한 내용이 그대로 보인다.**
     /// 하나로 묶으면 "인증번호만 원하는" 사용자가 내용 노출을 끌 방법이 없어진다
-    /// (설계 `docs/design-reviews/paste-chip-plan.md` C-5).
+    /// (설계 `docs/v1.0.0/design-reviews/paste-chip-plan.md` C-5).
     public var pasteSuggestionEnabled: Bool
     /// 클립보드 기록(툴바 클립보드 도구). 끄면 저장분을 즉시 삭제한다 — 보안 규칙 조항.
     /// 전체 접근 필요 (PDR clipboard-history).
@@ -121,11 +124,36 @@ public struct KeyboardSettings: Codable, Equatable, Sendable {
     /// 사용 안 함 — `disabledTools`로 대체됐다. 화이트리스트는 새 도구가 구 저장분에서
     /// 조용히 꺼지는 문제가 있다 (PDR toolbar-tools 결정 2). 디코딩 호환용으로만 남긴다.
     public var enabledTools: [ToolbarTool]
-    /// 끈 툴바 도구 목록 — 옵트아웃이라 새 도구는 기본 켬.
+    /// 끈 툴바 도구 목록 — 옵트아웃이라 새 도구는 기본 켬. **단 한 손 키보드·구절 찾기는 기본 꺼짐**(`defaultDisabledTools`, 2026-12-08 사장님 결정).
+    /// 2026-12-08부터 구절 찾기도 여기로 넣고 뺀다(예전에는 채움글 > 성경 스위치가 칸을 정했다 — `ToolbarTool.bibleSearch` 주석).
     public var disabledTools: [ToolbarTool]
     /// 툴바 도구 표시 순서 (사용자 편집 가능). 목록에 없는 도구는 `orderedTools`가 뒤에 붙인다 —
     /// 새 도구가 추가돼도 구 저장분에서 사라지지 않는다.
     public var toolOrder: [ToolbarTool]
+    /// 툴바 **2페이지**에 있는 도구 (v1.5.0, PDR `docs/v1.5.0/design-reviews/toolbar-pages.md`).
+    ///
+    /// **집합**이다 — 페이지 안 순서는 `toolOrder`가 정한다. 여기 없는 도구는 1페이지다(미래의 새 도구도 1페이지 끝 —
+    /// `orderedTools`의 보정 그대로). 두 목록으로 나누지 않은 이유: 이관·`orderedTools`·`mergingHiddenTools`가 전부
+    /// 한 줄 순서를 전제로 시험에 잠겨 있고, 집합 하나면 「한 도구는 한 페이지에만」이 구조로 보장된다.
+    /// 키가 없는 옛 저장분은 기본값(`defaultSecondPageTools`)으로 읽혀 **이관 플래그가 필요 없다**(출시된 판에는 한 손 키보드 도구가 없었다).
+    /// 그 옛 저장분은 한 손 키보드가 꺼짐으로 읽힌다(디코더 `init(from:)`의 2026-12-08 주석 참조).
+    public var secondPageTools: [ToolbarTool]
+    /// ★ 툴바 **고정 칸 배치** — 두 페이지 × 6칸, 칸마다 도구 또는 빈칸(v1.5.0, 2026-12-07 사장님 결정 「네이버식 고정 칸」,
+    /// PDR `toolbar-pages.md` 「네이버식 고정 칸」). **nil이면 옛 저장 구조(`toolOrder`·`secondPageTools`)에서 앞 칸부터 채워 만든다** —
+    /// 옛 저장분·새 설치는 이관 없이 그 배치이고, 설정 앱에서 처음 편집할 때 칸 배치가 저장된다. 읽을 때는 `effectiveToolSlots`를 쓴다.
+    public var toolSlots: ToolbarSlots?
+
+    /// 2페이지 기본값 — 한 손 키보드 하나. 1페이지는 1.4.0까지의 여섯 도구 그대로다(사장님 결정 2026-12-04)
+    ///
+    /// ★ 2026-12-08 개정(사장님 결정 「한손 키보드는 기본적으로 툴바에 두지 말자」): 한 손 키보드는 **기본 꺼짐**(`defaultDisabledTools`)이라
+    /// 이 값은 이제 **켰을 때 가는 자리**일 뿐이다 — 기본 상태에서 2페이지는 비어 키보드에 없다(`toolPages`가 빈 페이지를 뺀다).
+    /// 비우지 않은 이유: 「기본 순서로 되돌리기」를 한 손 키보드를 켠 채 누르면 이 값이 없을 때 1페이지가 일곱이 되어 내리기가 2페이지로 밀린다.
+    public static let defaultSecondPageTools: [ToolbarTool] = [.oneHanded]
+    /// 기본으로 꺼진 도구 — 구절 찾기·한 손 키보드(2026-12-08 사장님 결정 — 「한손 키보드는 기본적으로 툴바에 두지 말자」,
+    /// 같은 날 「구절 찾기도 … 기본적으로 도구에서는 빠져있도록 하자」). 새 설치가 이 값으로 시작한다(1.4.x 이하 저장분은 디코더가 따로 정한다).
+    /// 설정 앱 도구 편집의 아래 목록에는 보이고(툴바에 없어 흐리지 않음), 칸에 놓으면 켜진다.
+    /// 그래서 새 설치의 1페이지는 `[◀ ▶ 클립보드 이모지 내리기 빈칸]`, 2페이지는 비어 키보드는 한 페이지다.
+    public static let defaultDisabledTools: [ToolbarTool] = [.bibleSearch, .oneHanded]
     /// v1.0.1 툴바 순서 1회성 전환을 마쳤는가.
     ///
     /// **한 번 `true`가 되면 `toolOrder`를 다시는 자동으로 건드리지 않는다.** 값 비교만으로
@@ -197,6 +225,30 @@ public struct KeyboardSettings: Codable, Equatable, Sendable {
         return result
     }
 
+    /// 구 저장분의 `toolOrder`에 `.oneHanded`(한 손 키보드)를 **구절 찾기 바로 뒤**로 끼운다 (v1.5.0, PDR `wide-screen-keypad.md` 14-4절).
+    ///
+    /// `insertingBibleSearch`와 같은 이유로 필요하다 — 그냥 두면 `orderedTools`가 맨 끝(내리기 뒤)에 붙이고,
+    /// 순서 편집을 한 번 건드리면 그 자리가 영구 저장된다. 앵커가 구절 찾기인 이유: 새 설치의 기본 자리(`allCases`)가
+    /// 그 바로 뒤라 같은 자리에 맞추고, v1.1.0 이관 뒤로 구절 찾기는 `toolOrder`에 늘 있다(끔은 `toolOrder`가 아니라
+    /// `disabledTools` — 2026-12-08 전에는 `bibleSearchEnabled`). 그래도 방어로 이모지 뒤 → 내리기 앞 → 맨 뒤 순으로 물러난다.
+    /// **이미 있으면 그대로 둔다** — 사용자가 옮겨 둔 자리를 되돌리지 않는다(존재 판정이라 플래그가 필요 없다).
+    /// 툴바 2페이지(`secondPageTools`) 뒤로 이 자리는 **한 줄 순서를 새 설치(`allCases`)와 같게 맞추는 것뿐**이다 —
+    /// 한 손 키보드는 2페이지에 있으므로 1페이지 순서에 끼어들지 않는다.
+    public static func insertingOneHanded(into order: [ToolbarTool]) -> [ToolbarTool] {
+        guard !order.contains(.oneHanded) else { return order }
+        var result = order
+        if let bible = result.firstIndex(of: .bibleSearch) {
+            result.insert(.oneHanded, at: bible + 1)
+        } else if let emoji = result.firstIndex(of: .emoji) {
+            result.insert(.oneHanded, at: emoji + 1)
+        } else if let dismiss = result.firstIndex(of: .dismiss) {
+            result.insert(.oneHanded, at: dismiss)
+        } else {
+            result.append(.oneHanded)
+        }
+        return result
+    }
+
     /// 저장된 순서 + 누락된 도구(신규) 보정. 중복은 첫 등장만 남긴다.
     public var orderedTools: [ToolbarTool] {
         var seen = Set<ToolbarTool>()
@@ -244,8 +296,9 @@ public struct KeyboardSettings: Codable, Equatable, Sendable {
         numberRowEnabled: Bool = false,
         longPressSymbolsEnabled: Bool = true,
         symbolKeyboardStyle: SymbolKeyboardStyle = .qwerty,
-        keypadPosition: KeypadPosition = .center,
+        keypadPosition: KeypadPosition = .full,
         keypadPositionRevision: Int = 0,
+        keypadWidthLevel: KeypadWidthLevel = .standard,
         suggestionsEnabled: Bool = true,
         emojiWordSuggestionsEnabled: Bool = true,
         verificationCodeSuggestionsEnabled: Bool = true,
@@ -269,8 +322,10 @@ public struct KeyboardSettings: Codable, Equatable, Sendable {
         bibleSearchEnabled: Bool = false,
         defaultToolbarMode: ToolbarMode = .tools,
         enabledTools: [ToolbarTool] = ToolbarTool.allCases,
-        disabledTools: [ToolbarTool] = [],
+        disabledTools: [ToolbarTool] = KeyboardSettings.defaultDisabledTools,
         toolOrder: [ToolbarTool] = ToolbarTool.allCases,
+        secondPageTools: [ToolbarTool] = KeyboardSettings.defaultSecondPageTools,
+        toolSlots: ToolbarSlots? = nil,
         // 신규 설치는 처음부터 새 순서라 전환할 것이 없다 — 완료로 시작한다.
         toolOrderMigratedV101: Bool = true,
         // 같은 이유 — `allCases`에 `.bibleSearch`가 이미 들어 있다.
@@ -296,6 +351,7 @@ public struct KeyboardSettings: Codable, Equatable, Sendable {
         self.symbolKeyboardStyle = symbolKeyboardStyle
         self.keypadPosition = keypadPosition
         self.keypadPositionRevision = keypadPositionRevision
+        self.keypadWidthLevel = keypadWidthLevel
         self.suggestionsEnabled = suggestionsEnabled
         self.emojiWordSuggestionsEnabled = emojiWordSuggestionsEnabled
         self.verificationCodeSuggestionsEnabled = verificationCodeSuggestionsEnabled
@@ -315,6 +371,8 @@ public struct KeyboardSettings: Codable, Equatable, Sendable {
         self.enabledTools = enabledTools
         self.disabledTools = disabledTools
         self.toolOrder = toolOrder
+        self.secondPageTools = secondPageTools
+        self.toolSlots = toolSlots
         self.toolOrderMigratedV101 = toolOrderMigratedV101
         self.bibleSearchInToolOrderMigrated = bibleSearchInToolOrderMigrated
         self.hapticEnabled = hapticEnabled
@@ -391,9 +449,11 @@ public struct KeyboardSettings: Codable, Equatable, Sendable {
         longPressSymbolsEnabled = try container.decodeIfPresent(Bool.self, forKey: .longPressSymbolsEnabled) ?? base.longPressSymbolsEnabled
         // 모르는 값(다음 버전 저장분)은 기본값으로 — 설정 전체가 디코딩 실패로 날아가면 안 된다
         symbolKeyboardStyle = (try? container.decodeIfPresent(SymbolKeyboardStyle.self, forKey: .symbolKeyboardStyle)) ?? base.symbolKeyboardStyle
-        // 같은 이유 — 모르는 위치 값(다음 버전 저장분)은 가운데로. 번호는 앱만 쓰는 정수라 다른 정수 필드와 같이 읽는다
+        // 같은 이유 — 모르는 위치 값(다음 버전 저장분)은 끔(꽉 채움)으로. 번호는 앱만 쓰는 정수라 다른 정수 필드와 같이 읽는다
         keypadPosition = (try? container.decodeIfPresent(KeypadPosition.self, forKey: .keypadPosition)) ?? base.keypadPosition
         keypadPositionRevision = try container.decodeIfPresent(Int.self, forKey: .keypadPositionRevision) ?? base.keypadPositionRevision
+        // 모르는 단계(다음 버전 저장분)·틀린 형은 보통으로 — 설정 전체가 디코딩 실패로 날아가면 안 된다
+        keypadWidthLevel = (try? container.decodeIfPresent(KeypadWidthLevel.self, forKey: .keypadWidthLevel)) ?? base.keypadWidthLevel
         suggestionsEnabled = try container.decodeIfPresent(Bool.self, forKey: .suggestionsEnabled) ?? base.suggestionsEnabled
         emojiWordSuggestionsEnabled = try container.decodeIfPresent(Bool.self, forKey: .emojiWordSuggestionsEnabled) ?? base.emojiWordSuggestionsEnabled
         verificationCodeSuggestionsEnabled = try container.decodeIfPresent(Bool.self, forKey: .verificationCodeSuggestionsEnabled) ?? base.verificationCodeSuggestionsEnabled
@@ -418,6 +478,37 @@ public struct KeyboardSettings: Codable, Equatable, Sendable {
             .map(ToolbarTool.decodeList) ?? base.disabledTools
         toolOrder = try container.decodeIfPresent([String].self, forKey: .toolOrder)
             .map(ToolbarTool.decodeList) ?? base.toolOrder
+        // v1.5.0 툴바 2페이지 — 키가 없으면(옛 저장분) 기본값 = 한 손 키보드만 2페이지. 빈 배열은 「2페이지 비움」 그대로.
+        // 모양이 틀린 값(배열이 아님·원소 타입 섞임)은 **이 필드만** 기본값이다(`try?` — 위 자판 필드와 같은 이유)
+        secondPageTools = (try? container.decodeIfPresent([String].self, forKey: .secondPageTools))
+            .map(ToolbarTool.decodeList) ?? base.secondPageTools
+        // v1.5.0 고정 칸 — 키가 없거나 모양이 틀리면 nil(옛 저장 구조에서 만든다). 모양이 틀려도 **이 필드만** 버린다
+        toolSlots = try? container.decodeIfPresent(ToolbarSlots.self, forKey: .toolSlots)
+        // ★ 2026-12-08 사장님 결정 — 한 손 키보드는 기본으로 툴바에 없다. 1.4.x 이하 저장분(1.5.0 툴바 키가 **둘 다** 없음)은
+        //   이 도구를 모르던 판이라 꺼짐으로 읽는다. 그냥 두면 `effectiveToolSlots`가 꺼짐 목록에 없는 도구를 첫 빈칸에 넣어 다시 켠다.
+        //   판정이 키의 **존재**라 플래그가 필요 없다 — 한 번 저장되면 `secondPageTools` 키가 생겨 다시 발동하지 않는다
+        //   (그 뒤 사용자가 편집기에서 켠 한 손 키보드를 되끄지 않는다). 1.5.0 개발 빌드 저장분은 키가 있어 그대로다.
+        //   `disabledTools` 키가 없는 저장분은 위에서 이미 기본값(`defaultDisabledTools`)이다
+        //   **값이 아니라 키의 존재**를 본다(모양이 틀린 값도 1.5.0 저장분이다)
+        //
+        // ★ 같은 날 둘째 결정 — 구절 찾기도 칸을 `disabledTools`가 정한다(예전에는 채움글 > 성경 스위치가 정했고 `disabledTools`의 값은 무시했다).
+        //   1.4.x 저장분은 **1.4.x에서 툴바에 도구가 보였으면 남기고, 아니면 뺀다**(사장님 답 「켜 둔 사람은 그대로」의 뜻).
+        //   1.4.x 칸은 합성 게이트가 정했으므로 판정도 같다 — 스위치 ∧ 채움글 ∧ 성경 팩(`isBibleSearchFeatureOn`과 같은 정적 판정 — 세 값은 위에서 이미 읽었고, 저장 프로퍼티가 다 차기 전이라 계산 프로퍼티는 못 부른다).
+        //   스위치만 켜고 채움글이나 성경 팩을 꺼 둔 사용자는 칸을 본 적이 없으니 빠진다. 비밀번호 칸은 저장값이 아니라 보지 않는다.
+        //   남기는 쪽은 `disabledTools`에 `bibleSearch`가 있어도 지운다 — 1.4.x까지 그 값은 읽히지 않던 값이라(손으로 고친 저장분뿐) 지워도 사용자가 본 툴바가 그대로다.
+        //   한 손 키보드와 같은 키 존재 판정이라 한 번 저장하면 다시 걸리지 않는다(그 뒤 스위치를 바꿔도 칸은 그대로).
+        let hasToolbarKeysFromV150 = container.contains(.secondPageTools) || container.contains(.toolSlots)
+        if !hasToolbarKeysFromV150 {
+            if Self.isBibleSearchFeatureOn(
+                switchOn: bibleSearchEnabled, snippetsEnabled: snippetsEnabled, disabledSnippetPacks: disabledSnippetPacks) {
+                disabledTools.removeAll { $0 == .bibleSearch }
+            } else if !disabledTools.contains(.bibleSearch) {
+                disabledTools.append(.bibleSearch)
+            }
+            if !disabledTools.contains(.oneHanded) {
+                disabledTools.append(.oneHanded)
+            }
+        }
         // v1.0.1 툴바 순서 1회성 전환.
         //
         // 기본값이 `base`가 아니라 **리터럴 `false`**인 것이 핵심이다. `base`(= `.default`)는
@@ -442,6 +533,9 @@ public struct KeyboardSettings: Codable, Equatable, Sendable {
             try container.decodeIfPresent(Bool.self, forKey: .bibleSearchInToolOrderMigrated) ?? false
         toolOrder = KeyboardSettings.insertingBibleSearch(into: toolOrder)
         bibleSearchInToolOrderMigrated = true
+        // v1.5.0 — 「한 손 키보드」 도구를 구절 찾기 바로 뒤로 끼운다(`insertingOneHanded`).
+        //   구절 찾기와 같은 존재 판정이라 플래그를 두지 않는다 — 한 번 끼우면 다시 발동하지 않는다.
+        toolOrder = KeyboardSettings.insertingOneHanded(into: toolOrder)
         hapticEnabled = try container.decodeIfPresent(Bool.self, forKey: .hapticEnabled) ?? base.hapticEnabled
         hapticIntensity = try container.decodeIfPresent(Double.self, forKey: .hapticIntensity) ?? base.hapticIntensity
         keySoundEnabled = try container.decodeIfPresent(Bool.self, forKey: .keySoundEnabled) ?? base.keySoundEnabled
@@ -455,7 +549,7 @@ public enum HangulLayout: String, Codable, CaseIterable, Sendable {
     case dubeolsik
     case cheonjiin
     case danmoeum
-    /// 나랏글(v1.5.0, 설계 `docs/design-reviews/naratgeul.md`) — 4x4 격자, 획추가·쌍자음 키. 저장 원시값 `naratgeul`(바꾸면 고른 사용자의 설정이 두벌식으로 돌아간다)
+    /// 나랏글(v1.5.0, 설계 `docs/v1.5.0/design-reviews/naratgeul.md`) — 4x4 격자, 획추가·쌍자음 키. 저장 원시값 `naratgeul`(바꾸면 고른 사용자의 설정이 두벌식으로 돌아간다)
     case naratgeul
 
     public var displayName: String {
@@ -505,16 +599,21 @@ public enum ToolbarTool: String, Codable, CaseIterable, Sendable {
     ///
     /// ## ★ 선언 자리가 곧 기본 자리다
     ///
-    /// `toolOrder` 기본값이 `allCases`라 **여기 있는 것만으로 신규 설치가 끝난다** —
-    /// `[◀ ▶ 클립 이모지 📖 내리기]`. 기존 사용자는 그것으로 안 되므로
-    /// `KeyboardSettings.insertingBibleSearch(into:)`가 따로 끼운다.
+    /// `toolOrder` 기본값이 `allCases`라 켰을 때 가는 자리는 `[◀ ▶ 클립 이모지 📖 내리기]`의 📖이다.
+    /// 기존 사용자는 그것으로 안 되므로 `KeyboardSettings.insertingBibleSearch(into:)`가 따로 끼운다.
     ///
-    /// ## ★ 이 케이스만 `disabledTools`를 타지 않는다
+    /// ## ★ 2026-12-08부터 다른 도구처럼 `disabledTools`로 넣고 뺀다 — 기본 꺼짐
     ///
-    /// 켜고 끄는 것은 **채움글 > 성경 > 「단어로 구절 찾기」**가 정한다(`bibleSearchEnabled`).
-    /// `disabledTools`는 옵트아웃이라 여기에 얹으면 「기본 꺼짐」 결정과 어긋난다.
-    /// 판정은 `isToggleableInSettings`가 한 곳에서 한다.
+    /// 사장님 원문: 「구절 찾기도 툴바에서 항상 보이게 하자 / 툴바에서 누르고 기능이 꺼져 있는경우 켜달라고 내용에 보이도록 하자 /
+    /// 기본적으로 도구에서는 빠져있도록 하자」. 그래서 **칸**은 툴바 편집(`disabledTools`, 기본 꺼짐 `defaultDisabledTools`)이,
+    /// **기능**은 채움글 > 성경 > 「단어로 구절 찾기」(`isBibleSearchFeatureOn`)가 정한다 — 둘은 서로를 바꾸지 않는다.
+    /// 기능이 꺼진 채 도구를 누르면 꺼짐 판이 열린다(`BibleSearchToolTap`). 칸이 접히는 것은 비밀번호 칸뿐이다.
+    /// (2026-09-21~12-07에는 이 케이스만 `disabledTools`를 타지 않고 스위치가 칸을 정했다 — `isToggleableInSettings`, 지금은 없다.)
     case bibleSearch
+    /// 「한 손 키보드」 — 누르면 왼쪽 → 오른쪽 → 가운데 순환(v1.5.0, PDR `wide-screen-keypad.md` 14절 R1).
+    /// **이 화면이 한쪽 위치를 쓸 수 있을 때만** 보인다(`visibleTools`의 `keypadPositionAvailable`). 기존 사용자는
+    /// `KeyboardSettings.insertingOneHanded(into:)`가 구절 찾기 바로 뒤에 끼운다. 전체 접근 무관.
+    case oneHanded
     /// 맨 끝 — v1.0.1에서 옮겼다 (사용자 요청: 자주 쓰는 도구를 앞으로).
     case dismiss
 
@@ -528,17 +627,6 @@ public enum ToolbarTool: String, Codable, CaseIterable, Sendable {
     /// 📖 자리가 조용히 사라진다.** `ToolbarToolTests`가 이것을 잠근다.
     public var worksWithoutFullAccess: Bool {
         self != .clipboard
-    }
-
-    /// 설정 앱 순서 편집에서 **눌러서 끌 수 있는가.**
-    ///
-    /// `bibleSearch`만 거짓이다 — 그 도구의 on/off는 `disabledTools`가 아니라
-    /// **채움글 > 성경 > 「단어로 구절 찾기」**(`bibleSearchEnabled`)가 정한다.
-    /// 툴바 탭에 성경 스위치를 두지 말라는 사용자 지시(2026-09-21)가 있어 여기서는
-    /// **끌 수 없다.** 설명 줄도 2026-09-22에 사용자 지시로 지웠다 — 대신 **꺼져 있으면
-    /// 스트립에 아예 안 보인다**(`toolsShownInOrderEditor`).
-    public var isToggleableInSettings: Bool {
-        self != .bibleSearch
     }
 
 
@@ -573,7 +661,7 @@ public enum ToolbarTool: String, Codable, CaseIterable, Sendable {
     /// 두 번째 개정의 근거는 **우리가 만든 잘림**이다 — `.bibleSearch`를 넣어 스트립이 6칸이
     /// 되면서 SE(375pt)에서 칸 폭이 좁아졌고, 검증자가 **실화면**에서
     /// 「오른쪽으로/로 커서…」가 잘리는 것을 확인했다
-    /// (`docs/release/verify-v110-copytrim.md` 0-2절, 증거
+    /// (`docs/v1.1.0/release/verify-v110-copytrim.md` 0-2절, 증거
     /// `qa-evidence/verify-v110-copytrim/02-se-six-tools-truncated.png`).
     /// 텍스트 폭 실측: 최장 토막이 「오른쪽으로」 **47.6pt** → 「우측」 **19.0pt**.
     ///
@@ -592,6 +680,8 @@ public enum ToolbarTool: String, Codable, CaseIterable, Sendable {
         //   단축어와 구분이 안 됐다** — 이 기능의 정체는 「단어로」다.
         //   「성경」을 넣지 않는다: 도구 목록에서는 📖 아이콘이, 성경 화면에서는 제목이 그 몫을 한다.
         case .bibleSearch: "단어로 구절 찾기"
+        // 애플 설정과 같은 말 — 설정 앱 「한 손 키보드」 줄과 같은 이름이다(v1.5.0)
+        case .oneHanded: "한 손 키보드"
         }
     }
 
@@ -605,6 +695,8 @@ public enum ToolbarTool: String, Codable, CaseIterable, Sendable {
         case .emoji: "face.smiling"
         // 툴바 배지(`KeyboardRootView.badgeCapsule`)와 같은 기호
         case .bibleSearch: "book"
+        // 설정 앱 순서 편집의 고정 아이콘. 키보드 툴바는 지금 위치를 그린다(KeyboardUI — 14-4절)
+        case .oneHanded: "keyboard.onehanded.left"
         }
     }
 
@@ -694,124 +786,126 @@ public extension KeyboardSettings {
     /// (모르면 막지 않는다 — 다른 게이트 셋이 이미 닫혀 있다). 예전 테스트는 `Bool`만 돌려
     /// **nil 경로가 비어 있었다.** 그 구분을 서명에 남긴다.
     func allowsBibleSearch(isSecureTextEntry: Bool?) -> Bool {
-        bibleSearchEnabled
-            && snippetsEnabled
-            && !disabledSnippetPacks.contains(SnippetPack.bible)
-            && isSecureTextEntry != true
+        isBibleSearchFeatureOn && isSecureTextEntry != true
     }
 
-    /// ★ 툴바 도구 행에 **실제로 그릴 도구 목록** (v1.1.0).
+    /// 단어로 구절 찾기 **기능**이 켜져 있는가 — 스위치 ∧ 채움글 ∧ 성경 팩(위 합성 게이트에서 비밀번호 칸만 뺀 것).
     ///
-    /// 사용자 편집 순서(`orderedTools`)에 세 가지 필터를 건다.
+    /// 툴바 도구를 눌렀을 때 결과·단어 없음 판을 열지, 꺼짐 판을 열지 가른다(`BibleSearchToolTap`, 2026-12-08).
+    /// 비밀번호 칸을 보지 않는 이유: 그 칸에서는 도구 칸이 접혀 누를 수 없고, 꺼짐 판의 안내('채움글에서 켜 주세요')는
+    /// 설정의 사실이라 입력란과 무관하다. 도구 **칸**은 이 값을 보지 않는다(`showsOnKeyboard` — `disabledTools`와 비밀번호 칸만).
+    var isBibleSearchFeatureOn: Bool {
+        Self.isBibleSearchFeatureOn(
+            switchOn: bibleSearchEnabled, snippetsEnabled: snippetsEnabled, disabledSnippetPacks: disabledSnippetPacks)
+    }
+
+    /// 위 판정의 몸체 — 디코더의 1.4.x 이관이 모든 저장 프로퍼티를 채우기 **전에** 같은 판정을 써야 해서
+    /// (`self`의 계산 프로퍼티는 그때 못 부른다) 값으로 받는 정적 함수로 뺐다. 판정은 이 한 곳뿐이다.
+    static func isBibleSearchFeatureOn(switchOn: Bool, snippetsEnabled: Bool, disabledSnippetPacks: [String]) -> Bool {
+        switchOn && snippetsEnabled && !disabledSnippetPacks.contains(SnippetPack.bible)
+    }
+
+    /// ★ 툴바 도구 행에 **실제로 그릴 도구 목록** (v1.1.0) — 1.5.0부터 `toolPages`의 칸을 순서대로 편 것이다.
+    ///
+    /// 칸 배치(`effectiveToolSlots`)에 세 가지 필터를 건다.
     ///
     /// | 필터 | 적용 대상 |
     /// |---|---|
     /// | 전체 접근 | `clipboard`만 권한이 필요하다 |
-    /// | `disabledTools` | **끌 수 있는 도구 다섯**뿐 (옵트아웃) |
-    /// | 합성 게이트 + 배지 유무 | `.bibleSearch` **전용** |
+    /// | `disabledTools` | 모든 도구 (옵트아웃 — 2026-12-08부터 구절 찾기도) |
+    /// | 비밀번호 칸 | `.bibleSearch` **전용** |
     ///
-    /// ## ★ `.bibleSearch`가 `disabledTools`를 타지 않는 이유
+    /// ## ★ 구절 찾기는 툴바에 두면 **칸이 늘 있다** — 기능이 꺼져 있어도 (2026-12-07·12-08 사장님 결정)
     ///
-    /// `disabledTools`는 옵트아웃이라(끈 것만 담는다) 새 케이스를 얹으면
-    /// **기존 사용자 전원에게 기본 켬**으로 나타난다 — 「기본 꺼짐」 결정과 정면으로 어긋난다.
-    /// 그래서 on/off는 채움글 > 성경이 정하고(`allowsBibleSearch`), 여기서는 **자리와 순서만** 준다.
+    /// 개수는 그 칸을 **배지로 그릴지 아이콘으로 그릴지**만 정한다(뷰가 `bibleMatchCount`로 가른다).
+    /// 아이콘일 때 누르면 자판 자리에 단어 없음 판('단어를 찾을 수 없어요'), 기능이 꺼져 있으면 꺼짐 판이 열린다(`BibleSearchToolTap`).
+    /// 예전(v1.1.0~)에는 0건이면 칸을 없애 **도구 자리가 입력마다 움직였고**(`bible-badge-tool-order.md`), 2026-12-07~08 사이에는
+    /// 기능 스위치(합성 게이트)가 칸을 정했다(`bible-tool-always-visible.md`). 이제 칸은 툴바 편집이, 기능은 채움글 > 성경이 정한다.
+    /// 추천단어 줄의 배지(오른쪽 끝)는 그대로 합성 게이트와 개수만 본다 — 이 판정과 무관하다(도구를 빼도 배지는 뜬다).
     ///
-    /// ## ★ 0건이면 **칸을 없앤다**
-    ///
-    /// 자리를 비워 두지 않는다. 사용자가 같은 날 추천단어 줄에서 빈 칸을 직접 물렸기 때문이다
-    /// (`docs/design-reviews/bible-badge-slot-revert.md`).
-    /// **그 대가로 도구 자리가 입력마다 움직인다** — 알고 고른 것이고, 되돌아갈 후보(빈 칸 유지)는
-    /// `docs/design-reviews/bible-badge-tool-order.md`에 있다.
-    ///
-    /// ## ★ 어긋난 저장분은 **무해하게 둔다**
-    ///
-    /// `bibleSearchEnabled`가 참인데 `disabledTools`에 `bibleSearch`가 들어 있는 저장분이
-    /// 생길 수 있다(손으로 고친 App Group, 미래 스키마). 디코더에서 지우지 않는다 —
-    /// 조용히 사용자 데이터를 지우면 나중에 복구할 근거가 사라진다. **읽는 쪽에서 무시**한다.
+    /// 「스위치가 켜져 있는데 `disabledTools`에 `bibleSearch`가 있는 저장분은 무해하게 둔다」던 옛 규칙은 2026-12-08에 없앴다 —
+    /// 그 규칙은 이 목록의 `bibleSearch`를 읽지 않던 시절의 것이다. 이제 그 값은 「툴바에서 뺐다」는 정상 상태다.
     ///
     /// ## ★ 왜 조립 지점이 아니라 여기 있나
     ///
     /// `allowsBibleSearch`와 같은 이유다 — 익스텐션 타깃은 `swift test`가 닿지 않아
     /// 거기 두면 테스트가 식을 복제하고, 그러면 프로덕션을 고쳐도 테스트가 전부 통과한다.
     ///
-    /// - Parameter hasBibleBadge: 지금 배지에 띄울 건수가 **있는가**(0건이면 거짓).
+    /// - Parameter keypadPositionAvailable: 이 화면이 한쪽 위치를 쓸 수 있는가(KeyboardCore `KeypadPlacement.kind != .full`).
+    ///   거짓이면 「한 손 키보드」 도구를 뺀다 — 아이폰 가로·플로팅·Slide Over에서는 눌러도 그림이 바뀌지 않는다(14절 R1).
     func visibleTools(
         hasFullAccess: Bool,
         isSecureTextEntry: Bool?,
-        hasBibleBadge: Bool
+        keypadPositionAvailable: Bool
     ) -> [ToolbarTool] {
-        orderedTools.filter { tool in
-            guard tool.worksWithoutFullAccess || hasFullAccess else { return false }
-            guard tool.isToggleableInSettings else {
-                return hasBibleBadge && allowsBibleSearch(isSecureTextEntry: isSecureTextEntry)
+        toolPages(hasFullAccess: hasFullAccess, isSecureTextEntry: isSecureTextEntry,
+                  keypadPositionAvailable: keypadPositionAvailable)
+            .flatMap { $0 }.compactMap { $0 }
+    }
+
+    /// 이 도구를 지금 키보드 툴바에 그리는가 — `visibleTools`·`toolPages`의 판정 하나(위 표의 세 필터 + 한 손 키보드 판정)
+    private func showsOnKeyboard(
+        _ tool: ToolbarTool, hasFullAccess: Bool, isSecureTextEntry: Bool?, keypadPositionAvailable: Bool
+    ) -> Bool {
+        guard tool.worksWithoutFullAccess || hasFullAccess else { return false }
+        guard tool != .oneHanded || keypadPositionAvailable else { return false }
+        // 구절 찾기는 비밀번호 칸에서만 접는다 — 기능이 꺼져 있어도 칸은 있다(누르면 꺼짐 판, 2026-12-08)
+        guard tool != .bibleSearch || isSecureTextEntry != true else { return false }
+        return !disabledTools.contains(tool)
+    }
+
+    /// ★ 키보드 도구 행의 **페이지들** — 페이지마다 **6칸**(`ToolbarSlots.slotsPerPage`, 빈칸은 nil), 보이는 도구가 있는 페이지만(0·1·2개).
+    ///
+    /// 칸 배치는 `effectiveToolSlots`(네이버식 고정 칸, 2026-12-07 사장님 결정). 지금 안 보이는 도구(`showsOnKeyboard` 거짓 — 전체 접근 없는 클립보드,
+    /// 한 손 키보드를 못 쓰는 화면, 비밀번호 칸의 구절 찾기)는 **칸을 접어 당긴다**(뒤 칸이 한 칸씩 당겨지고 끝에 빈칸 — 사장님 결정).
+    /// 사용자가 비운 칸은 그대로 빈칸이다. **빈 페이지는 건너뛴다** — 2페이지가 비면 넘김 없이 한 줄, 1페이지가 비면 2페이지가 한 줄로 보인다.
+    func toolPages(
+        hasFullAccess: Bool,
+        isSecureTextEntry: Bool?,
+        keypadPositionAvailable: Bool
+    ) -> [[ToolbarTool?]] {
+        effectiveToolSlots
+            .collapsing { tool in
+                !showsOnKeyboard(tool, hasFullAccess: hasFullAccess, isSecureTextEntry: isSecureTextEntry,
+                                 keypadPositionAvailable: keypadPositionAvailable)
             }
-            return !disabledTools.contains(tool)
-        }
+            .pages
+            .filter { page in page.contains { $0 != nil } }
     }
 
-    /// ★ 설정 앱 **순서 편집 스트립에 보이는** 도구들 (사용자 지시 2026-09-22).
+    /// ★ 지금 쓰는 **칸 배치** — 저장된 칸(`toolSlots`)이 없으면 옛 저장 구조에서 앞 칸부터 채워 만들고, 어느 쪽이든 정규화한다.
     ///
-    /// 전날에는 꺼진 📖도 **흐리게** 보여 줬다(「켰을 때 어디 나타날지 미리 알 수 있다」).
-    /// **사용자가 뒤집었다** — *「채움글 > 성경 > 단어로 구절 찾기에서 ON하면 보여주고
-    /// OFF 하면 보여주지 말것」*. 그래서 꺼져 있으면 목록에서 **아예 빠진다.**
-    ///
-    /// 나머지 다섯은 꺼져도 보인다 — 그쪽은 **여기서** 켜고 끄므로 보여야 다시 켤 수 있다.
-    /// 📖은 여기서 켤 수 없으니 보일 이유도 없다는 것이 이 차이의 근거다.
-    ///
-    /// ★ **「보인다」와 「저장된다」는 다르다.** 안 보이는 동안에도 `toolOrder`에는 남아 있어야
-    /// 사용자가 끌어 둔 자리를 잃지 않는다 — `mergingHiddenTools(into:)`가 그것을 지킨다.
-    func toolsShownInOrderEditor() -> [ToolbarTool] {
-        orderedTools.filter { $0.isToggleableInSettings || bibleSearchEnabled }
+    /// - 옛 구조: `orderedTools`를 `secondPageTools`로 두 페이지로 나눠 페이지마다 앞 칸부터(꺼진 도구 제외 — 2026-12-08부터 구절 찾기도 꺼져 있으면 칸이 없다).
+    ///   그래서 옛 저장분·새 설치는 이관 없이 지금까지와 같은 순서다.
+    /// - 정규화: 꺼진 도구(`disabledTools`)가 칸에 있으면 빈칸으로. 칸에도 꺼짐 목록에도 없는 도구(미래의 새 도구)는
+    ///   1페이지 → 2페이지의 **첫 빈칸**에 넣는다(빈칸이 없으면 툴바에 없다). 12칸이라 읽을 때마다 해도 비용이 없다.
+    var effectiveToolSlots: ToolbarSlots {
+        let isOff: (ToolbarTool) -> Bool = { self.disabledTools.contains($0) }
+        let base = toolSlots ?? {
+            let onToolbar = orderedTools.filter { !isOff($0) }
+            return ToolbarSlots.packed([onToolbar.filter { !secondPageTools.contains($0) },
+                                        onToolbar.filter { secondPageTools.contains($0) }])
+        }()
+        var slots = base
+        for tool in base.allTools where isOff(tool) {
+            slots = slots.removing(tool)
+        }
+        for tool in ToolbarTool.allCases where !isOff(tool) && slots.position(of: tool) == nil {
+            if let placed = (0..<ToolbarSlots.pageCount).lazy.compactMap({ slots.placingAtFirstBlank(tool, onPage: $0) }).first {
+                slots = placed
+            }
+        }
+        return slots
     }
 
-    /// ★★ 스트립에서 재배열한 결과를 **저장할 때** 쓸 전체 순서.
-    ///
-    /// ## 이것이 없으면 사용자가 옮겨 둔 자리를 잃는다 — 이 함수가 있는 이유
-    ///
-    /// 순서 편집은 화면에 **보이는 목록**을 재배열해 그대로 `toolOrder`에 쓴다.
-    /// 📖이 꺼져 화면에서 빠진 동안 사용자가 다른 도구를 하나라도 끌면,
-    /// 그 저장에서 **`.bibleSearch`가 배열에서 사라진다.** 그러면 다시 켰을 때
-    /// `orderedTools`의 보정이 📖을 **맨 뒤로** 돌린다 — 끌어 둔 자리가 조용히 없어진다.
-    ///
-    /// ## ★ 무엇을 보장하고 무엇을 보장하지 않나 (검증자가 경계 9종을 돌려 확정, 2026-09-22)
-    ///
-    /// 예전 주석은 *「자리를 보존한다」*고만 적었다. **그 말은 넓다** — 아래가 정확한 계약이다.
-    ///
-    /// | | |
-    /// |---|---|
-    /// | **보장한다** | **절대 자리 번호**(원래 몇 번째였나) · 범위 초과 시 맨 뒤로 clamp · 숨은 항목 생존 · 디코더 마이그레이션과 무충돌 |
-    /// | **보장하지 않는다** | **이웃 관계** · 중복·누락 입력 검증 |
-    ///
-    /// **「이웃 관계는 아니다」가 무슨 뜻인가.** 📖이 3번이고 그 앞이 「내리기」였다면,
-    /// 사용자가 보이는 목록을 뒤섞은 뒤에도 📖은 **여전히 3번**이지만 그 앞은
-    /// 「이모지」일 수 있다. 사용자가 *「내리기 옆에 뒀다」*고 기억한다면 그 기억은 깨진다.
-    /// **자리 번호를 고른 것은 의도다** — 이웃을 좇으려면 안 보이는 도구가 보이는 도구들의
-    /// 재배열을 따라 움직여야 하고, 그것은 사용자가 보지 못한 규칙이다.
-    ///
-    /// **중복·누락은 막지 않는다.** 그런 입력이 오면 결과에 그대로 남고,
-    /// 저장 후 재디코딩에서 `orderedTools`가 **길이만 복구**한다(자리는 밀린다).
-    /// 호출자가 정상 목록을 주는 것이 전제다 — 스트립은 항상 그렇게 준다.
-    ///
-    /// ## 어떻게
-    ///
-    /// 숨은 도구를 **원래 자리 번호에** 되꽂는다. `orderedTools` 순서로 돌기 때문에
-    /// 숨은 것이 여럿이어도 앞에서부터 차례로 제자리에 들어간다.
-    ///
-    /// ★ **숨은 도구가 둘 이상인 경우는 지금 타입으로 도달할 수 없다** —
-    /// `isToggleableInSettings`가 거짓인 케이스가 📖 하나뿐이다.
-    /// **둘 이상이 되는 날**, 이 함수는 지금처럼 각자의 원래 번호에 꽂으면 된다(코드 변경 없음).
-    /// 다만 그때는 **번호가 서로 밀려 뒤 도구가 한 칸씩 뒤로 간다** — 앞에서부터 꽂기 때문이다.
-    /// 그 동작이 맞는지는 그때 정해야 하고, 지금 미리 정하지 않는다.
-    ///
-    /// - Parameter visibleOrder: 스트립이 만든 **보이는 도구들의** 새 순서.
-    ///   중복·누락이 없다고 가정한다.
-    func mergingHiddenTools(into visibleOrder: [ToolbarTool]) -> [ToolbarTool] {
-        let shown = Set(toolsShownInOrderEditor())
-        var result = visibleOrder
-        for tool in orderedTools where !shown.contains(tool) {
-            let original = orderedTools.firstIndex(of: tool) ?? result.count
-            result.insert(tool, at: min(original, result.count))
-        }
-        return result
+    /// 「기본 순서로 되돌리기」 — 두 페이지 모두 기본 배치로 돌린 **새 값**. 켜고 끄기(`disabledTools`)는 건드리지 않는다.
+    /// 칸 배치를 비워(nil) 켜진 도구가 기본 순서대로 앞 칸부터 채워진다. 한 손 키보드를 켜 두었으면 2페이지 첫 칸(`defaultSecondPageTools`),
+    /// 꺼져 있으면(기본) 2페이지가 비어 키보드는 한 페이지다.
+    func withDefaultToolOrder() -> KeyboardSettings {
+        var copy = self
+        copy.toolOrder = ToolbarTool.allCases
+        copy.secondPageTools = KeyboardSettings.defaultSecondPageTools
+        copy.toolSlots = nil
+        return copy
     }
 }

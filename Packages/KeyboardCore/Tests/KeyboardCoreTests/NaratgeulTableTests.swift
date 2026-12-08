@@ -4,7 +4,7 @@ import HangulEngine
 import Testing
 @testable import KeyboardCore
 
-/// **나랏글 삼성 기준표 444행**을 컨트롤러 경로로 돌린다(설계 `docs/design-reviews/naratgeul.md` 4절 2단계).
+/// **나랏글 삼성 기준표 444행**을 컨트롤러 경로로 돌린다(설계 `docs/v1.5.0/design-reviews/naratgeul.md` 4절 2단계).
 ///
 /// 기준표 `Resources/naratgeul/naratgeul-table.tsv`는 안드로이드 글쇠 저장소 `2b87707`의
 /// `core/input/src/test/resources/naratgeul/naratgeul-table.tsv`를 **바이트 그대로** 옮긴 것이다(SHA-256 고정 — 고치지 않는다).

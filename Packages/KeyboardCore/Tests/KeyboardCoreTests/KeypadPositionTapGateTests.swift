@@ -3,24 +3,24 @@ import Testing
 import TadakDomain
 @testable import KeyboardCore
 
-// 빈자리 버튼 — 한 번 누르면 가운데로, 두 번 누르면 반대쪽으로 (v1.5.0 W6). PDR `wide-screen-keypad.md` 4-3절·10절.
+// 빈자리 버튼 — 한 번 누르면 끄기(꽉 채움), 두 번 누르면 반대쪽으로 (v1.5.0 W6, 14절에서 '가운데로' → '끄기'). PDR `wide-screen-keypad.md` 4-3절·10절.
 // 시간은 인자로 넣는다 — 천지인·단모음 `JamoSource.accept(key:at:)`와 같은 방식(주입 시계).
 
 @Suite("자판 위치 — 빈자리 버튼 누름 판정 (4-3절)")
 struct KeypadPositionTapGateTests {
 
-    @Test("★ 한 번 + 0.3초 → 가운데")
-    func singleTapExpiresToCenter() {
+    @Test("★ 한 번 + 0.3초 → 끄기")
+    func singleTapExpiresToTurnOff() {
         var gate = KeypadPositionTapGate()
         #expect(gate.release(at: 0) == nil)
         #expect(gate.pendingDeadline == KeypadPositionTapGate.doubleTapWindow)
         #expect(gate.expire(at: 0.29) == nil, "마감 전 타이머는 아무 일 없음")
-        #expect(gate.expire(at: 0.3) == .moveToCenter)
+        #expect(gate.expire(at: 0.3) == .turnOff)
         #expect(gate.pendingDeadline == nil)
         #expect(gate.expire(at: 0.5) == nil, "한 번만 낸다")
     }
 
-    @Test("★ 0.29초 안 두 번 → 반대쪽, 가운데는 없다")
+    @Test("★ 0.29초 안 두 번 → 반대쪽, 끄기는 없다")
     func doubleTapMovesToOpposite() {
         var gate = KeypadPositionTapGate()
         #expect(gate.release(at: 0) == nil)
@@ -36,21 +36,21 @@ struct KeypadPositionTapGateTests {
         #expect(gate.release(at: 0.3) == .moveToOpposite)
     }
 
-    @Test("★ 0.31초 뒤 둘째(타이머가 늦었다) → 가운데 하나만, 둘째는 새 대기를 열지 않는다")
-    func lateSecondTapGivesCenterOnly() {
+    @Test("★ 0.31초 뒤 둘째(타이머가 늦었다) → 끄기 하나만, 둘째는 새 대기를 열지 않는다")
+    func lateSecondTapGivesTurnOffOnly() {
         var gate = KeypadPositionTapGate()
         _ = gate.release(at: 0)
-        #expect(gate.release(at: 0.31) == .moveToCenter)
+        #expect(gate.release(at: 0.31) == .turnOff)
         #expect(gate.pendingDeadline == nil, "둘째 누름은 소비됐다 — 첫 누름으로 치지 않는다")
         #expect(gate.expire(at: 0.31) == nil)
         #expect(gate.expire(at: 1) == nil)
     }
 
-    @Test("0.3초 타이머가 먼저 가운데를 낸 뒤 0.31초 둘째 → 무시")
+    @Test("0.3초 타이머가 먼저 끄기를 낸 뒤 0.31초 둘째 → 무시")
     func secondTapAfterExpiryIsIgnored() {
         var gate = KeypadPositionTapGate()
         _ = gate.release(at: 0)
-        #expect(gate.expire(at: 0.3) == .moveToCenter)
+        #expect(gate.expire(at: 0.3) == .turnOff)
         #expect(gate.release(at: 0.31) == nil)
         #expect(gate.pendingDeadline == nil)
         #expect(gate.expire(at: 0.61) == nil)
@@ -99,10 +99,10 @@ struct KeypadPositionTapGateTests {
         #expect(gate.expire(at: 10) == nil)
     }
 
-    @Test("행동 → 옮길 위치 — 가운데로는 늘 가운데, 반대쪽은 지금의 반대쪽")
+    @Test("행동 → 옮길 위치 — 끄기는 늘 끔(꽉 채움), 반대쪽은 지금의 반대쪽")
     func destination() {
-        #expect(KeypadPositionTapGate.Action.moveToCenter.destination(from: .left) == .center)
-        #expect(KeypadPositionTapGate.Action.moveToCenter.destination(from: .right) == .center)
+        #expect(KeypadPositionTapGate.Action.turnOff.destination(from: .left) == .full)
+        #expect(KeypadPositionTapGate.Action.turnOff.destination(from: .right) == .full)
         #expect(KeypadPositionTapGate.Action.moveToOpposite.destination(from: .left) == .right)
         #expect(KeypadPositionTapGate.Action.moveToOpposite.destination(from: .right) == .left)
     }

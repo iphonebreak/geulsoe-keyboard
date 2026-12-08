@@ -451,7 +451,7 @@ def vectors_json(vectors: list[dict]) -> bytes:
     """사람이 읽게 한글 그대로, 벡터 하나에 한 줄(비밀번호는 16진이라 NUL·NFD도 그대로 남는다)."""
     header = {
         "generator": "tools/gspack/make_vectors.py",
-        "spec": "docs/design-reviews/external-snippet-packs.md 12-11",
+        "spec": "docs/v1.3.0/design-reviews/external-snippet-packs.md 12-11",
         "note": "비밀번호는 시험 전용 값이다. expect: ok | M1~M5. stage: parse(KDF 전 거부) | open(KDF 1회)",
     }
     lines = [f'  {json.dumps(key)}: {json.dumps(value, ensure_ascii=False)},' for key, value in header.items()]

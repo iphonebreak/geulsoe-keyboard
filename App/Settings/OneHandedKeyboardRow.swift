@@ -4,11 +4,13 @@ import TadakDomain
 import TadakData
 
 /// 「한 손 키보드」 줄 — 애플 설정(일반 > 키보드 > 한 손 키보드)과 같은 모양이다(v1.5.0, 사장님 결정 2026-11-26).
-/// 줄에 지금 값이 보이고, 누르면 「끔 / 왼쪽 / 오른쪽」 체크 목록으로 들어간다. 안내 문구는 두지 않는다(같은 결정).
-/// PDR `docs/design-reviews/wide-screen-keypad.md` 5-1·5-2절.
+/// 줄에 지금 값이 보이고, 누르면 「끔 / 왼쪽 / 가운데 / 오른쪽」 체크 목록과 「폭: 좁게 / 보통 / 넓게」로 들어간다
+/// (2026-12-03 개정 — 가운데·폭 단계 추가). 안내 문구는 두지 않는다(같은 결정).
+/// PDR `docs/v1.5.0/design-reviews/wide-screen-keypad.md` 5-1·5-2절·14절.
 ///
 /// - **코드 이름은 `KeypadPosition`(자판 위치) 그대로다** — 보이는 문구만 애플 용어를 쓴다(글쇠 개명과 같은 원칙).
-///   「끔」 = `.center`(넓은 자판 — 아이패드는 꽉 채우기).
+///   「끔」 = `.full`(넓은 자판 — 아이패드는 꽉 채우기). 「가운데」 = `.middle`(넓은 화면은 작은 키패드를 가운데에, 아이폰은 넓게).
+/// - 폭 단계는 앱에서만 바꾸고 바로 저장한다(앱 → 키보드 읽기라 번호·거울이 없다).
 /// - 목록은 `Picker`가 아니라 **버튼**이다 — 같은 값을 다시 눌러도 번호를 올려야 키보드가 따라온다
 ///   (`KeyboardSettings.withKeypadPositionChosen`, `Picker`는 같은 값에 변경을 내지 않는다).
 /// - 보이는 값은 `KeypadPositionResolver.displayed` — 거울(전체 접근이 켜져 있을 때 키보드가 적는다)의 번호가 지금 앱 번호와 같으면
@@ -27,7 +29,7 @@ struct OneHandedKeyboardRow: View {
         NavigationLink {
             OneHandedKeyboardPicker(settings: $settings, mirror: $mirror)
         } label: {
-            LabeledContent("한 손 키보드", value: OneHandedKeyboardChoice.title(displayed))
+            LabeledContent("한 손 키보드", value: displayed.displayName)
         }
         .onAppear { OneHandedKeyboardChoice.reload(&mirror) }
         .onChange(of: scenePhase) { _, phase in
@@ -43,7 +45,7 @@ struct OneHandedKeyboardRow: View {
     }
 }
 
-/// 「한 손 키보드」 목록 화면 — 애플과 같은 순서(끔, 왼쪽, 오른쪽)와 체크 표시
+/// 「한 손 키보드」 목록 화면 — 애플과 같은 순서(끔, 왼쪽, 오른쪽)에 가운데를 왼쪽·오른쪽 사이에 두고, 아래에 폭 단계
 private struct OneHandedKeyboardPicker: View {
 
     @Binding var settings: KeyboardSettings
@@ -51,14 +53,19 @@ private struct OneHandedKeyboardPicker: View {
 
     @Environment(\.scenePhase) private var scenePhase
 
-    /// 애플 설정과 같은 순서
-    private static let order: [KeypadPosition] = [.center, .left, .right]
+    /// 애플 설정과 같은 순서 + 가운데(2026-12-03 개정)
+    private static let order: [KeypadPosition] = [.full, .left, .middle, .right]
 
     var body: some View {
         Form {
             Section {
                 ForEach(Self.order, id: \.self) { position in
                     row(position)
+                }
+            }
+            Section("폭") {
+                ForEach(KeypadWidthLevel.allCases, id: \.self) { level in
+                    widthRow(level)
                 }
             }
         }
@@ -73,11 +80,25 @@ private struct OneHandedKeyboardPicker: View {
 
     private func row(_ position: KeypadPosition) -> some View {
         let isSelected = OneHandedKeyboardChoice.displayed(settings, mirror: mirror) == position
-        return Button {
+        return checkRow(position.displayName, isSelected: isSelected) {
             settings = settings.withKeypadPositionChosen(position)
-        } label: {
+        }
+    }
+
+    /// 폭 단계 — 앱에서만 바꾼다(키보드 기억·거울 없음). 같은 값을 다시 눌러도 바꿀 것이 없다
+    private func widthRow(_ level: KeypadWidthLevel) -> some View {
+        checkRow(level.displayName, isSelected: settings.keypadWidthLevel == level) {
+            guard settings.keypadWidthLevel != level else { return }
+            var updated = settings
+            updated.keypadWidthLevel = level
+            settings = updated
+        }
+    }
+
+    private func checkRow(_ title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
             HStack {
-                Text(OneHandedKeyboardChoice.title(position))
+                Text(title)
                     .foregroundStyle(.primary)
                 Spacer()
                 Image(systemName: "checkmark")
@@ -107,14 +128,5 @@ private enum OneHandedKeyboardChoice {
     static func reload(_ mirror: inout KeypadPositionMemory?) {
         let latest = mirrorStore.load()
         if latest != mirror { mirror = latest }
-    }
-
-    /// 애플 설정과 같은 낱말
-    static func title(_ position: KeypadPosition) -> String {
-        switch position {
-        case .center: "끔"
-        case .left: "왼쪽"
-        case .right: "오른쪽"
-        }
     }
 }

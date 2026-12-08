@@ -14,7 +14,7 @@ import TadakDomain
 /// ★ `UserDefaults.standard` 사용은 프라이버시 매니페스트 사유 `CA92.1`(앱 전용 데이터)이 필요하다 —
 ///   `Keyboard/PrivacyInfo.xcprivacy`에 선언한다(이 저장소 전까지 키보드는 standard를 쓴 적이 없어 `1C8F.1`만 있었다).
 ///
-/// 실기에서 프로세스 재시작 뒤 값이 남는지는 **미확인**이다 — `docs/release/v1.2.0-emoji-recent-device-check.md`.
+/// 실기에서 프로세스 재시작 뒤 값이 남는지는 **미확인**이다 — `docs/v1.2.0/release/v1.2.0-emoji-recent-device-check.md`.
 /// 실패하면 `InMemoryEmojiHistoryRepository`로 바꿔 끼운다(PDR 6-3절).
 public struct KeyboardOwnEmojiHistoryRepository: EmojiHistoryRepository {
 

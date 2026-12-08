@@ -36,7 +36,7 @@ public protocol JamoSource: AnyObject {
     /// 순환 없이 이어 칠 때 →(이동) 키 대신 스페이스를 쓴다, 2026-09-07). 조합이 없으면 공백.
     var spaceAdvancesWhileComposing: Bool { get }
 
-    /// 호출자가 `accept` **직전마다** 지금 조합 문맥을 알려 준다(나랏글 — 설계 `docs/design-reviews/naratgeul.md` 1-2절).
+    /// 호출자가 `accept` **직전마다** 지금 조합 문맥을 알려 준다(나랏글 — 설계 `docs/v1.5.0/design-reviews/naratgeul.md` 1-2절).
     /// 문맥만 보고 판단하는 자판은 자기 「방금 낸 자모」 기록을 두지 않아도 되어 ⌫·확정·리셋 뒤 오토마타와 어긋나지 않는다.
     /// **기본 구현은 아무것도 하지 않는다** — 두벌식·천지인·단모음은 이 문맥을 쓰지 않는다.
     func onContext(_ context: JamoContext)

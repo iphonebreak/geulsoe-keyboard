@@ -1,7 +1,7 @@
 import Foundation
 
 /// ⌫ 길게 누르기 반복 박자의 종류 — 시간표는 KeyboardUI `BackspaceRepeatSchedule`, 처리는 `InputController.handleBackspaceRepeat`
-/// (PDR `docs/design-reviews/backspace-word-acceleration.md` 1-1).
+/// (PDR `docs/v1.3.2/design-reviews/backspace-word-acceleration.md` 1-1).
 public enum BackspaceRepeatPhase: Sendable, Equatable {
     /// 0.5초부터 80ms — 현행 ⌫ 1회(문맥을 읽지 않는다)
     case character

@@ -1,5 +1,5 @@
 // 설날·추석 양력 날짜 표 생성 — 한국 음력 `Calendar(identifier: .dangi)`(macOS 26+)로 계산해 Swift 소스로 쓴다.
-// (사장님 결정 2026-09-28 — 음력은 이 두 명절만. 설계: docs/design-reviews/date-snippet-pack.md 0-2절)
+// (사장님 결정 2026-09-28 — 음력은 이 두 명절만. 설계: docs/v1.2.0/design-reviews/date-snippet-pack.md 0-2절)
 //
 // 왜 런타임 계산이 아니라 표인가: 제품 최소 iOS 17인데 `.dangi`는 iOS 26+이고, 모든 OS에 있는 `.chinese`는
 // 한국 음력과 갈린다(2026~2050에서 2027·2028 설날, 2040 추석 — 이 스크립트가 `--compare`로 보여 준다).

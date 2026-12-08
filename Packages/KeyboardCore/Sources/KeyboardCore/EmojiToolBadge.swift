@@ -1,6 +1,6 @@
 import TadakDomain
 
-// v1.5.0 이모지 도구 배지 — PDR `docs/design-reviews/emoji-tool-badge.md`(사장님 결정 2026-11-26).
+// v1.5.0 이모지 도구 배지 — PDR `docs/v1.5.0/design-reviews/emoji-tool-badge.md`(사장님 결정 2026-11-26).
 //
 // 도구 줄이 보일 때 커서 앞 단어에 관련 이모지가 있으면 이모지 도구 자리에 `[😊 20]`을 그린다.
 // 누르면 이모지 자판이 맨 앞 '추천' 탭으로 열린다. 묶음은 새 데이터가 아니라 이모지 칩과 같은

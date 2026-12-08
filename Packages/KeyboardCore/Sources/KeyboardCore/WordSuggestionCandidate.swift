@@ -1,5 +1,5 @@
 /// 추천단어 줄의 후보 하나 — 단어 칩 또는 이모지 칩(`[🚗 자동차]`·`[🚗]`)
-/// (PDR `docs/design-reviews/emoji-word-suggestion.md` 6-2절, 확정 결정 Q8).
+/// (PDR `docs/v1.3.0/design-reviews/emoji-word-suggestion.md` 6-2절, 확정 결정 Q8).
 ///
 /// 버튼 뷰는 그대로 두고 **받는 타입만** `String`에서 이 값으로 바꿨다 — 이모지 칩은 VoiceOver 라벨이
 /// 따로 있어야 하고(6-1절: 🚕는 애플 이름표로 「택시」라 단어 칩과 구별이 안 된다), 탭 처리가

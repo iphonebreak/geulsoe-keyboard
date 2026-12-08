@@ -3,7 +3,7 @@ import TadakDomain
 import KeyboardCore
 @testable import KeyboardUI
 
-/// 나랏글 키캡 — VoiceOver 이름과 확대 미리보기 대상(설계 `docs/design-reviews/naratgeul.md` 1-5절).
+/// 나랏글 키캡 — VoiceOver 이름과 확대 미리보기 대상(설계 `docs/v1.5.0/design-reviews/naratgeul.md` 1-5절).
 ///
 /// 미리보기 규칙은 「기능 면이면 없음」에서 「(문자 면 ∨ 글자 이벤트) ∧ 스페이스 아님」으로 넓혔다 — 획추가·쌍자음이 기능 면이면서
 /// 글자 이벤트를 내는 첫 키라서다. 기존 자판에는 그런 키가 없어 대상이 옛 규칙과 같아야 한다(아래 전수 시험이 지킨다).

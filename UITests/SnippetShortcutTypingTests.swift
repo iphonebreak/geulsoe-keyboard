@@ -3,7 +3,7 @@ import TadakDomain
 
 /// 채움글 **단축어** 하네스 — 검증자가 "입력 수단이 없어" 못 닫은 항목을 실제 입력으로 닫는다 (2026-09-15).
 ///
-/// 배경: `docs/release/verify-snippet-shortcut.md` 4절.
+/// 배경: `docs/v1.0.1/release/verify-snippet-shortcut.md` 4절.
 /// > 이번에 막힌 공통 원인은 **시뮬레이터에 임의 텍스트를 넣을 수단이 없다**는 것이다.
 /// > `xcrun simctl` 에 타이핑 명령이 없고 `agent-device` 도 좌표 탭만 있다.
 /// > 다음에 같은 검증이 필요하면 **UITest 하네스에 `typeText` 를 쓰는 편이 싸다**.
@@ -41,7 +41,7 @@ import TadakDomain
 /// (`KeyCapView.accessibilityName` — 문자 키는 라벨 그대로, 기능 키는 "스페이스"·"지우기"·"기호" 등).
 /// **여기 넣는 문자열은 전부 상수다**(사용자 입력이 아니다 — `.claude/rules/security.md`).
 ///
-/// ## 사전 조건 (하네스 밖에서 준비한다 — `docs/release/verify-snippet-uitest.md` 참조)
+/// ## 사전 조건 (하네스 밖에서 준비한다 — `docs/v1.0.1/release/verify-snippet-uitest.md` 참조)
 ///
 /// 1. 전용 시뮬레이터 · 설치 직후 **첫 실행 전** Analytics 선차단 · 끝나면 삭제
 /// 2. `KeyboardEnableSetupTests` 로 글쇠 등록 + 전체 접근
@@ -370,7 +370,7 @@ final class SnippetShortcutTypingTests: XCTestCase {
 
     /// **한계를 먼저 적는다.** 이 숫자에는 XCUITest 의 탭 합성·요소 질의 왕복이 통째로 들어간다.
     /// 매처 자체의 비용(마이크로초)은 여기서 갈라낼 수 없다 — 그건 호스트 마이크로벤치가 낸다
-    /// (`docs/release/verify-snippet-uitest.md` E절). 여기서 보는 것은
+    /// (`docs/v1.0.1/release/verify-snippet-uitest.md` E절). 여기서 보는 것은
     /// **"100개가 사람이 느낄 만큼 느리게 만드는가"** 하나다.
     ///
     /// 두 번 돌려 비교한다 — App Group 주입 상태(`base` 4개 ↔ `perf` 104개)를 바꾸려면
@@ -518,7 +518,7 @@ final class SnippetShortcutTypingTests: XCTestCase {
     /// 원래 보던 것: 패널 머리의 `검색어 ✕`가 **친 글자 전체**를 지우는가(계획서 2-7 N-4).
     ///
     /// **그 칩과 ✕가 2026-09-21에 사용자 지시로 삭제됐다**
-    /// (`docs/design-reviews/bible-panel-query-chip-removal.md` —
+    /// (`docs/v1.1.0/design-reviews/bible-panel-query-chip-removal.md` —
     /// *「형광펜 기능 때문에 패널 안에서 칩은 안나와도 될거 같다 없애라」*).
     /// 프로덕션 전수 `grep`에서 **「검색어 지우기」 버튼은 0건**이다.
     ///
@@ -657,11 +657,14 @@ final class SnippetShortcutTypingTests: XCTestCase {
     /// 도구 행은 후보가 **하나도 없을 때만** 뜬다(`KeyboardMetrics.showsDismissButton`).
     /// 「사랑」만 치면 **추천단어가 함께 떠서** 도구 행이 안 나온다.
     ///
-    /// **✕로 추천단어를 내리는 길은 막혀 있다** — `handleDismissSuggestions`가
-    /// *"배지도 함께 내린다"*며 `dismissedBibleTail`을 세운다. 후보 행을 통째로 내리는
-    /// 버튼이라 그게 맞는 동작이고, 그래서 ✕로는 이 상태에 못 간다.
+    /// **✕로 추천단어를 내려도 이 상태에 간다**(2026-12-07부터). ✕는 추천단어만 내리고
+    /// 구절 개수는 도구 줄의 구절 찾기 칸에 배지로 남는다(옛 `dismissedBibleTail`은 지웠다 —
+    /// 이 시험을 쓸 때는 ✕가 배지도 함께 내려서 이 길이 막혀 있었다).
     ///
-    /// 대신 **낱말 뒤에 스페이스 한 번**을 친다:
+    /// ★ **선행 조건(2026-12-08부터):** 성경 검색 스위치에 더해 **구절 찾기 도구를 툴바에 넣어 둬야** 한다 —
+    /// 도구는 기본으로 툴바에 없고(설정 앱 툴바 편집에서 넣는다), 없으면 도구 줄에 배지 칸이 없다.
+    ///
+    /// 이 시험은 그때 고른 길대로 **낱말 뒤에 스페이스 한 번**을 친다:
     /// - `currentWord`(마지막 한글 run)가 **빈 문자열**이 되어 추천단어가 0개다
     /// - 캐스케이드는 꼬리를 낱말로 쪼개 찾으므로 **「사랑」을 그대로 찾는다** → 배지가 남는다
     ///
@@ -734,7 +737,8 @@ final class SnippetShortcutTypingTests: XCTestCase {
         XCTAssertFalse(noBadge.tools.isEmpty, "A 상태에서 도구 행이 없다 — 후보가 떠 있었을 수 있다")
         XCTAssertNotNil(
             withBadge.badge,
-            "B 상태에 배지가 없다 — 「사랑 」 꼬리로 배지가 떠야 한다(성경 검색이 꺼져 있는지 확인)"
+            "B 상태에 배지가 없다 — 「사랑 」 꼬리로 배지가 떠야 한다(성경 검색이 꺼져 있는지, "
+                + "구절 찾기 도구가 툴바에 있는지 확인 — 2026-12-08부터 기본으로 툴바에 없다)"
         )
         XCTAssertFalse(
             withBadge.tools.isEmpty,

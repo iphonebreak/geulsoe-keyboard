@@ -8,7 +8,7 @@ import Foundation
 /// 뷰는 누름 여부를 `@GestureState`로 하나 더 쥐고, 그것이 거짓이 되면 `touchLost()`로 남은 누름을 버린다(칩 `ChipPressState` 선례).
 ///
 /// **판정만 여기, 일은 뷰가 한다** — 클릭음·`onEvent`·Task는 `KeyCapView`가 결과대로 부른다(`swift test`는 제스처를 누를 수 없다).
-/// 모든 「늦게 깬」 경로는 `isPressed`를 본다 — 취소·손 뗌 뒤에 깬 타이머·반복은 아무것도 하지 않는다. 기록 `docs/release/impl-v131-key-touch-cancel.md`
+/// 모든 「늦게 깬」 경로는 `isPressed`를 본다 — 취소·손 뗌 뒤에 깬 타이머·반복은 아무것도 하지 않는다. 기록 `docs/v1.3.1/release/impl-v131-key-touch-cancel.md`
 struct KeyCapPressState: Equatable {
 
     /// 손을 뗄 때 넣을 것

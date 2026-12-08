@@ -1,6 +1,6 @@
 import Foundation
 
-// 백로그 14 (가) 키보드 비정상 종료 흔적 — 기록 타입(PDR `docs/design-reviews/keyboard-crashlytics.md` 2-7, 보안 규칙 N21).
+// 백로그 14 (가) 키보드 비정상 종료 흔적 — 기록 타입(PDR `docs/v1.3.2/design-reviews/keyboard-crashlytics.md` 2-7, 보안 규칙 N21).
 //
 // ★ 모든 필드는 열거형·정수·불리언이다. **`String` 저장 프로퍼티를 두지 않는다** — 자유 문자열 칸이 생기면
 //   언젠가 입력·문맥이 들어간다. 입력란 종류(`keyboardType`·`isSecureTextEntry`)·문서 식별자·호스트 앱도 담지 않는다.

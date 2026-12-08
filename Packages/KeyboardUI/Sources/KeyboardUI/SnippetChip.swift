@@ -2,8 +2,8 @@ import SwiftUI
 import KeyboardCore
 
 // 채움글 칩 — 짧은 탭은 첫 후보, 길게(450ms) 눌러 **무장하는 순간** 겹치는 후보 패널(U7 · R49 — 연 뒤 손을 떼면 아무 일 없음).
-// 계약: PDR `docs/design-reviews/external-snippet-packs.md` 10-6 ④⑤⑦ · AC-42·43·46 · R32 (가) · R49
-// 지시서: `docs/design-reviews/external-snippet-packs-u7-plan.md` 2절 ② · 6절 R2·R3·R6
+// 계약: PDR `docs/v1.3.0/design-reviews/external-snippet-packs.md` 10-6 ④⑤⑦ · AC-42·43·46 · R32 (가) · R49
+// 지시서: `docs/v1.3.0/design-reviews/external-snippet-packs-u7-plan.md` 2절 ② · 6절 R2·R3·R6
 //
 // ★ **누르는 도중 서브트리 구조를 바꾸지 않는다**(CLAUDE.md 작업 원칙 — 트랙패드 버그 2026-09-05).
 //   - 「+n」은 제목 `Text` **한 노드의 내용**이다(후보 1개면 빈 글자 — 자리 0, v3.2).

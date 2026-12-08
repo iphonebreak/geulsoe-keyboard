@@ -1,9 +1,9 @@
 import Testing
 @testable import KeyboardCore
 
-/// ⌫ 길게 누르기 단어 단계 — 「두 어절」 계획(PDR `docs/design-reviews/backspace-word-acceleration.md` 1-2·1-3).
+/// ⌫ 길게 누르기 단어 단계 — 「두 어절」 계획(PDR `docs/v1.3.2/design-reviews/backspace-word-acceleration.md` 1-2·1-3).
 ///
-/// 표는 애플 기본 키보드 실측(`docs/release/measure-v132-apple-backspace.md` 2-2·2-4)을 옮긴 수용 기준이다.
+/// 표는 애플 기본 키보드 실측(`docs/v1.3.2/release/measure-v132-apple-backspace.md` 2-2·2-4)을 옮긴 수용 기준이다.
 /// 계획을 거듭 적용해 단계마다 남는 문맥을 단언한다 — 애플과 다른 칸은 C8(개행 = 한 단위, D1)·K5·E5(20자 초과 폴백)뿐이다.
 /// 문장은 전부 합성이다.
 @Suite("⌫ 단어 단계 — 두 어절 계획 (수용 기준 표)")

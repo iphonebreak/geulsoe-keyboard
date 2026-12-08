@@ -20,7 +20,7 @@ struct KeyCapView: View {
     /// 진입 전 손가락 이동은 진입을 막지 않는다 — "누른 채 바로 드래그"가 사용자의 기본 동작이다
     /// (실기 피드백 2026-09-04: 12pt 흔들림 취소 규칙이 진입을 번번이 막았다).
     var onCursorDrag: ((Int) -> Void)? = nil
-    /// ⌫ 길게 누르기 단어 단계(PDR `docs/design-reviews/backspace-word-acceleration.md`) — ⌫ 키에만 주입. 터치다운에 **동기로** 불러
+    /// ⌫ 길게 누르기 단어 단계(PDR `docs/v1.3.2/design-reviews/backspace-word-acceleration.md`) — ⌫ 키에만 주입. 터치다운에 **동기로** 불러
     /// 누름 세대 H를 알리고, 이 누름에서 단어 단계를 써도 되는지(secure·VoiceOver·스위치 제어가 아니면 참)를 돌려받는다
     var onBackspaceHoldBegan: ((UInt64) -> Bool)? = nil
     /// ⌫ 누름 끝 — 손 뗌·터치 잃음·사라짐에서 **동기로** 부른다(이미 큐에 들어간 반복 박자를 막는다)
@@ -42,6 +42,9 @@ struct KeyCapView: View {
     #endif
     /// 키의 실측 크기 — 확대 미리보기 크기를 여기서 낸다 (REQ-5).
     @State private var keySize: CGSize = .zero
+    /// [시험 전용] 이 id의 키가 눌린 것처럼 미리보기를 띄운다 — 렌더 시험이 루트 뷰를 그려 상자 자리·겹침을 보려고(`KeyPreviewRootRenderTests`).
+    /// 제품 경로는 이 값을 넣지 않는다(기본 nil — 그러면 아래 판정은 `press.isPressed` 그대로다)
+    @Environment(\.keyPreviewPinnedKeyIDForTesting) private var pinnedPreviewKeyID
     @State private var repeatTask: Task<Void, Never>?
 
     // 길게 누르기 대체 입력 (문장부호 키 — . 길게 → ,). 무장(`press.alternateArmed`)되면 릴리스에 `key.alternate`가 나간다
@@ -125,8 +128,8 @@ struct KeyCapView: View {
             }
             #endif
             .overlay(alignment: .top) {
-                // 대상 판정은 `KeyCapPreviewRule` 한 곳 — 스페이스는 띄우지 않는다 (사용자 요청 2026-09-03)
-                if press.isPressed, showsPreview, KeyCapPreviewRule.isPreviewable(key) {
+                // 판정은 `isShowingPreview`(아래 `zIndex`와 같은 값)
+                if isShowingPreview {
                     preview
                 }
             }
@@ -168,6 +171,19 @@ struct KeyCapView: View {
                     }
                 }
             }
+            // ★ 상자를 띄운 키를 같은 행의 다른 키보다 위에 그린다 — 상자는 키보다 넓고(넘침) 위 공간이 모자라면 키 쪽으로 내려오는데,
+            //   HStack은 뒤 형제를 위에 그려 **오른쪽 옆 키가 상자를 덮었다**(검증 보고 `verify-key-preview-clip.md`, 아이폰 숫자 패드 약 10×8pt).
+            //   **값만 바뀌는 수식어**다 — 노드를 넣고 빼지 않아 서브트리·뷰 정체성이 그대로이고(작업 원칙), 맨 바깥에 걸어
+            //   행의 `keyView(key).frame(width:)`·`ForEach`를 지나 HStack 형제 순서에 닿는다(렌더 시험이 지킨다).
+            //   상자를 띄우지 않는 키(스페이스·기능 키·미리보기 끔)는 값이 늘 0이라 눌러도 그리기 순서가 바뀌지 않는다
+            .zIndex(isShowingPreview ? 1 : 0)
+    }
+
+    /// 확대 미리보기를 띄우나 — 대상 판정은 `KeyCapPreviewRule` 한 곳(스페이스는 띄우지 않는다, 사용자 요청 2026-09-03).
+    /// 오버레이와 그리기 순서(`zIndex`)가 같은 값을 본다
+    private var isShowingPreview: Bool {
+        let pressed = press.isPressed || (pinnedPreviewKeyID != nil && pinnedPreviewKeyID == key.id)
+        return pressed && showsPreview && KeyCapPreviewRule.isPreviewable(key)
     }
 
     /// 키 표면 — 심볼이 있으면 아이콘, 없으면 라벨. 리턴 키의 한글 라벨(검색·보내기)은 살짝 작게.
@@ -239,25 +255,11 @@ struct KeyCapView: View {
         )
     }
 
+    /// 상자 크기·글자·세로 자리는 `KeyPreviewBubble` 한 곳 — 렌더 시험이 같은 뷰를 그린다.
+    /// 이 오버레이는 원래부터 누를 때만 붙는다(`isShowingPreview` — 제품에서는 `press.isPressed`) — 위치를 재는 것도 상자 **안**의 `GeometryReader`라
+    /// 키캡 표면·터치 층의 구조는 그대로다(누르는 도중 서브트리 불변).
     private var preview: some View {
-        let box = Self.previewSize(keySize: keySize)
-        let width = box.width
-        let height = box.height
-        // 글자도 상자와 같은 비율로 (아이폰 34pt 기준)
-        let glyph = (displayLabel.count > 1 ? 24.0 : 34.0) * (height / 52)
-        // 오버레이는 부모(키) 폭을 제안하므로 ".com" 같은 다문자 라벨이 ".c…"로 잘렸다 (실기 피드백
-        // 2026-09-04) — fixedSize로 고유 폭을 쓰고, 다문자는 글자를 낮춘다
-        return Text(displayLabel)
-            .font(.system(size: glyph))
-            .lineLimit(1)
-            .fixedSize()
-            .foregroundStyle(theme.keyText)
-            .padding(.horizontal, 8)
-            .frame(minWidth: width, minHeight: height)
-            .background(theme.characterKey, in: .rect(cornerRadius: 8))
-            .shadow(radius: 2)
-            .offset(y: -(height + 4))
-            .allowsHitTesting(false)
+        KeyPreviewBubble(label: displayLabel, keySize: keySize, theme: theme)
     }
 
     // MARK: - 누름 처리 — iOS 터치 층(`KeyTouchSurface`)과 macOS DragGesture가 같은 네 함수를 부른다

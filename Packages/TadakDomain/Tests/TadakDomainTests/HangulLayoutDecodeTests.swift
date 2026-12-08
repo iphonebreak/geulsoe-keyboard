@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import TadakDomain
 
-/// 자판 저장값 디코드 방어(설계 `docs/design-reviews/naratgeul.md` 3-4절, 결정 D3).
+/// 자판 저장값 디코드 방어(설계 `docs/v1.5.0/design-reviews/naratgeul.md` 3-4절, 결정 D3).
 ///
 /// 예전에는 `activeHangulLayout`·`enabledHangulLayouts`에 모르는 값이 있으면 디코딩이 throw했고, 조립 지점의 `try?`가
 /// **설정 전체를 기본값으로** 돌렸다(채움글·도구 순서·테마 등 전부). 나랏글을 고른 사용자가 진입점을 뺀 판으로 업데이트되면
@@ -22,7 +22,7 @@ struct HangulLayoutDecodeTests {
         settings.numberRowEnabled = true
         settings.snippetsEnabled = false
         settings.disabledSnippetPacks = ["greetings"]
-        settings.toolOrder = [.clipboard, .emoji, .bibleSearch, .cursorLeft, .cursorRight, .dismiss]
+        settings.toolOrder = [.clipboard, .emoji, .bibleSearch, .oneHanded, .cursorLeft, .cursorRight, .dismiss]
         settings.disabledTools = [.clipboard]
         settings.hapticEnabled = true
         settings.hapticIntensity = 0.4

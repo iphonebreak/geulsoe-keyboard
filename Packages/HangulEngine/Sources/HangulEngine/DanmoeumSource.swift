@@ -4,7 +4,7 @@ import Foundation
 ///
 /// 두벌식에서 이중모음 키(ㅑㅕㅛㅠㅒㅖ)와 시프트를 없앤 배열. 쌍자음과 이중모음은
 /// 같은 키 연타로 승격한다 (ㄱㄱ → ㄲ, ㅏㅏ → ㅑ). 배열 근거는
-/// `docs/design-reviews/cheonjiin-danmoeum-layouts.md` (삼성 키보드·Gboard 공통).
+/// `docs/v1.0.0/design-reviews/cheonjiin-danmoeum-layouts.md` (삼성 키보드·Gboard 공통).
 ///
 /// 승격은 2상태 토글이다: 세 번째 연타는 원래 자모로 돌아온다 (ㄱㄱㄱ → ㄱ).
 /// `timeout`을 넘긴 재입력은 승격이 아니라 별개 자모다.

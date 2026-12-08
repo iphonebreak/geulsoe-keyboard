@@ -1,7 +1,7 @@
 import Testing
 @testable import KeyboardUI
 
-// v1.5.0 이모지 도구 배지 — 배지로 열면 이모지 자판 맨 앞에 '추천' 탭 (PDR `docs/design-reviews/emoji-tool-badge.md`)
+// v1.5.0 이모지 도구 배지 — 배지로 열면 이모지 자판 맨 앞에 '추천' 탭 (PDR `docs/v1.5.0/design-reviews/emoji-tool-badge.md`)
 
 @Suite("이모지 자판 — 추천 탭")
 struct EmojiGridTabTests {

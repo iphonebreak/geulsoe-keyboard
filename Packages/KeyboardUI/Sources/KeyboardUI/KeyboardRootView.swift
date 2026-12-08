@@ -11,6 +11,9 @@ public struct KeyboardRootView: View {
     /// 툴바 높이. 조립 지점의 총 높이 계산과 공유한다.
     /// 44 → 52(도구 버튼이 좁고 낮다, 2026-09-02) → 46(52는 너무 높다, 2026-09-03) — 사용자 피드백 순.
     public static let toolbarHeight: CGFloat = 46
+    /// 툴바 줄 좌우 여백. 두 페이지 넘김 행은 이 여백까지 넓혀 그리고 페이지 안쪽에 같은 여백을 다시 준다
+    /// — 가장자리 그림자가 화면 끝에 닿고, 도구 배치는 한 페이지 줄과 같다(`ToolPagesRow`).
+    static let toolbarHorizontalPadding: CGFloat = 10
 
     /// 이 자판 배열에서 자판 영역(자판·이모지·클립보드·툴바)이 가질 수 있는 최대 폭.
     /// 넘으면 가운데 정렬하고 좌우는 배경색으로 둔다. 규칙과 근거는 `KeyboardMetrics`에 있다.
@@ -185,6 +188,14 @@ public struct KeyboardRootView: View {
     }
 
     public var body: some View {
+        rootBody
+            // 확대 미리보기가 키 위에 남은 공간을 재는 좌표 공간(`KeyPreviewPlacement`) — 루트 윗변 = 키보드 뷰 위 경계다.
+            // 수식어 하나라 구조를 바꾸지 않는다
+            .coordinateSpace(.named(KeyPreviewPlacement.rootSpace))
+    }
+
+    @ViewBuilder
+    private var rootBody: some View {
         let theme = self.theme
         if fillsContainer {
             // **H1 — 상자를 전부 채우고 내용은 아래로.**
@@ -259,6 +270,7 @@ public struct KeyboardRootView: View {
                 BibleSearchPanelView(
                     query: state.bibleSearchQuery,
                     rows: state.bibleSearchRows,
+                    content: state.bibleSearchPanelContent,
                     theme: theme,
                     onRowTap: onBibleRowTap,
                     onClose: onBibleBadgeTap   // 토글 — 조립 지점이 패널을 닫는다
@@ -304,7 +316,8 @@ public struct KeyboardRootView: View {
         .modifier(ScrollEdgeEffectSuppression())
     }
 
-    /// 자판 한 줄 — 가운데면 지금 모습, 한쪽이면 키패드만 `keypadWidth`로 붙이고 빈자리에 버튼 하나(v1.5.0 W·P).
+    /// 자판 한 줄 — 넓게면 지금 모습, 한쪽이면 키패드만 `keypadWidth`로 붙이고 빈자리에 버튼 하나(v1.5.0 W·P),
+    /// 가운데(넓은 화면)면 키패드만 `keypadWidth`로 가운데에 두고 빈자리 버튼은 없다(14절 R2·R3 — 바깥 `frame`이 가운데로 모은다).
     ///
     /// **키패드는 언제나 가운데 자식이다** — 빈자리는 앞뒤의 `if`로만 생기고 사라진다. 그래서 위치가 바뀌어도
     /// `KeyboardLayoutView`의 구조적 정체성이 그대로이고(폭만 바뀐다) 키캡 서브트리를 갈아끼우지 않는다(CLAUDE.md 하드 룰).
@@ -461,19 +474,31 @@ struct SuggestionToolbar: View {
                 }
             }
             if !hasCandidates {
-                if state.visibleTools.isEmpty {
+                if state.toolPages.isEmpty {
                     Text("글쇠")
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(theme.keyText.opacity(0.5))
                     Spacer()
-                } else {
-                    // 도구 행은 남은 폭을 균등 분배하되, 버튼 하나가 아이폰에서보다 넓어지지는
-                    // 않게 묶고 가운데로 모은다 (REQ-4). 아이폰은 상한에 걸리지 않아 그대로다.
-                    // 추천단어 후보의 균등 분배는 손대지 않는다 — 규칙이 다른 두 콘텐츠다.
-                    HStack(spacing: KeyboardMetrics.toolButtonSpacing) {
-                        toolButtons
+                } else if state.toolPages.count > 1 {
+                    // 두 페이지 — 옆으로 넘기고, 다른 페이지가 있는 쪽 가장자리에 그림자(v1.5.0, PDR `toolbar-pages.md`).
+                    // 지금 페이지는 `state.toolPage` — 키보드가 뜰 때 조립 지점이 0으로, 후보가 가렸다 비켜도 그대로
+                    // 툴바 좌우 여백까지 넓혀 그린다 — 그림자가 화면 끝에 닿고 밀 때 아이콘이 여백 앞에서 잘리지 않는다
+                    ToolPagesRow(pages: state.toolPages, currentPage: Bindable(state).toolPage,
+                                 shadowColor: theme.keyText,
+                                 pageInset: KeyboardRootView.toolbarHorizontalPadding) { tools in
+                        toolButtons(tools)
                     }
-                    .frame(maxWidth: KeyboardMetrics.toolRowMaxWidth(count: state.visibleTools.count))
+                    .padding(.horizontal, -KeyboardRootView.toolbarHorizontalPadding)
+                    .transition(.opacity)
+                } else {
+                    // 도구 행은 칸(늘 6칸 — 네이버식 고정 칸, 빈칸 포함)이 폭을 균등 분배하되, 칸 하나가 아이폰에서보다 넓어지지는
+                    // 않게 묶고 가운데로 모은다 (REQ-4). 아이폰은 상한에 걸리지 않아 줄 전체다.
+                    // 추천단어 후보의 균등 분배는 손대지 않는다 — 규칙이 다른 두 콘텐츠다.
+                    let tools = state.toolPages[0]
+                    HStack(spacing: KeyboardMetrics.toolButtonSpacing) {
+                        toolButtons(tools)
+                    }
+                    .frame(maxWidth: KeyboardMetrics.toolRowMaxWidth(count: tools.count))
                     .frame(maxWidth: .infinity)
                     .transition(.opacity)
                 }
@@ -501,7 +526,7 @@ struct SuggestionToolbar: View {
                 .accessibilityLabel("후보 닫기")
             }
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, KeyboardRootView.toolbarHorizontalPadding)
         .frame(height: KeyboardRootView.toolbarHeight)
         // 칩 등장/퇴장에만 애니메이션 — 추천단어 후보는 키마다 바뀌므로 애니메이션을 걸지 않는다
         // (매 키 입력마다 툴바가 꿈틀거리면 산만하고 비용도 든다)
@@ -668,7 +693,7 @@ struct SuggestionToolbar: View {
     /// 붙어 있던 때의 값**이다. 사용자가 실기에서 그것을 「답답함」으로 겪고 순서 편입을
     /// 요청하면서 구조가 바뀌었다 — 이제 배지는 도구 행 **안의 한 칸**이다.
     ///
-    /// **그래도 자리는 여전히 움직인다.** 0건이면 칸을 없애기로 했기 때문이다(아래).
+    /// **그래도 자리는 여전히 움직였다.** 그때는 0건이면 칸을 없앴기 때문이다(아래 — 2026-12-07에 바뀌었다).
     /// 아래는 **기본 순서**(`◀ ▶ 클립 이모지 📖 내리기`)·15 Pro(393pt)·배지 `999+`에서
     /// 다시 계산한 값이다.
     ///
@@ -689,12 +714,18 @@ struct SuggestionToolbar: View {
     /// - **나아짐:** 맨 오른쪽 도구가 **100% → 8%**다. 예전에는 「키보드 내리기」를 누르려다
     ///   성경 패널이 열렸다. 더 중요한 것은 **사용자가 자리를 옮길 수 있다**는 점이다 —
     ///   위험한 이웃이 싫으면 📖를 다른 데로 끌면 된다. 오른쪽 고정에는 그 길이 없었다
-    /// - **남음:** 배지 **바로 앞** 도구가 79%(FA ON) 덮인다. 자리만 옮겨 갔지 사라지지 않았다.
-    ///   근본 원인은 **0건이면 칸을 없애는 것**이고, 그것은 사용자가 같은 날 추천단어 줄에서
-    ///   빈 칸을 직접 물린 결과다(`bible-badge-slot-revert.md`). **대가를 알고 고른 것이다**
+    /// - **남음(당시):** 배지 **바로 앞** 도구가 79%(FA ON) 덮였다. 자리만 옮겨 갔지 사라지지 않았다.
+    ///   근본 원인은 **0건이면 칸을 없애는 것**이었고, 그것은 사용자가 같은 날 추천단어 줄에서
+    ///   빈 칸을 직접 물린 결과였다(`bible-badge-slot-revert.md`).
     ///
-    /// ★ **화면에서 확인하지 않았다 — 기하 계산뿐이다.** 되돌아갈 후보(0건에도 빈 칸 유지)는
-    /// `docs/design-reviews/bible-badge-tool-order.md`에 남겨 두었다.
+    /// ★ **위 표는 화면에서 확인하지 않은 기하 계산이고, 칸이 생기고 사라지던 때의 값이다.**
+    ///
+    /// ## 2026-12-07부터 — 칸은 늘 있다
+    ///
+    /// 사장님 결정으로 구절 찾기를 켜 두면 도구 칸이 **늘** 있다(`bible-tool-always-visible.md`).
+    /// 개수는 칸을 여닫지 않고 **배지냐 아이콘이냐만** 정한다 — 그래서 위 표의 「칸이 생기며 이웃이
+    /// 밀리는」 이동은 없어졌다. 남은 것은 배지가 아이콘보다 넓어 이웃 아이콘이 몇 pt 옮겨지는 것뿐이다
+    /// (SE2 실측 최대 약 4pt, `docs/v1.5.0/release/verify-bible-tool-always-visible.md`).
     ///
     /// ## 추천단어 쪽(오른쪽 끝 고정)은 위 표가 그대로다
     ///
@@ -747,23 +778,50 @@ struct SuggestionToolbar: View {
         .background(theme.functionKey, in: Capsule())
     }
 
-    /// 도구 행 — 후보가 없을 때의 기본 툴바 내용 (PDR toolbar-tools). 아이콘·라벨은 `ToolbarTool`이 정한다
-    /// (설정 앱 도구 행과 같은 아이콘·문구).
+    /// 도구 행(한 페이지) — 후보가 없을 때의 기본 툴바 내용 (PDR toolbar-tools). 아이콘·라벨은 `ToolbarTool`이 정한다
+    /// (설정 앱 도구 행과 같은 아이콘·문구). 두 페이지면 `ToolPagesRow`가 페이지마다 부른다.
+    /// 칸은 늘 6개(`KeyboardSettings.toolPages`) — nil은 **빈칸**이라 투명한 칸으로 자리만 차지한다(네이버식 고정 칸, 2026-12-07).
     @ViewBuilder
-    private var toolButtons: some View {
-        ForEach(state.visibleTools, id: \.self) { tool in
-            if tool == .bibleSearch {
-                bibleBadgeCell
-            } else if tool == .emoji, let count = state.emojiBadgeCount, let onToolTap {
-                emojiBadgeCell(count: count) { onToolTap(.emoji) }
+    private func toolButtons(_ slots: [ToolbarTool?]) -> some View {
+        ForEach(slots.indices, id: \.self) { index in
+            if let tool = slots[index] {
+                toolButton(for: tool)
             } else {
-                toolButton(tool.symbolName, label: tool.displayName) {
-                    switch tool {
-                    case .cursorLeft: onCursorMove?(-1)
-                    case .cursorRight: onCursorMove?(+1)
-                    case .dismiss, .clipboard, .emoji: onToolTap?(tool)
-                    case .bibleSearch: break   // 위 분기가 잡는다
-                    }
+                blankToolSlot
+            }
+        }
+    }
+
+    /// 빈칸 — 다른 도구 칸과 같은 몫의 폭을 차지하고, 누름·VoiceOver는 없다
+    private var blankToolSlot: some View {
+        Color.clear
+            .frame(maxWidth: .infinity, minHeight: 38, maxHeight: 38)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
+    /// 도구 하나의 칸 — 배지(구절 찾기·이모지)·한 손 키보드는 따로 그린다
+    @ViewBuilder
+    private func toolButton(for tool: ToolbarTool) -> some View {
+        if tool == .bibleSearch {
+            bibleBadgeCell
+        } else if tool == .emoji, let count = state.emojiBadgeCount, let onToolTap {
+            emojiBadgeCell(count: count) { onToolTap(.emoji) }
+        } else if tool == .oneHanded {
+            // 한 손 키보드(v1.5.0 14절 R1) — 아이콘은 누르면 갈 다음 위치, 누르면 조립 지점이 그 위치로 옮긴다
+            let position = state.keypadPlacement.position
+            toolButton(glyph: OneHandedToolIcon.buttonGlyph(current: position), label: tool.displayName,
+                       value: OneHandedToolIcon.accessibilityValue(for: position),
+                       hint: OneHandedToolIcon.accessibilityHint(current: position)) {
+                onToolTap?(.oneHanded)
+            }
+        } else {
+            toolButton(tool.symbolName, label: tool.displayName) {
+                switch tool {
+                case .cursorLeft: onCursorMove?(-1)
+                case .cursorRight: onCursorMove?(+1)
+                case .dismiss, .clipboard, .emoji, .oneHanded: onToolTap?(tool)
+                case .bibleSearch: break   // 위 분기가 잡는다
                 }
             }
         }
@@ -784,12 +842,24 @@ struct SuggestionToolbar: View {
     /// 아이콘 쪽은 그래도 40pt대라 넉넉하다.
     ///
     /// ★ **SE에서 실제로 어떻게 보이는지는 확인하지 못했다**(실기·시뮬레이터 금지).
+    ///
+    /// ## ★ 개수가 없으면 아이콘으로 (2026-12-07 사장님 결정 — 늘 보임)
+    ///
+    /// 구절 찾기를 툴바에 두면 칸이 늘 있다(`KeyboardSettings.toolPages` — 2026-12-08부터 기능이 꺼져 있어도). 단어가 잡혀 개수가 있으면 배지,
+    /// 없으면 다른 도구처럼 아이콘만 그린다. 누름은 **같은 콜백**이고 할 일은 조립 지점이 `BibleSearchToolTap`으로 가른다
+    /// (개수 없음 = 자판 자리에 단어 없음 판, 기능 꺼짐 = 꺼짐 판).
     @ViewBuilder
     private var bibleBadgeCell: some View {
         if let count = state.bibleMatchCount, let onBibleBadgeTap {
             bibleBadge(count: count, action: onBibleBadgeTap)
                 .frame(minHeight: 38)
                 .layoutPriority(1)
+        } else if let onBibleBadgeTap {
+            toolButton(ToolbarTool.bibleSearch.symbolName, label: ToolbarTool.bibleSearch.displayName,
+                       action: onBibleBadgeTap)
+        } else {
+            // 누를 곳이 없는 조립(시험·미리보기) — 칸 자리만 지킨다(고정 칸이라 뒤 칸이 당겨지면 안 된다)
+            blankToolSlot
         }
     }
 
@@ -811,19 +881,46 @@ struct SuggestionToolbar: View {
     }
 
     private func toolButton(
-        _ symbol: String, label: String, action: @escaping () -> Void
+        _ symbol: String, label: String, value: String? = nil, hint: String? = nil, action: @escaping () -> Void
+    ) -> some View {
+        toolButton(glyph: .symbol(symbol), label: label, value: value, hint: hint, action: action)
+    }
+
+    private func toolButton(
+        glyph: ToolGlyph, label: String, value: String? = nil, hint: String? = nil, action: @escaping () -> Void
     ) -> some View {
         // 배경 없이 아이콘만 (애플 툴바와 같은 감각 — 2026-09-02 사용자 요청). 터치 영역은
         // contentShape로 셀 전체를 잡는다 (.plain은 라벨의 불투명 픽셀만 히트 테스트한다).
         Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 20, weight: .medium))
+            toolGlyph(glyph)
                 .foregroundStyle(theme.keyText.opacity(0.85))
                 .frame(maxWidth: .infinity, minHeight: 38)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
+        .accessibilityValue(value ?? "")
+        .accessibilityHint(hint ?? "")
+    }
+
+    /// 도구 버튼 모양 — 기호 하나는 20pt medium, 한 손 키보드 가운데는 안쪽 삼각형 둘 사이에 키보드(`OneHandedToolIcon.MiddleGlyph`)
+    @ViewBuilder
+    private func toolGlyph(_ glyph: ToolGlyph) -> some View {
+        switch glyph {
+        case .symbol(let name):
+            Image(systemName: name)
+                .font(.system(size: 20, weight: .medium))
+        case .keyboardBetweenInwardArrows:
+            let metrics = OneHandedToolIcon.MiddleGlyph.self
+            HStack(spacing: metrics.spacing) {
+                Image(systemName: metrics.leadingArrow)
+                    .font(.system(size: metrics.arrowSize, weight: .medium))
+                Image(systemName: metrics.keyboard)
+                    .font(.system(size: metrics.keyboardSize, weight: .medium))
+                Image(systemName: metrics.trailingArrow)
+                    .font(.system(size: metrics.arrowSize, weight: .medium))
+            }
+        }
     }
 }
 

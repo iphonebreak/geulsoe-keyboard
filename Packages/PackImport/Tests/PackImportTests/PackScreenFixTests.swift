@@ -3,7 +3,7 @@ import Testing
 import TadakDomain
 @testable import PackImport
 
-// 외부 채움글 1-c — 1~3단계 화면 확인 지적(`docs/release/verify-ext-1c-screen.md` 9·10절) 중 패키지가 정하는 것을 고정한다.
+// 외부 채움글 1-c — 1~3단계 화면 확인 지적(`docs/v1.3.0/release/verify-ext-1c-screen.md` 9·10절) 중 패키지가 정하는 것을 고정한다.
 // S-3 가림 설명의 범위 · S-4 표시 숫자 한 함수(천 단위 쉼표) · O-1 사용법 예시는 지금 뜨는 단축어부터 · O-2 목록 손상 동안 절 풋터 ·
 // O-4 편집 시트 안 알림은 「확인」만(친 내용을 잃지 않게). S-1(복구 확인 → 알림)·S-2(추가 줄 활성)는 화면 코드라 화면 확인 목록에 둔다.
 

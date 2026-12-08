@@ -7,7 +7,7 @@ import TadakDomain
 /// 키(한글 단어) UTF-8 바이트 순으로 정렬된 인덱스를 이진 탐색해 **정확 일치** 한 항목을 찾는다.
 /// 파일은 mmap(`.mappedIfSafe`) — 조회가 닿는 페이지만 물리 메모리에 올라온다(전체 약 94KiB, PDR 2-7절).
 /// 포맷·생성: `tools/convert_emoji.py` (헤더 16B + 엔트리 16B×N + 키/값 UTF-8 블롭, 값 구분자 U+001F).
-/// 근거: `docs/design-reviews/emoji-data-import.md`
+/// 근거: `docs/v1.3.0/design-reviews/emoji-data-import.md`
 public struct BundledEmojiAnnotationIndex: EmojiAnnotationIndex {
 
     private static let headerSize = 16

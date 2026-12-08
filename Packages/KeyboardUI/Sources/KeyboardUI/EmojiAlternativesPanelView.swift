@@ -3,7 +3,7 @@ import SwiftUI
 import KeyboardCore
 import TadakDomain
 
-/// 이모지 고르는 패널(v1.5.0, PDR `docs/design-reviews/emoji-chip-alternatives.md`) — 이모지 칩을 길게(450ms) 눌러
+/// 이모지 고르는 패널(v1.5.0, PDR `docs/v1.5.0/design-reviews/emoji-chip-alternatives.md`) — 이모지 칩을 길게(450ms) 눌러
 /// **무장하는 순간** 자판 자리를 대신한다(채움글 후보 패널 U7과 같은 손동작·같은 자리).
 ///
 /// ```

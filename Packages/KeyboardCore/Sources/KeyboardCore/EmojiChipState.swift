@@ -1,5 +1,5 @@
 /// 이모지 칩의 상태 — 뽑기(`EmojiDraw`, D9)와 탭 뒤 억제(Q10)를 한곳에 쥔다
-/// (PDR `docs/design-reviews/emoji-word-suggestion.md` 1-2절·3-2절, 검증 ⑤-2a 참고 2).
+/// (PDR `docs/v1.3.0/design-reviews/emoji-word-suggestion.md` 1-2절·3-2절, 검증 ⑤-2a 참고 2).
 ///
 /// 조립 지점은 추천단어 줄을 다시 계산할 때마다 `emoji(for:resolver:isUserEdit:)`를 부르고,
 /// 결과를 `WordSuggestionCandidate.row(words:emoji:sourceWord:)`에 넘긴다.

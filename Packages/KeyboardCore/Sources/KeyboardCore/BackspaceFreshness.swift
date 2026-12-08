@@ -1,6 +1,6 @@
 import Foundation
 
-/// ⌫ 단어 단계의 문맥 신선성 판정(PDR `docs/design-reviews/backspace-word-acceleration.md` 3-3).
+/// ⌫ 단어 단계의 문맥 신선성 판정(PDR `docs/v1.3.2/design-reviews/backspace-word-acceleration.md` 3-3).
 ///
 /// 사슬 S = (직전 문맥, 직전에 지운 글자 수 k). `신선(C)` ⇔ ① C가 「직전 문맥에서 k자 뺀 것」(끝 64자)으로 끝난다
 /// ∧ ② k = 0이거나 C가 직전 문맥과 다르다(지웠는데 그대로면 호스트가 아직 반영하지 않은 낡은 값).
