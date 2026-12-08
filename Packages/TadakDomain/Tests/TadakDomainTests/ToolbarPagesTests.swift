@@ -19,10 +19,10 @@ struct ToolbarPagesTests {
                            keypadPositionAvailable: oneHandedAvailable)
     }
 
-    /// 한 손 키보드를 켠 사용자 — 기본은 꺼짐이라(2026-12-08 사장님 결정) 2페이지를 보려면 켠다
+    /// 한 손 키보드를 켠 사용자 — 기본은 꺼짐이라(2026-12-08 사장님 결정) 2페이지를 보려면 켠다. 구절 찾기는 기본대로 꺼짐
     private var oneHandedOn: KeyboardSettings {
         var settings = KeyboardSettings.default
-        settings.disabledTools = []
+        settings.disabledTools = [.bibleSearch]
         return settings
     }
 
@@ -35,8 +35,9 @@ struct ToolbarPagesTests {
     @Test("★ 새 설치는 한 손 키보드가 툴바에 없다 — 2페이지가 없어 넘김도 없다 (2026-12-08 사장님 결정)")
     func defaultHasNoOneHanded() {
         let fresh = KeyboardSettings()
-        #expect(fresh.disabledTools == [.oneHanded])
-        #expect(KeyboardSettings.defaultDisabledTools == [.oneHanded])
+        // 구절 찾기도 기본 꺼짐(2026-12-08 사장님 결정 「기본적으로 도구에서는 빠져있도록 하자」)
+        #expect(fresh.disabledTools == [.bibleSearch, .oneHanded])
+        #expect(KeyboardSettings.defaultDisabledTools == [.bibleSearch, .oneHanded])
         let keyboard = pages(fresh)
         #expect(keyboard.count == 1)
         #expect(!keyboard.flatMap { $0 }.contains(.oneHanded))
@@ -63,7 +64,8 @@ struct ToolbarPagesTests {
     @Test("1.4.x 저장분의 다른 꺼짐은 그대로 두고 한 손 키보드만 뒤에 더한다")
     func legacyKeepsOtherDisabled() throws {
         let saved = try decode(#"{"disabledTools":["emoji","clipboard"],"toolOrderMigratedV101":true}"#)
-        #expect(saved.disabledTools == [.emoji, .clipboard, .oneHanded])
+        // 구절 찾기 스위치가 꺼진(키 없음) 1.4.x 저장분이라 구절 찾기도 함께 빠진다
+        #expect(saved.disabledTools == [.emoji, .clipboard, .bibleSearch, .oneHanded])
     }
 
     @Test("1.5.0 개발 빌드 저장분(2페이지 키가 있음)은 그대로 — 2페이지 한 손 키보드가 남는다")
@@ -106,12 +108,12 @@ struct ToolbarPagesTests {
 
     // MARK: 키보드 — 보이는 도구가 있는 페이지만(옛 구조에서 만든 칸)
 
-    @Test("기본값 — 1페이지 다섯과 접힌 구절 찾기 빈칸 한 페이지뿐(한 손 키보드 꺼짐), 켜면 2페이지 첫 칸")
+    @Test("기본값 — 1페이지 다섯과 빈칸 한 페이지뿐(구절 찾기·한 손 키보드 꺼짐), 켜면 제 자리")
     func defaultPages() {
         #expect(pages(.default) == [[.cursorLeft, .cursorRight, .clipboard, .emoji, .dismiss, nil]])
-        // 구절 찾기를 켜면 단어가 없어도 1페이지 제 칸에(2026-12-07 — 늘 보임)
+        // 구절 찾기를 툴바에 두면(꺼짐 목록에서 빼면) 기능 스위치와 무관하게 1페이지 제 칸에(2026-12-08)
         var bible = KeyboardSettings.default
-        bible.bibleSearchEnabled = true
+        bible.disabledTools = [.oneHanded]
         #expect(pages(bible) == [[.cursorLeft, .cursorRight, .clipboard, .emoji, .bibleSearch, .dismiss]])
         // 한 손 키보드를 켜면 옛 구조(`defaultSecondPageTools`)대로 2페이지 첫 칸
         #expect(pages(oneHandedOn) == [[.cursorLeft, .cursorRight, .clipboard, .emoji, .dismiss, nil],
@@ -122,13 +124,14 @@ struct ToolbarPagesTests {
     func emptySecondPageIsDropped() {
         #expect(pages(oneHandedOn, oneHandedAvailable: false) == [[.cursorLeft, .cursorRight, .clipboard, .emoji, .dismiss, nil]])
         var off = oneHandedOn
-        off.disabledTools = [.oneHanded]
+        off.disabledTools = [.bibleSearch, .oneHanded]
         #expect(pages(off).count == 1)
     }
 
     @Test("★ 옛 구조에서 2페이지가 넘치면 남은 도구는 1페이지 첫 빈칸으로")
     func overflowingSecondPage() {
         var settings = oneHandedOn
+        settings.disabledTools = []
         settings.secondPageTools = ToolbarTool.allCases
         #expect(settings.effectiveToolSlots.pages[1] == [.cursorLeft, .cursorRight, .clipboard, .emoji, .bibleSearch, .oneHanded])
         #expect(settings.effectiveToolSlots.pages[0] == [.dismiss, nil, nil, nil, nil, nil])
@@ -145,7 +148,7 @@ struct ToolbarPagesTests {
     func fullAccessFolds() {
         var settings = oneHandedOn
         settings.secondPageTools = [.clipboard, .bibleSearch, .oneHanded]
-        settings.bibleSearchEnabled = true
+        settings.disabledTools = []
         #expect(pages(settings, fullAccess: false)
                 == [[.cursorLeft, .cursorRight, .emoji, .dismiss, nil, nil], [.bibleSearch, .oneHanded, nil, nil, nil, nil]])
         #expect(pages(settings, fullAccess: true)
@@ -170,10 +173,10 @@ struct ToolbarPagesTests {
         moved.toolSlots = ToolbarSlots(pages: [[.dismiss, nil, .emoji], [.cursorLeft, .cursorRight, .clipboard]])
         #expect(pages(moved.withDefaultToolOrder()) == [[.cursorLeft, .cursorRight, .clipboard, .emoji, .dismiss, nil]])
         var on = moved
-        on.disabledTools = []
+        on.disabledTools = [.bibleSearch]
         on.toolSlots = ToolbarSlots(pages: [[.oneHanded, .dismiss, nil, .emoji], [.cursorLeft, .cursorRight, .clipboard]])
         let reset = on.withDefaultToolOrder()
-        #expect(reset.disabledTools.isEmpty)
+        #expect(reset.disabledTools == [.bibleSearch])
         #expect(pages(reset) == [[.cursorLeft, .cursorRight, .clipboard, .emoji, .dismiss, nil],
                                  [.oneHanded, nil, nil, nil, nil, nil]])
     }

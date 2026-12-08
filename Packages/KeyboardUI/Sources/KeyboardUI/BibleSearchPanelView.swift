@@ -39,11 +39,11 @@ struct BibleSearchPanelView: View {
 
     let query: String
     let rows: [BibleSearchRow]
-    /// 단어 없음 판(2026-12-07 사장님 결정 — 단어 없이 구절 찾기 도구를 누르면 열린다).
-    /// 참이면 책 필터·결과 목록 없이 가운데에 '단어를 찾을 수 없어요'(`BibleSearchText.noWordNotice`)만 그린다 —
+    /// 무엇을 그리나(`BibleSearchPanelContent`). 안내 판(단어 없음 2026-12-07·꺼짐 2026-12-08)이면 책 필터·결과 목록 없이
+    /// 가운데에 안내 줄(`messageLines` — 단어 없음 한 줄, 꺼짐 두 줄)만 그린다 —
     /// 모양은 클립보드 판의 빈 상태와 같다(`ClipboardPanelView` 빈 상태: 위아래 Spacer, 14pt, 가운데 정렬, 글자 색 0.6).
     /// 아래 '돌아가기' 막대는 결과 판과 같다(같은 `onClose` — 도구 토글).
-    var showsNoWord: Bool = false
+    var content: BibleSearchPanelContent = .results
     let theme: ResolvedTheme
     /// 구절 탭 — 조립 지점이 기존 `insertSnippet` 경로로 넣는다(꼬리 정합·학습 차단이 딸려 온다).
     let onRowTap: (BibleSearchRow) -> Void
@@ -84,8 +84,8 @@ struct BibleSearchPanelView: View {
 
     private func body(rowMinHeight: CGFloat, previewFit: BibleVersePreview.Fit) -> some View {
         VStack(spacing: 4) {
-            if showsNoWord {
-                noWordMessage
+            if let lines = content.messageLines {
+                message(lines)
             } else {
                 bookFilterBar
                 Divider().overlay(theme.keyText.opacity(0.15))
@@ -99,17 +99,25 @@ struct BibleSearchPanelView: View {
         .padding(.horizontal, 4)
     }
 
-    // MARK: - 단어 없음 (2026-12-07)
+    // MARK: - 안내 판 — 단어 없음 (2026-12-07)·꺼짐 (2026-12-08)
 
-    /// 판 가운데 한 줄 — 클립보드 판의 빈 상태와 같은 모양이다(`ClipboardPanelView`).
-    /// 접근성 트리에 그대로 둔다 — 판이 열릴 때 조립 지점이 같은 문장을 알림으로 읽어 주고, 그 뒤에도 손가락으로 짚어 다시 들을 수 있다.
+    /// 판 가운데 안내 — 클립보드 판의 빈 상태와 같은 모양이다(`ClipboardPanelView`). 줄마다 `Text` 하나, 줄 사이 4pt.
+    /// 줄을 `\n`으로 이은 `Text` 하나로 두지 않는 이유: 좁은 화면에서 긴 둘째 줄이 접혀도 「첫 줄 = 무엇이 꺼졌나, 둘째 줄 = 어디서 켜나」의
+    /// 경계가 흐려지지 않게. 접근성 트리에 그대로 둔다 — 판이 열릴 때 조립 지점이 같은 문장을 알림으로 읽어 주고
+    /// (`BibleSearchPanelContent.announcement`), 그 뒤에도 손가락으로 짚어 다시 들을 수 있다(두 줄은 한 요소로 묶어 이어 읽힌다).
     @ViewBuilder
-    private var noWordMessage: some View {
+    private func message(_ lines: [String]) -> some View {
         Spacer()
-        Text(BibleSearchText.noWordNotice)
-            .font(.system(size: 14))
-            .multilineTextAlignment(.center)
-            .foregroundStyle(theme.keyText.opacity(0.6))
+        VStack(spacing: 4) {
+            ForEach(lines, id: \.self) { line in
+                Text(line)
+                    .font(.system(size: 14))
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(theme.keyText.opacity(0.6))
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
         Spacer()
     }
 

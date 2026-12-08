@@ -262,7 +262,7 @@ public struct KeyboardRootView: View {
                 BibleSearchPanelView(
                     query: state.bibleSearchQuery,
                     rows: state.bibleSearchRows,
-                    showsNoWord: state.bibleSearchShowsNoWord,
+                    content: state.bibleSearchPanelContent,
                     theme: theme,
                     onRowTap: onBibleRowTap,
                     onClose: onBibleBadgeTap   // 토글 — 조립 지점이 패널을 닫는다
@@ -837,9 +837,9 @@ struct SuggestionToolbar: View {
     ///
     /// ## ★ 개수가 없으면 아이콘으로 (2026-12-07 사장님 결정 — 늘 보임)
     ///
-    /// 구절 찾기를 켜 두면 칸이 늘 있다(`KeyboardSettings.toolPages`). 단어가 잡혀 개수가 있으면 배지,
+    /// 구절 찾기를 툴바에 두면 칸이 늘 있다(`KeyboardSettings.toolPages` — 2026-12-08부터 기능이 꺼져 있어도). 단어가 잡혀 개수가 있으면 배지,
     /// 없으면 다른 도구처럼 아이콘만 그린다. 누름은 **같은 콜백**이고 할 일은 조립 지점이 `BibleSearchToolTap`으로 가른다
-    /// (개수 없음 = 자판 자리에 단어 없음 판, 가운데 '단어를 찾을 수 없어요').
+    /// (개수 없음 = 자판 자리에 단어 없음 판, 기능 꺼짐 = 꺼짐 판).
     @ViewBuilder
     private var bibleBadgeCell: some View {
         if let count = state.bibleMatchCount, let onBibleBadgeTap {

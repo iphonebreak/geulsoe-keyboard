@@ -152,17 +152,6 @@ struct ToolbarSlotsTests {
         #expect(folded.pages[1] == [nil, nil, nil, nil, nil, nil])
     }
 
-    @Test("되꽂기 — 원래 칸 번호에 넣고 페이지 끝 빈칸 하나를 지운다, 끝 칸이 차 있으면 못 넣는다")
-    func restoring() {
-        let shown = slots([.cursorLeft, .cursorRight, .clipboard, .emoji, .dismiss, nil])
-        let back = shown.restoring(.bibleSearch, at: Position(page: 0, index: 4))
-        #expect(back.pages[0] == [.cursorLeft, .cursorRight, .clipboard, .emoji, .bibleSearch, .dismiss])
-        // 되꽂은 배치를 다시 접으면 보이던 그대로
-        #expect(back.collapsing { $0 == .bibleSearch } == shown)
-        let lastTaken = slots([.cursorLeft, .cursorRight, .clipboard, .emoji, nil, .dismiss])
-        #expect(lastTaken.restoring(.bibleSearch, at: Position(page: 0, index: 4)) == lastTaken)
-    }
-
     // MARK: 저장 형식
 
     @Test("JSON은 문자열 12개(빈칸은 빈 문자열) — 왕복")
@@ -183,15 +172,16 @@ struct ToolbarSlotsTests {
 
     // MARK: 설정 — 옛 저장분에서 만든 칸
 
-    @Test("★ 새 설치 — 1페이지 여섯 도구가 앞 칸부터, 2페이지는 비어 있다(한 손 키보드 기본 꺼짐, 2026-12-08)")
+    @Test("★ 새 설치 — 1페이지 다섯 도구가 앞 칸부터, 2페이지는 비어 있다(구절 찾기·한 손 키보드 기본 꺼짐, 2026-12-08)")
     func defaultSlots() {
         let s = KeyboardSettings.default
         #expect(s.toolSlots == nil)
-        #expect(s.effectiveToolSlots.pages[0] == [.cursorLeft, .cursorRight, .clipboard, .emoji, .bibleSearch, .dismiss])
+        #expect(s.effectiveToolSlots.pages[0] == [.cursorLeft, .cursorRight, .clipboard, .emoji, .dismiss, nil])
         #expect(s.effectiveToolSlots.pages[1] == [nil, nil, nil, nil, nil, nil])
-        // 켜면 2페이지 첫 칸
+        // 켜면 제 자리 — 구절 찾기는 이모지 뒤, 한 손 키보드는 2페이지 첫 칸
         var on = s
         on.disabledTools = []
+        #expect(on.effectiveToolSlots.pages[0] == [.cursorLeft, .cursorRight, .clipboard, .emoji, .bibleSearch, .dismiss])
         #expect(on.effectiveToolSlots.pages[1] == [.oneHanded, nil, nil, nil, nil, nil])
     }
 
@@ -199,11 +189,12 @@ struct ToolbarSlotsTests {
     func legacySlots() throws {
         let saved = try decode("""
         {"toolOrder":["dismiss","emoji","bibleSearch","cursorLeft","cursorRight","clipboard"],
-         "disabledTools":["clipboard"],"toolOrderMigratedV101":true,"bibleSearchInToolOrderMigrated":true}
+         "disabledTools":["clipboard"],"toolOrderMigratedV101":true,"bibleSearchInToolOrderMigrated":true,
+         "bibleSearchEnabled":true}
         """)
         #expect(saved.toolSlots == nil)
         #expect(saved.effectiveToolSlots.pages[0] == [.dismiss, .emoji, .bibleSearch, .cursorLeft, .cursorRight, nil])
-        // 1.4.x 저장분이라 한 손 키보드는 꺼짐 — 2페이지는 비어 있다(2026-12-08 사장님 결정)
+        // 1.4.x 저장분이라 한 손 키보드는 꺼짐 — 2페이지는 비어 있다(2026-12-08 사장님 결정). 구절 찾기는 스위치가 켜져 있어 남는다
         #expect(saved.disabledTools == [.clipboard, .oneHanded])
         #expect(saved.effectiveToolSlots.pages[1] == [nil, nil, nil, nil, nil, nil])
     }
@@ -228,7 +219,7 @@ struct ToolbarSlotsTests {
     func normalization() {
         var settings = KeyboardSettings.default
         settings.toolSlots = slots([.cursorLeft, .emoji, nil, .dismiss], [.oneHanded])
-        settings.disabledTools = [.emoji]
+        settings.disabledTools = [.emoji]   // 구절 찾기는 꺼짐 목록에 없다 — 켜진 도구로 친다
         let s = settings.effectiveToolSlots
         // 이모지는 꺼져 칸을 비우고, 빠진 오른쪽 커서·클립보드·구절 찾기는 1페이지 첫 빈칸부터
         #expect(s.pages[0] == [.cursorLeft, .cursorRight, .clipboard, .dismiss, .bibleSearch, nil])
@@ -237,13 +228,13 @@ struct ToolbarSlotsTests {
 
     // MARK: 키보드 페이지
 
-    @Test("★ 키보드 — 6칸, 꺼진 구절 찾기 칸은 접히고 끝에 빈칸")
+    @Test("★ 키보드 — 6칸, 툴바에 둔 구절 찾기는 비밀번호 칸에서만 접히고 끝에 빈칸")
     func keyboardDefault() {
-        // 한 손 키보드는 기본 꺼짐이라 한 페이지뿐(2026-12-08 사장님 결정)
+        // 구절 찾기·한 손 키보드는 기본 꺼짐이라 한 페이지뿐(2026-12-08 사장님 결정)
         #expect(pages(.default) == [[.cursorLeft, .cursorRight, .clipboard, .emoji, .dismiss, nil]])
         var bible = KeyboardSettings.default
-        bible.bibleSearchEnabled = true
-        // 켜 두면 단어가 없어도 제 칸에 보인다(2026-12-07 — 개수는 배지로 그릴지만 정한다)
+        bible.disabledTools = [.oneHanded]
+        // 툴바에 두면 기능 스위치가 꺼져 있어도 제 칸에 보인다(2026-12-08 — 누르면 꺼짐 판)
         #expect(pages(bible)[0] == [.cursorLeft, .cursorRight, .clipboard, .emoji, .bibleSearch, .dismiss])
         // 비밀번호 칸에서는 접힌다
         #expect(bible.toolPages(hasFullAccess: true, isSecureTextEntry: true, keypadPositionAvailable: true)[0]
@@ -253,9 +244,9 @@ struct ToolbarSlotsTests {
     @Test("★ 키보드 — 사용자가 비운 칸은 그대로, 전체 접근 없는 클립보드 칸은 접힌다")
     func keyboardKeepsUserGaps() {
         var settings = KeyboardSettings.default
-        // 오른쪽 커서는 꺼 두고(칸 없음), 꺼진 구절 찾기는 2페이지 끝 칸 — 둘 다 키보드에 안 보인다
+        // 오른쪽 커서와 구절 찾기는 꺼 두었다 — 칸에 있어도 빈칸이 되고 키보드에 안 보인다
         settings.toolSlots = slots([.cursorLeft, nil, .clipboard, nil, .emoji, .dismiss], [nil, nil, .oneHanded, .bibleSearch])
-        settings.disabledTools = [.cursorRight]
+        settings.disabledTools = [.cursorRight, .bibleSearch]
         #expect(pages(settings) == [[.cursorLeft, nil, .clipboard, nil, .emoji, .dismiss],
                                     [nil, nil, .oneHanded, nil, nil, nil]])
         #expect(pages(settings, fullAccess: false)[0] == [.cursorLeft, nil, nil, .emoji, .dismiss, nil])
@@ -266,7 +257,7 @@ struct ToolbarSlotsTests {
         #expect(pages(.default, oneHandedAvailable: false) == [[.cursorLeft, .cursorRight, .clipboard, .emoji, .dismiss, nil]])
         var onlySecond = KeyboardSettings.default
         onlySecond.toolSlots = slots([.bibleSearch], [nil, .emoji])
-        onlySecond.disabledTools = [.cursorLeft, .cursorRight, .clipboard, .oneHanded, .dismiss]
+        onlySecond.disabledTools = [.cursorLeft, .cursorRight, .clipboard, .bibleSearch, .oneHanded, .dismiss]
         #expect(pages(onlySecond) == [[nil, .emoji, nil, nil, nil, nil]])
         var none = KeyboardSettings.default
         none.disabledTools = ToolbarTool.allCases
@@ -276,7 +267,7 @@ struct ToolbarSlotsTests {
     @Test("visibleTools는 키보드 칸의 도구를 순서대로 편 것")
     func visibleToolsFlattenPages() {
         var settings = KeyboardSettings.default
-        settings.disabledTools = []
+        settings.disabledTools = [.bibleSearch]
         settings.toolSlots = slots([.dismiss, nil, .emoji], [.clipboard, .oneHanded])
         for fullAccess in [true, false] {
             for available in [true, false] {

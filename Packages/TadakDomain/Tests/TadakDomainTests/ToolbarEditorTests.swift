@@ -4,20 +4,21 @@ import Testing
 
 /// 설정 앱 도구 편집 — 네이버식 고정 칸(v1.5.0, 2026-12-07 사장님 결정, PDR `toolbar-pages.md` 「네이버식 고정 칸」).
 ///
-/// 위 미리보기는 칸 배치(`toolbarEditorSlots` — 꺼진 구절 찾기만 접음), 아래 목록은 모든 도구(`toolbarEditorPalette`).
+/// 위 미리보기는 칸 배치(`toolbarEditorSlots`), 아래 목록은 모든 도구(`toolbarEditorPalette`).
 /// 넣기·옮기기·빼기는 칸 배치를 고쳐 `withToolbarEditorSlots` 하나로 저장한다 — 앱 화면이 부르는 바로 그 함수다.
+/// 2026-12-08부터 구절 찾기도 다른 도구와 같다(꺼짐 목록 `disabledTools`로 넣고 뺀다 — `BibleSearchToolEditorTests`).
 @Suite("설정 앱 도구 편집 — 고정 칸 넣고 빼기")
 struct ToolbarEditorTests {
 
     private typealias Position = ToolbarSlotPosition
 
-    /// 기본 — 1페이지 [◀ ▶ 클립 이모지 (구절 찾기) 내리기], 2페이지 비어 있음(한 손 키보드 기본 꺼짐 — 2026-12-08 사장님 결정)
+    /// 기본 — 1페이지 [◀ ▶ 클립 이모지 내리기 _], 2페이지 비어 있음(구절 찾기·한 손 키보드 기본 꺼짐 — 2026-12-08 사장님 결정)
     private let base = KeyboardSettings.default
 
-    /// 한 손 키보드를 켜 2페이지 첫 칸에 둔 사용자 — 2페이지에서 옮기는 시험용
+    /// 한 손 키보드를 켜 2페이지 첫 칸에 둔 사용자 — 2페이지에서 옮기는 시험용(구절 찾기는 기본대로 꺼짐)
     private var twoPages: KeyboardSettings {
         var settings = base
-        settings.disabledTools = []
+        settings.disabledTools = [.bibleSearch]
         return settings
     }
 
@@ -32,48 +33,52 @@ struct ToolbarEditorTests {
 
     // MARK: 보이는 것
 
-    @Test("미리보기 — 꺼진 구절 찾기 칸은 접히고, 꺼진 도구는 칸이 없다")
+    @Test("미리보기 — 꺼진 도구는 칸이 없다(기본은 구절 찾기·한 손 키보드 꺼짐)")
     func previewSlots() {
         #expect(base.toolbarEditorSlots().pages == [[.cursorLeft, .cursorRight, .clipboard, .emoji, .dismiss, nil],
                                                     [nil, nil, nil, nil, nil, nil]])
         #expect(twoPages.toolbarEditorSlots().pages[1] == [.oneHanded, nil, nil, nil, nil, nil])
         var off = base
-        off.disabledTools = [.emoji]
+        off.disabledTools.append(.emoji)
         #expect(off.toolbarEditorSlots().pages[0] == [.cursorLeft, .cursorRight, .clipboard, .dismiss, nil, nil])
     }
 
-    @Test("구절 찾기가 켜져 있으면 미리보기 제 칸에 보인다")
-    func previewShowsBibleWhenOn() {
-        var on = base
-        on.bibleSearchEnabled = true
-        #expect(on.toolbarEditorSlots().pages[0] == [.cursorLeft, .cursorRight, .clipboard, .emoji, .bibleSearch, .dismiss])
+    @Test("구절 찾기를 툴바에 두면 기능 스위치와 무관하게 미리보기 제 칸에 보인다")
+    func previewShowsPlacedBible() {
+        var placed = base
+        placed.disabledTools = [.oneHanded]
+        #expect(placed.bibleSearchEnabled == false)
+        #expect(placed.toolbarEditorSlots().pages[0] == [.cursorLeft, .cursorRight, .clipboard, .emoji, .bibleSearch, .dismiss])
     }
 
-    @Test("목록은 저장 순서와 무관하게 늘 같은 순서 — 구절 찾기는 켜졌을 때만")
+    @Test("목록은 저장 순서와 무관하게 늘 같은 순서 — 모든 도구(구절 찾기 포함)")
     func palette() {
         var moved = base
         moved.toolSlots = ToolbarSlots(pages: [[.dismiss, nil, .emoji], [.cursorLeft]])
-        #expect(moved.toolbarEditorPalette() == ToolbarTool.allCases.filter { $0 != .bibleSearch })
+        #expect(moved.toolbarEditorPalette() == ToolbarTool.allCases)
         moved.bibleSearchEnabled = true
         #expect(moved.toolbarEditorPalette() == ToolbarTool.allCases)
     }
 
-    @Test("툴바에 있는가 — 끌 수 있는 도구는 disabledTools, 구절 찾기는 채움글 > 성경 스위치")
+    @Test("툴바에 있는가 — 모든 도구가 disabledTools(구절 찾기도)")
     func isOnToolbar() {
         var settings = base
         settings.disabledTools = [.clipboard]
         #expect(!settings.isOnToolbarInEditor(.clipboard))
         #expect(settings.isOnToolbarInEditor(.emoji))
-        #expect(!settings.isOnToolbarInEditor(.bibleSearch))
-        settings.bibleSearchEnabled = true
         #expect(settings.isOnToolbarInEditor(.bibleSearch))
+        settings.disabledTools = [.bibleSearch]
+        settings.bibleSearchEnabled = true
+        #expect(!settings.isOnToolbarInEditor(.bibleSearch))
     }
 
-    @Test("★ 기본 — 한 손 키보드는 아래 목록에 있고 툴바에는 없다(흐리지 않음)")
-    func oneHandedInPaletteByDefault() {
-        #expect(base.toolbarEditorPalette().contains(.oneHanded))
-        #expect(!base.isOnToolbarInEditor(.oneHanded))
-        #expect(base.toolbarEditorSlots().position(of: .oneHanded) == nil)
+    @Test("★ 기본 — 한 손 키보드·구절 찾기는 아래 목록에 있고 툴바에는 없다(흐리지 않음)")
+    func offToolsInPaletteByDefault() {
+        for tool in [ToolbarTool.oneHanded, .bibleSearch] {
+            #expect(base.toolbarEditorPalette().contains(tool))
+            #expect(!base.isOnToolbarInEditor(tool))
+            #expect(base.toolbarEditorSlots().position(of: tool) == nil)
+        }
     }
 
     @Test("★ 목록의 한 손 키보드를 칸에 놓으면 저장 뒤 키보드 툴바에 나온다", arguments: [
@@ -98,7 +103,7 @@ struct ToolbarEditorTests {
     @Test("★ 빼기 — 꺼지고(disabledTools) 그 칸은 빈칸으로 남는다, 키보드도 같은 칸")
     func remove() throws {
         let edited = try edit(base) { $0.removing(.emoji) }
-        #expect(edited.disabledTools == [.oneHanded, .emoji])
+        #expect(edited.disabledTools == [.bibleSearch, .oneHanded, .emoji])
         #expect(edited.toolbarEditorSlots().pages[0] == [.cursorLeft, .cursorRight, .clipboard, nil, .dismiss, nil])
         #expect(keyboardPages(edited)[0] == [.cursorLeft, .cursorRight, .clipboard, nil, .dismiss, nil])
     }
@@ -106,9 +111,9 @@ struct ToolbarEditorTests {
     @Test("★ 빈칸에 넣기 — 켜지고 그 칸에 보인다(사용자가 비운 칸은 그대로)")
     func placeOnBlank() throws {
         var off = base
-        off.disabledTools = [.emoji]
+        off.disabledTools.append(.emoji)
         let edited = try edit(off) { $0.placing(.emoji, at: Position(page: 0, index: 5)) }
-        #expect(edited.disabledTools.isEmpty)
+        #expect(edited.disabledTools == [.bibleSearch, .oneHanded])
         #expect(edited.toolbarEditorSlots().pages[0] == [.cursorLeft, .cursorRight, .clipboard, .dismiss, nil, .emoji])
         #expect(keyboardPages(edited)[0] == [.cursorLeft, .cursorRight, .clipboard, .dismiss, nil, .emoji])
     }
@@ -116,7 +121,7 @@ struct ToolbarEditorTests {
     @Test("★ 차 있는 칸에 넣기 — 뒤 도구가 빈칸까지 밀린다")
     func placePushes() throws {
         var off = base
-        off.disabledTools = [.emoji]
+        off.disabledTools.append(.emoji)
         let edited = try edit(off) { $0.placing(.emoji, at: Position(page: 0, index: 1)) }
         #expect(edited.toolbarEditorSlots().pages[0] == [.cursorLeft, .emoji, .cursorRight, .clipboard, .dismiss, nil])
     }
@@ -127,16 +132,16 @@ struct ToolbarEditorTests {
         #expect(edited.toolbarEditorSlots().pages == [[.cursorLeft, .cursorRight, .clipboard, .emoji, .dismiss, .oneHanded],
                                                       [nil, nil, nil, nil, nil, nil]])
         #expect(keyboardPages(edited).count == 1)
-        // 1페이지가 꽉 차 꺼진 구절 찾기는 2페이지 끝 칸으로 밀려났다(접혀 보이지 않는다)
-        #expect(edited.secondPageTools == [.bibleSearch])
+        // 꺼진 구절 찾기는 칸을 갖지 않는다(2026-12-08 — 예전에는 접힌 채 2페이지 끝 칸으로 밀려났다)
+        #expect(edited.secondPageTools == [])
     }
 
     @Test("이미 꺼져 있던 도구의 순서는 지키고 새로 뺀 것은 뒤에 붙는다")
     func disabledOrder() throws {
         var settings = base
-        settings.disabledTools = [.dismiss, .clipboard]
+        settings.disabledTools = [.dismiss, .clipboard, .bibleSearch]
         let edited = try edit(settings) { $0.removing(.cursorLeft) }
-        #expect(edited.disabledTools == [.dismiss, .clipboard, .cursorLeft])
+        #expect(edited.disabledTools == [.dismiss, .clipboard, .bibleSearch, .cursorLeft])
     }
 
     @Test("배치가 그대로면 값도 그대로 — 불필요한 저장·키보드 재로드가 없다")
@@ -144,42 +149,10 @@ struct ToolbarEditorTests {
         #expect(base.withToolbarEditorSlots(base.toolbarEditorSlots()) == base)
     }
 
-    @Test("★ 꺼져 접힌 구절 찾기는 편집해도 원래 칸을 지킨다 — 켜면 그 칸에")
-    func hiddenBibleKeepsSlot() throws {
-        let edited = try edit(base) { $0.placing(.dismiss, at: Position(page: 0, index: 0)) }
-        #expect(edited.toolbarEditorSlots().pages[0] == [.dismiss, .cursorLeft, .cursorRight, .clipboard, .emoji, nil])
-        // 원래 칸 **번호**(4번)를 지킨다 — 이웃(이모지 앞)이 아니다. 옛 한 줄 순서 때의 계약과 같다
-        #expect(edited.effectiveToolSlots.position(of: .bibleSearch) == Position(page: 0, index: 4))
-        var on = edited
-        on.bibleSearchEnabled = true
-        #expect(on.toolbarEditorSlots().pages[0] == [.dismiss, .cursorLeft, .cursorRight, .clipboard, .bibleSearch, .emoji])
-        #expect(!edited.disabledTools.contains(.bibleSearch))
-    }
-
-    @Test("★ 원래 페이지 끝 칸까지 차면 꺼진 구절 찾기는 다른 페이지 끝 칸으로 — 보이는 배치는 그대로")
-    func hiddenBibleBumpedKeepsDisplay() throws {
-        var off = base
-        off.disabledTools = [.emoji]
-        // 사용자가 이모지를 1페이지 마지막 칸에 놓아 4번 칸을 비워 둔다
-        let edited = try edit(off) { $0.placing(.emoji, at: Position(page: 0, index: 5)) }
-        #expect(edited.toolbarEditorSlots().pages[0] == [.cursorLeft, .cursorRight, .clipboard, .dismiss, nil, .emoji])
-        #expect(edited.effectiveToolSlots.position(of: .bibleSearch) == Position(page: 1, index: 5))
-        #expect(keyboardPages(edited)[1] == [.oneHanded, nil, nil, nil, nil, nil])
-    }
-
-    @Test("구절 찾기는 칸에서 빠져 와도 꺼지지 않는다")
-    func bibleNeverDisabled() {
-        var on = base
-        on.bibleSearchEnabled = true
-        let edited = on.withToolbarEditorSlots(on.toolbarEditorSlots().removing(.bibleSearch))
-        #expect(!edited.disabledTools.contains(.bibleSearch))
-        #expect(edited.effectiveToolSlots.position(of: .bibleSearch) != nil)
-    }
-
-    @Test("켜진 구절 찾기는 다른 페이지로 옮길 수 있다")
+    @Test("구절 찾기는 다른 페이지로 옮길 수 있다 — 기능 스위치가 꺼져 있어도 키보드 그 칸에")
     func moveBible() throws {
         var on = twoPages
-        on.bibleSearchEnabled = true
+        on.disabledTools = []
         let edited = try edit(on) { $0.placing(.bibleSearch, at: Position(page: 1, index: 2)) }
         #expect(edited.toolbarEditorSlots().pages[1] == [.oneHanded, nil, .bibleSearch, nil, nil, nil])
         #expect(keyboardPages(edited)[1] == [.oneHanded, nil, .bibleSearch, nil, nil, nil])
@@ -191,29 +164,28 @@ struct ToolbarEditorTests {
         for tool in slots.allTools { slots = slots.removing(tool) }
         let edited = base.withToolbarEditorSlots(slots)
         #expect(keyboardPages(edited).isEmpty)
-        #expect(Set(edited.disabledTools) == Set(ToolbarTool.allCases.filter(\.isToggleableInSettings)))
-        #expect(edited.toolbarEditorPalette().count == ToolbarTool.allCases.count - 1)
+        #expect(Set(edited.disabledTools) == Set(ToolbarTool.allCases))
+        #expect(edited.toolbarEditorPalette() == ToolbarTool.allCases)
     }
 
     @Test("★ 옛 저장 구조도 칸 순서대로 맞춘다 — 순서(toolOrder)·2페이지(secondPageTools)")
     func legacyFieldsSynced() throws {
         let edited = try edit(base) { $0.placing(.emoji, at: Position(page: 1, index: 3)) }
-        // 꺼진 구절 찾기는 원래 칸(1페이지 4번)에 되꽂혀 내리기를 한 칸 뒤로 둔다.
-        // 칸에 없는 한 손 키보드(기본 꺼짐)는 순서 끝에 붙는다
-        #expect(edited.toolOrder == [.cursorLeft, .cursorRight, .clipboard, .bibleSearch, .dismiss, .emoji, .oneHanded])
+        // 칸에 없는 꺼진 도구(구절 찾기·한 손 키보드)는 순서 끝에 붙는다
+        #expect(edited.toolOrder == [.cursorLeft, .cursorRight, .clipboard, .dismiss, .emoji, .bibleSearch, .oneHanded])
         #expect(edited.secondPageTools == [.emoji])
         let fromTwoPages = try edit(twoPages) { $0.placing(.emoji, at: Position(page: 1, index: 3)) }
-        #expect(fromTwoPages.toolOrder == [.cursorLeft, .cursorRight, .clipboard, .bibleSearch, .dismiss, .oneHanded, .emoji])
+        #expect(fromTwoPages.toolOrder == [.cursorLeft, .cursorRight, .clipboard, .dismiss, .oneHanded, .emoji, .bibleSearch])
         #expect(fromTwoPages.secondPageTools == [.oneHanded, .emoji])
     }
 
     @Test("기본 순서로 되돌리기 — 칸 배치를 비우고 켜진 도구를 앞 칸부터, 켜고 끄기는 그대로")
     func resetToDefault() throws {
         var settings = try edit(base) { $0.placing(.dismiss, at: Position(page: 1, index: 4)) }
-        settings.disabledTools = [.emoji]
+        settings.disabledTools = [.bibleSearch, .emoji]
         let reset = settings.withDefaultToolOrder()
         #expect(reset.toolSlots == nil)
-        #expect(reset.disabledTools == [.emoji])
+        #expect(reset.disabledTools == [.bibleSearch, .emoji])
         #expect(reset.toolbarEditorSlots().pages == [[.cursorLeft, .cursorRight, .clipboard, .dismiss, nil, nil],
                                                      [.oneHanded, nil, nil, nil, nil, nil]])
     }
@@ -224,7 +196,7 @@ struct ToolbarEditorTests {
         let decoded = try JSONDecoder().decode(KeyboardSettings.self, from: JSONEncoder().encode(edited))
         #expect(decoded == edited)
         #expect(decoded.toolbarEditorSlots() == edited.toolbarEditorSlots())
-        #expect(decoded.disabledTools == [.oneHanded, .clipboard])
+        #expect(decoded.disabledTools == [.bibleSearch, .oneHanded, .clipboard])
     }
 }
 

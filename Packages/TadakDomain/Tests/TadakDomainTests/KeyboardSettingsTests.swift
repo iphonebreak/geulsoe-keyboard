@@ -306,8 +306,9 @@ struct KeyboardSettingsTests {
         let decoded = try JSONDecoder().decode(KeyboardSettings.self, from: saved)
         #expect(decoded.toolOrder
                 == [.cursorLeft, .cursorRight, .clipboard, .emoji, .bibleSearch, .oneHanded, .dismiss])
-        // 1.4.x 저장분이라 한 손 키보드는 꺼짐으로 뒤에 붙는다(2026-12-08 사장님 결정)
-        #expect(decoded.disabledTools == [.emoji, .oneHanded], "끔 상태는 그대로")
+        // 1.4.x 저장분이라 한 손 키보드는 꺼짐으로 뒤에 붙는다(2026-12-08 사장님 결정).
+        // 구절 찾기 스위치가 꺼진(키 없음) 저장분이라 구절 찾기도 툴바에서 빠진다(같은 날 사장님 답)
+        #expect(decoded.disabledTools == [.emoji, .bibleSearch, .oneHanded], "끔 상태는 그대로")
     }
 
     @Test("📖 저장분 5 — v1.0.0(단일 cursor + 구 기본 순서)은 v1.0.1 전환을 거친 뒤 끼워진다")
@@ -356,16 +357,8 @@ struct KeyboardSettingsTests {
         #expect(KeyboardSettings.insertingBibleSearch(into: []) == [.bibleSearch])
     }
 
-    // MARK: - ★ 📖만 설정에서 못 끈다
-
-    @Test("★ 📖는 설정에서 끌 수 없다 — 나머지 여섯은 끌 수 있다")
-    func bibleSearchIsNotToggleable() {
-        #expect(ToolbarTool.bibleSearch.isToggleableInSettings == false)
-        #expect(ToolbarTool.allCases.filter(\.isToggleableInSettings)
-                == [.cursorLeft, .cursorRight, .clipboard, .emoji, .oneHanded, .dismiss])
-        // 일곱 중 여섯만 탭으로 꺼진다 — 스트립의 탭 가드와 접근성 값이 이 사실에 걸려 있다
-        #expect(ToolbarTool.allCases.count == 7)
-    }
+    // 「📖만 설정에서 못 끈다」(`isToggleableInSettings`)는 2026-12-08에 없앴다 — 구절 찾기도 다른 도구처럼
+    // 꺼짐 목록(`disabledTools`)으로 넣고 뺀다(`BibleSearchGateTests.swift`의 구절 찾기 칸·편집 시험).
 
     // MARK: - 한 손 키보드 도구 (v1.5.0, PDR `wide-screen-keypad.md` 14절 R1)
 
@@ -377,7 +370,6 @@ struct KeyboardSettingsTests {
         #expect(ToolbarTool.oneHanded.displayName == "한 손 키보드")
         #expect(ToolbarTool.oneHanded.symbolName == "keyboard.onehanded.left")
         #expect(ToolbarTool.oneHanded.worksWithoutFullAccess)
-        #expect(ToolbarTool.oneHanded.isToggleableInSettings)
     }
 
     @Test("★ 한 손 키보드 끼우기 — 구절 찾기 바로 뒤, 없으면 이모지 뒤 → 내리기 앞 → 맨 뒤")
@@ -423,14 +415,14 @@ struct KeyboardSettingsTests {
         // 기본은 꺼짐(2026-12-08 사장님 결정) — 편집기에서 켠 사용자 기준으로 본다
         var settings = KeyboardSettings.default
         #expect(!settings.visibleTools(hasFullAccess: true, isSecureTextEntry: false, keypadPositionAvailable: true).contains(.oneHanded))
-        settings.disabledTools = []
+        settings.disabledTools = [.bibleSearch]
         #expect(settings.visibleTools(hasFullAccess: true, isSecureTextEntry: false, keypadPositionAvailable: true).contains(.oneHanded))
         #expect(!settings.visibleTools(hasFullAccess: true, isSecureTextEntry: false, keypadPositionAvailable: false).contains(.oneHanded))
         // 전체 접근 없이도 보인다
         #expect(settings.visibleTools(hasFullAccess: false, isSecureTextEntry: false, keypadPositionAvailable: true).contains(.oneHanded))
         // 끄면 안 보인다
         var off = settings
-        off.disabledTools = [.oneHanded]
+        off.disabledTools = [.bibleSearch, .oneHanded]
         #expect(!off.visibleTools(hasFullAccess: true, isSecureTextEntry: false, keypadPositionAvailable: true).contains(.oneHanded))
         // 다른 도구는 이 값과 무관하다
         let without = settings.visibleTools(hasFullAccess: true, isSecureTextEntry: false, keypadPositionAvailable: false)
@@ -536,8 +528,8 @@ struct KeyboardSettingsTests {
         let json = #"{"disabledTools":["cursor","futureTool"],"toolOrder":["emoji","futureTool","dismiss"],"numberRowEnabled":true}"#
             .data(using: .utf8)!
         let decoded = try JSONDecoder().decode(KeyboardSettings.self, from: json)
-        // 1.4.x 저장분이라 한 손 키보드가 꺼짐으로 뒤에 붙는다(2026-12-08 사장님 결정)
-        #expect(decoded.disabledTools == [.cursorLeft, .cursorRight, .oneHanded])
+        // 1.4.x 저장분이라 한 손 키보드가 꺼짐으로 뒤에 붙는다(2026-12-08 사장님 결정). 구절 찾기 스위치가 꺼진(키 없음) 저장분이라 구절 찾기도
+        #expect(decoded.disabledTools == [.cursorLeft, .cursorRight, .bibleSearch, .oneHanded])
         #expect(decoded.orderedTools == [.emoji, .bibleSearch, .oneHanded, .dismiss, .cursorLeft, .cursorRight, .clipboard])
         #expect(decoded.numberRowEnabled == true, "한 원소가 이상해도 다른 필드는 정상 디코딩")
     }
@@ -571,8 +563,8 @@ struct KeyboardSettingsTests {
     func decodesLegacyToolsAsAllEnabled() throws {
         let legacy = #"{"enabledTools":["cursor","clipboard","emoji"]}"#.data(using: .utf8)!
         let decoded = try JSONDecoder().decode(KeyboardSettings.self, from: legacy)
-        // 한 손 키보드만 예외 — 1.4.x 저장분에서는 꺼짐(2026-12-08 사장님 결정)
-        #expect(decoded.disabledTools == [.oneHanded], "옵트아웃 기본 = 전부 켬 (dismiss 포함)")
+        // 예외 둘 — 1.4.x 저장분에서 한 손 키보드는 꺼짐, 구절 찾기는 스위치를 따른다(꺼짐, 키 없음 — 2026-12-08 사장님 결정)
+        #expect(decoded.disabledTools == [.bibleSearch, .oneHanded], "옵트아웃 기본 = 나머지 전부 켬 (dismiss 포함)")
         #expect(decoded.numberRowEnabled == false, "숫자 줄 기본 끔")
     }
 }

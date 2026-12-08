@@ -20,20 +20,14 @@ import TadakDomain
 ///
 /// **판정과 저장은 TadakDomain 함수만 거친다** — 놓으면 일어날 일·놓을 칸·끝 넘김·목록 칸 찾기는 `ToolbarPageEditorLayout`,
 /// 넣기·밀기·빼기·자리 바꾸기는 칸 배치 `ToolbarSlots`, 넘김 판정은 키보드와 같은 `ToolbarPageTurn`,
-/// 저장은 `withToolbarEditorSlots(_:)`(켜고 끄기, 꺼져 접힌 구절 찾기의 칸을 지킨다)와 조립 지점의 `withDefaultToolOrder()`.
+/// 저장은 `withToolbarEditorSlots(_:)`(칸에 있으면 켜짐, 없으면 꺼짐 — 구절 찾기도 같다)와 조립 지점의 `withDefaultToolOrder()`.
 /// 식을 여기 두면 `swift test`가 닿지 않는다.
 struct ToolbarOrderPreview: View {
 
     @Binding var settings: KeyboardSettings
-    /// ★ **여기서 못 빼는 도구를 끌어냈다** — 조립 지점(`ToolbarTab`)이 토스트로 알린다(지금은 구절 찾기 하나).
-    var onBlockedToggle: (ToolbarTool) -> Void = { _ in }
     /// ★ **빈칸이 없어 못 놓았다**(차 있는 칸 뒤로 페이지 끝까지 빈칸 없음) — 조립 지점이 토스트로 알린다(사장님 결정 2026-12-07)
     var onNoRoom: () -> Void = {}
 
-    /// 구절 찾기만 여기서 못 빼는 이유 — 화면(토스트)과 낭독(접근성 값)이 같은 말을 쓰게 한 곳에 둔다.
-    /// 차이는 **구두점뿐**이다. VoiceOver는 `>`를 「보다 큼」으로 읽거나 건너뛰므로 낭독용은 쉼표로 끊는다.
-    static let bibleSwitchHint = "채움글 > 성경에서 켜고 꺼요"
-    static let bibleSwitchHintSpoken = "채움글, 성경에서 켜고 꺼요"
     /// 빈칸이 없어 못 놓았을 때 — 화면과 낭독이 같은 말(구두점 차이 없음)
     static let noRoomHint = "이 페이지에 빈칸이 없어요"
 
@@ -111,7 +105,7 @@ struct ToolbarOrderPreview: View {
     private var totalHeight: CGFloat { paletteTop + CGFloat(paletteRows) * paletteRowHeight }
     // MARK: 배치
 
-    /// 저장된 칸 배치 — 꺼진 구절 찾기만 접은 것(`toolbarEditorSlots`)
+    /// 저장된 칸 배치(`toolbarEditorSlots` — 2026-12-08부터 접는 도구가 없다)
     private var savedSlots: Slots { settings.toolbarEditorSlots() }
 
     /// 지금 그릴 칸 배치 — 끄는 중이면 지금 놓았을 때의 가상 배치(손을 뗄 때 저장하는 배치와 같은 함수 `applying`)
@@ -248,9 +242,7 @@ struct ToolbarOrderPreview: View {
             .accessibilityValue(stripAccessibilityValue(tool, slot: savedSlot))
             // VoiceOver는 끌기를 할 수 없으므로 이 동작들이 **필수**다
             .accessibilityActions {
-                if tool.isToggleableInSettings {
-                    Button("툴바에서 빼기") { remove(tool) }
-                }
+                Button("툴바에서 빼기") { remove(tool) }
                 Button("왼쪽으로 이동") { move(tool, by: -1) }
                 Button("오른쪽으로 이동") { move(tool, by: 1) }
                 Button(savedSlot.page == 1 ? "1페이지로 옮기기" : "2페이지로 옮기기") {
@@ -468,7 +460,6 @@ struct ToolbarOrderPreview: View {
             self.lift = nil
             drop = .none
         }
-        if final == .blocked { onBlockedToggle(lift.tool) }
         if final == .noRoom { onNoRoom() }
         if changed { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
     }
@@ -500,10 +491,6 @@ struct ToolbarOrderPreview: View {
 
     /// 빼기(VoiceOver) — 툴바에서 빠지고(`disabledTools`) 목록에서 진해진다
     private func remove(_ tool: ToolbarTool) {
-        guard tool.isToggleableInSettings else {
-            onBlockedToggle(tool)
-            return
-        }
         applyWithFeedback(savedSlots.removing(tool))
     }
 
@@ -528,7 +515,7 @@ struct ToolbarOrderPreview: View {
     }
 
     /// ★★ 저장은 **반드시 여기를 거친다** — 보이는 칸 배치를 TadakDomain이 저장분으로 바꾼다
-    /// (넣고 뺀 도구의 켜고 끄기, 꺼져 접힌 구절 찾기의 칸). **배치가 그대로면 아예 쓰지 않는다**(App Group 쓰기·키보드 재로드 없음).
+    /// (넣고 뺀 도구의 켜고 끄기). **배치가 그대로면 아예 쓰지 않는다**(App Group 쓰기·키보드 재로드 없음).
     /// - Returns: 저장했는가
     @discardableResult
     private func persist(_ slots: Slots) -> Bool {
@@ -543,10 +530,8 @@ struct ToolbarOrderPreview: View {
 
     private func stripAccessibilityValue(_ tool: ToolbarTool, slot: Position) -> String {
         // 클립보드의 「전체 접근 권한 필요」는 자물쇠 배지를 소리로 옮긴 것이라 배지와 함께 뺐다(2026-12-08 사장님 결정)
-        var parts = ["\(slot.page + 1)페이지, \(slot.index + 1)번째 칸"]
-        // 이 칸만 뺄 수 없다 — 왜인지 들리지 않으면 고장으로 읽힌다(토스트와 같은 말)
-        if !tool.isToggleableInSettings { parts.append(Self.bibleSwitchHintSpoken) }
-        return parts.joined(separator: ", ")
+        // 「여기서 못 빼는 이유」(구절 찾기)를 덧붙이던 자리는 2026-12-08에 지웠다 — 구절 찾기도 뺄 수 있다
+        "\(slot.page + 1)페이지, \(slot.index + 1)번째 칸"
     }
 
     private func paletteAccessibilityValue(_ tool: ToolbarTool, saved: Slots) -> String {

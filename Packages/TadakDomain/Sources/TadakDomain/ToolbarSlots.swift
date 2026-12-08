@@ -124,19 +124,6 @@ public struct ToolbarSlots: Equatable, Sendable {
         })
     }
 
-    /// `collapsing`으로 접었던 `tool`을 원래 칸 번호(`position`)에 되꽂은 배치 — 그 페이지의 **끝 칸 빈칸 하나**를 지우고 넣는다.
-    /// 그래서 되꽂은 배치를 다시 접으면 이 배치와 같다. 끝 칸이 차 있으면 그 페이지에 넣을 자리가 없어 그대로 돌려준다
-    /// (부르는 쪽의 정규화가 첫 빈칸으로 보낸다)
-    public func restoring(_ tool: ToolbarTool, at slot: ToolbarSlotPosition) -> ToolbarSlots {
-        guard Self.isValid(slot), position(of: tool) == nil,
-              let last = pages[slot.page].last, last == nil else { return self }
-        var page = pages[slot.page]
-        page.removeLast()
-        page.insert(tool, at: slot.index)
-        var result = self
-        result.pages[slot.page] = page
-        return result
-    }
 }
 
 // MARK: 저장 형식 — 문자열 12개(1페이지 6칸 → 2페이지 6칸, 빈칸은 "")

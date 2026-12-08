@@ -54,9 +54,10 @@ struct KeypadSideRenderTests {
         slots + Array(repeating: nil, count: max(0, ToolbarSlots.slotsPerPage - slots.count))
     }
 
-    /// 구절 판을 열어 그릴 때 — 단어 없음 판이냐 결과 판이냐
+    /// 구절 판을 열어 그릴 때 — 단어 없음 판·꺼짐 판·결과 판
     private enum BiblePanelProbe: Equatable {
         case noWord
+        case featureOff
         case results([BibleSearchRow])
     }
 
@@ -73,8 +74,11 @@ struct KeypadSideRenderTests {
                                       keypadPlacement: placement)
         if let biblePanel {
             state.showsBibleSearchPanel = true
-            state.bibleSearchShowsNoWord = biblePanel == .noWord
-            if case .results(let rows) = biblePanel {
+            switch biblePanel {
+            case .noWord: state.bibleSearchPanelContent = .noWord
+            case .featureOff: state.bibleSearchPanelContent = .featureOff
+            case .results(let rows):
+                state.bibleSearchPanelContent = .results
                 state.bibleSearchQuery = "사랑"
                 state.bibleSearchRows = rows
             }
@@ -304,6 +308,54 @@ struct KeypadSideRenderTests {
         let results = try render(width: width, placement: placement, bibleMatchCount: 1, onBibleBadgeTap: {},
                                  biblePanel: .results(rows))
         #expect(bookFilterDividerDrawn(results, width: width), "결과 판에 책 필터 줄(구분선)이 없다 — 띠 위치를 다시 보라")
+    }
+
+    /// 판 안 글줄(돌아가기 막대 위) — 글자 색(파랑) 픽셀이 있는 높이를 이어 붙인 덩어리마다 (위, 아래, 가장 왼쪽 x, 가장 오른쪽 x).
+    /// 2pt 넘게 비면 다른 줄이다. 막대(아래 약 40pt)는 띠에서 뺀다 — 막대 글자 '돌아가기'도 파랑이다
+    private func panelTextLines(_ image: Rendered, width: CGFloat) -> [(top: CGFloat, bottom: CGFloat, minX: CGFloat, maxX: CGFloat)] {
+        let top = KeyboardRootView.toolbarHeight + 4, bottom = KeyboardRootView.toolbarHeight + keyboardHeight - 50
+        var lines: [(top: CGFloat, bottom: CGFloat, minX: CGFloat, maxX: CGFloat)] = []
+        var lastInkY: CGFloat?
+        for y in stride(from: top, through: bottom, by: 0.5) {
+            let xs = stride(from: CGFloat(4), to: width - 4, by: 0.5).filter { x in
+                let c = image.rgb(x: x, y: y)
+                return c.b > 64 && c.r < 64 && c.g < 64
+            }
+            guard let lo = xs.first, let hi = xs.last else { continue }
+            if let last = lastInkY, y - last <= 2, var line = lines.popLast() {
+                line.bottom = y; line.minX = min(line.minX, lo); line.maxX = max(line.maxX, hi)
+                lines.append(line)
+            } else {
+                lines.append((y, y, lo, hi))
+            }
+            lastInkY = y
+        }
+        return lines
+    }
+
+    @Test("★ 꺼짐 판 — 가운데에 두 줄, 책 필터 줄은 없다(2026-12-08 사장님 결정, 단어 없음 판은 한 줄)")
+    func bibleFeatureOffPanelDrawn() throws {
+        let width: CGFloat = 375
+        let placement = KeypadPlacement(position: .full, kind: .phonePortrait, keypadWidth: nil)
+        let off = try render(width: width, placement: placement, onBibleBadgeTap: {}, biblePanel: .featureOff)
+        let lines = panelTextLines(off, width: width)
+        #expect(lines.count == 2, "꺼짐 판 글줄이 \(lines.count)줄이다 \(lines)")
+        for line in lines {
+            // 가로 가운데 — 글줄 양끝의 가운데가 판 가운데(±3pt)
+            #expect(abs((line.minX + line.maxX) / 2 - width / 2) <= 3, "가운데 정렬이 아니다 \(line)")
+        }
+        if lines.count == 2 {
+            // 두 줄 묶음이 판 세로 가운데쯤 — 위아래 여백이 고르다(±16pt)
+            let panelTop = KeyboardRootView.toolbarHeight, barTop = KeyboardRootView.toolbarHeight + keyboardHeight - 44
+            let middle = (lines[0].top + lines[1].bottom) / 2
+            #expect(abs(middle - (panelTop + barTop) / 2) <= 16, "세로 가운데가 아니다 \(middle)")
+        }
+        #expect(!bookFilterDividerDrawn(off, width: width), "꺼짐 판에 책 필터 줄(구분선)이 그려졌다")
+        #expect(!off.isKey(x: width / 2, y: firstRowY), "꺼짐 판인데 자판 첫 행 키가 보인다")
+
+        // 같은 자리에서 단어 없음 판은 한 줄이다 — 위 「두 줄」이 띠를 잘못 잡아 늘 둘로 세는 것이 아님을 보인다
+        let noWord = try render(width: width, placement: placement, onBibleBadgeTap: {}, biblePanel: .noWord)
+        #expect(panelTextLines(noWord, width: width).count == 1)
     }
 
     /// 툴바 한가운데 띠(y 19~27)에서 잉크가 있는 가장 왼쪽·오른쪽 x

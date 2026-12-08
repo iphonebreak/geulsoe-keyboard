@@ -101,12 +101,13 @@ struct ToolbarPageEditorLayoutTests {
         #expect(drop(.palette, .emoji, slot: 3, y: 200) == ToolbarEditorDrop.none)
     }
 
-    @Test("구절 찾기는 끌어내도 빠지지 않는다 — 제자리로 돌아가고 이유를 알린다(켜고 끄기는 채움글 > 성경)")
-    func bibleCannotBeRemoved() {
-        #expect(drop(.toolbar, .bibleSearch, slot: 0, y: 200) == .blocked)
+    @Test("★ 구절 찾기도 끌어내면 빠진다 — 다른 도구와 같다(2026-12-08, 예전에는 제자리 + 토스트)")
+    func bibleRemovedLikeOthers() {
+        #expect(drop(.toolbar, .bibleSearch, slot: 0, y: 200) == .remove)
+        #expect(drop(.palette, .bibleSearch, slot: 0, y: 200) == ToolbarEditorDrop.none)
     }
 
-    @Test("배치에 놓기를 적용 — 칸이면 놓거나 밀고, 빼기면 비우고, 아무 일 없음·못 뺌·빈칸 없음이면 그대로")
+    @Test("배치에 놓기를 적용 — 칸이면 놓거나 밀고, 빼기면 비우고, 아무 일 없음·빈칸 없음이면 그대로")
     func applying() {
         #expect(saved.applying(.slot(Position(page: 0, index: 5)), to: .cursorLeft).pages[0]
                 == [nil, .cursorRight, .clipboard, .emoji, .dismiss, .cursorLeft])
@@ -114,7 +115,6 @@ struct ToolbarPageEditorLayoutTests {
                 == [.cursorLeft, .oneHanded, .cursorRight, .clipboard, .emoji, .dismiss])
         #expect(saved.applying(.remove, to: .emoji).pages[0] == [.cursorLeft, .cursorRight, .clipboard, nil, .dismiss, nil])
         #expect(saved.applying(.none, to: .emoji) == saved)
-        #expect(saved.applying(.blocked, to: .bibleSearch) == saved)
         #expect(saved.applying(.noRoom, to: .emoji) == saved)
     }
 

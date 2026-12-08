@@ -32,6 +32,14 @@ public enum BibleSearchText {
     /// 단어가 없을 때 구절 찾기 도구를 누르면 열리는 **단어 없음 판** 가운데 문구(2026-12-07 사장님 결정 — 해요체).
     /// 판이 열릴 때 VoiceOver에도 같은 문장을 알림으로 읽어 준다.
     public static let noWordNotice = "단어를 찾을 수 없어요"
+
+    /// 기능이 꺼져 있을 때 구절 찾기 도구를 누르면 열리는 **꺼짐 판** 가운데 두 줄(2026-12-08 사장님 결정 — 문구는 사장님이 쓴 그대로).
+    /// 기능 = 채움글 > 성경 > '단어로 구절 찾기' ∧ 채움글 ∧ 성경 팩(`KeyboardSettings.isBibleSearchFeatureOn`).
+    /// 첫 줄의 기능 이름은 도구 이름(`ToolbarTool.bibleSearch.displayName`)과 같은 글자다 — 시험이 고정한다.
+    public static let featureOffLines = ["단어로 구절 찾기가 꺼져 있어요", "글쇠 앱 툴바 탭의 채움글에서 켜 주세요"]
+
+    /// 꺼짐 판이 열릴 때 VoiceOver가 읽는 알림 — 두 줄을 한 문장씩 마침표로 잇는다(줄바꿈은 소리로 나지 않는다)
+    public static var featureOffNotice: String { featureOffLines.joined(separator: ". ") }
 }
 
 public extension ToolbarTool {

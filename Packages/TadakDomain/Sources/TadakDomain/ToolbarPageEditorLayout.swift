@@ -10,7 +10,7 @@ public extension ToolbarSlots {
         switch drop {
         case .slot(let position): placing(tool, at: position) ?? self
         case .remove: removing(tool)
-        case .none, .blocked, .noRoom: self
+        case .none, .noRoom: self
         }
     }
 }
@@ -29,8 +29,6 @@ public enum ToolbarEditorDrop: Equatable, Sendable {
     case slot(ToolbarSlotPosition)
     /// 툴바에서 뺀다 — 툴바 아이콘을 줄 밖(아래 목록 쪽)으로 끌어냈다
     case remove
-    /// 빼려 했지만 여기서는 못 뺀다(구절 찾기 — 켜고 끄기는 채움글 > 성경) — 제자리로 돌아가고 이유를 알린다
-    case blocked
     /// 그 칸에 놓을 수 없다 — 차 있고 그 뒤로 페이지 끝까지 빈칸이 없다(사장님 결정 2026-12-07). 제자리로 돌아가고 빈칸 없음을 알린다
     case noRoom
 }
@@ -77,7 +75,7 @@ public enum ToolbarPageEditorLayout {
     /// ★ 끌던 칸의 가운데 (x, y)에서 놓으면 일어날 일 — 꾹 눌러 끄는 편집의 판정 전부.
     ///
     /// - 줄 위(`acceptsDrop`)면 지금 보이는 페이지(`page`)의 가장 가까운 칸. 거기 놓을 수 없으면(차 있고 뒤에 빈칸 없음) `.noRoom`.
-    /// - 줄 밖이면: 툴바 아이콘은 **빠진다**(구절 찾기만 못 뺀다), 목록 도구는 아무 일 없다.
+    /// - 줄 밖이면: 툴바 아이콘은 **빠진다**(구절 찾기도 — 2026-12-08, 예전에는 구절 찾기만 못 뺐다), 목록 도구는 아무 일 없다.
     public static func drop(
         source: ToolbarEditorDragSource, tool: ToolbarTool, x: Double, y: Double, page: Int,
         in saved: ToolbarSlots, stripWidth: Double, stripHeight: Double
@@ -88,7 +86,7 @@ public enum ToolbarPageEditorLayout {
         }
         switch source {
         case .palette: return .none
-        case .toolbar: return tool.isToggleableInSettings ? .remove : .blocked
+        case .toolbar: return .remove
         }
     }
 

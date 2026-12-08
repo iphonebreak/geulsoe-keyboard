@@ -661,6 +661,9 @@ final class SnippetShortcutTypingTests: XCTestCase {
     /// 구절 개수는 도구 줄의 구절 찾기 칸에 배지로 남는다(옛 `dismissedBibleTail`은 지웠다 —
     /// 이 시험을 쓸 때는 ✕가 배지도 함께 내려서 이 길이 막혀 있었다).
     ///
+    /// ★ **선행 조건(2026-12-08부터):** 성경 검색 스위치에 더해 **구절 찾기 도구를 툴바에 넣어 둬야** 한다 —
+    /// 도구는 기본으로 툴바에 없고(설정 앱 툴바 편집에서 넣는다), 없으면 도구 줄에 배지 칸이 없다.
+    ///
     /// 이 시험은 그때 고른 길대로 **낱말 뒤에 스페이스 한 번**을 친다:
     /// - `currentWord`(마지막 한글 run)가 **빈 문자열**이 되어 추천단어가 0개다
     /// - 캐스케이드는 꼬리를 낱말로 쪼개 찾으므로 **「사랑」을 그대로 찾는다** → 배지가 남는다
@@ -734,7 +737,8 @@ final class SnippetShortcutTypingTests: XCTestCase {
         XCTAssertFalse(noBadge.tools.isEmpty, "A 상태에서 도구 행이 없다 — 후보가 떠 있었을 수 있다")
         XCTAssertNotNil(
             withBadge.badge,
-            "B 상태에 배지가 없다 — 「사랑 」 꼬리로 배지가 떠야 한다(성경 검색이 꺼져 있는지 확인)"
+            "B 상태에 배지가 없다 — 「사랑 」 꼬리로 배지가 떠야 한다(성경 검색이 꺼져 있는지, "
+                + "구절 찾기 도구가 툴바에 있는지 확인 — 2026-12-08부터 기본으로 툴바에 없다)"
         )
         XCTAssertFalse(
             withBadge.tools.isEmpty,

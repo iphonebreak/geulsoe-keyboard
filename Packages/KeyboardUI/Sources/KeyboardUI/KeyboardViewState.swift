@@ -80,10 +80,10 @@ public final class KeyboardViewState {
     public var bibleMatchCount: Int?
     /// 자판 대신 성경 검색 패널을 보여줄지.
     public var showsBibleSearchPanel: Bool
-    /// 열린 구절 판이 **단어 없음 판**인가(2026-12-07 사장님 결정 — 단어 없이 구절 찾기 도구를 누르면 열린다).
-    /// `showsBibleSearchPanel`이 참일 때만 뜻이 있다. 참이면 판은 책 필터·결과 없이 가운데 `BibleSearchText.noWordNotice`와
-    /// '돌아가기'만 그린다. 조립 지점이 열 때 켜고 판을 닫을 때(`closeBibleSearchPanel`) 끈다 — 열린 동안은 바꾸지 않는다(얼림).
-    public var bibleSearchShowsNoWord: Bool = false
+    /// 열린 구절 판에 **무엇을** 그리나 — 결과 판·단어 없음 판(2026-12-07)·꺼짐 판(2026-12-08). `showsBibleSearchPanel`이 참일 때만 뜻이 있다.
+    /// 조립 지점이 열 때 정하고 판을 닫을 때(`closeBibleSearchPanel`) `.results`로 되돌린다 — 열린 동안은 바꾸지 않는다(얼림).
+    /// 플래그 둘(단어 없음·꺼짐)이 아니라 값 하나인 이유: 두 안내 판이 동시에 켜지는 뜻 없는 상태를 만들 수 없게.
+    public var bibleSearchPanelContent: BibleSearchPanelContent = .results
     /// 패널 머리 칩에 보이는 검색어 — 캐스케이드가 실제로 맞춘 구절이다.
     public var bibleSearchQuery: String
     /// 패널에 그릴 결과 행들 (랭킹 순). 조립 지점이 본문을 읽어 미리보기까지 만들어 넣는다.
