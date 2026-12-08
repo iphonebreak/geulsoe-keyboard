@@ -9,7 +9,7 @@ import TadakData
 ///
 /// 예전에는 이름 + 색 동그라미 다섯 개였다. 색만 봐서는 **어떤 키보드인지 알 수 없어서**
 /// 사용자가 고르고 → 키보드를 열어 보고 → 아니면 되돌아오는 왕복을 했다.
-/// 설계: `docs/design-reviews/v1.1.0-plan-v3.md` 5절.
+/// 설계: `docs/v1.1.0/design-reviews/v1.1.0-plan-v3.md` 5절.
 ///
 /// **테마 개수를 고정하지 않는다** — `availableThemes()` 가 주는 만큼 전부 렌더한다.
 /// 테마는 데이터 주도라 `Themes.json` 에 항목을 더하면 코드 0으로 늘어난다(CLAUDE.md).

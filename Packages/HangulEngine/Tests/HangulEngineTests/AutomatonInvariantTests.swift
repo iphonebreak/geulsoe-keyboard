@@ -7,7 +7,7 @@ import Testing
 /// 자판별 차이는 `JamoSource` 구현체 안에서만 처리한다(CLAUDE.md 입력 파이프라인 3층 분리).
 /// 나랏글을 들이면서 오토마타를 자판별로 분기시키지 않았다는 증거를 파일 해시로 남긴다.
 /// 이 시험이 깨졌다면 오토마타를 고친 것이다 — 해시를 바꾸기 전에 설계 문서
-/// `docs/design-reviews/naratgeul.md`의 오토마타 불변 절을 먼저 다시 정한다.
+/// `docs/v1.5.0/design-reviews/naratgeul.md`의 오토마타 불변 절을 먼저 다시 정한다.
 @Suite("오토마타 파일 고정")
 struct AutomatonInvariantTests {
 

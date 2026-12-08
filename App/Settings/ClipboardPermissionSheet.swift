@@ -17,7 +17,7 @@ import SwiftUI
 /// ("너무 설명이 많아서 눈에도 잘 안들어옴"). 지우면서 **정보를 잃지 않으려고** 화면 쪽에만
 /// 있던 두 가지를 여기로 올렸다 — (1) 붙여넣기 확인 창에서 **「붙여넣기 허용」을 누르라**는 지시
 /// (전체 접근 창의 버튼은 「허용」이고 이쪽은 「붙여넣기 허용」이라 이름이 다르다 —
-/// `docs/release/settings-path-truth.md` 2-2), (2) 그 행이 **같은 화면에** 새로 생긴다는 것.
+/// `docs/v1.0.1/release/settings-path-truth.md` 2-2), (2) 그 행이 **같은 화면에** 새로 생긴다는 것.
 /// **이제 이 시트가 유일한 안내 경로다. 여기서 문장을 줄이면 갈 곳이 없어진다.**
 ///
 /// ## 왜 이 시점인가
@@ -108,7 +108,7 @@ struct ClipboardPermissionSheet: View {
     /// **「앱」 묶음은 iOS 18.0에서 생겼다**(애플 사용 설명서 17판/18판 본문 diff 로 확정).
     /// 우리 하한은 17이라 두 경로가 다 필요하다.
     /// **`[미확인]` iOS 17 화면을 런타임에서 본 사람이 팀에 아직 없다** — 애플의 통상 패턴에 대한
-    /// **추론이지 실측이 아니다**(`docs/design-reviews/toolbar-permission-ux.md` 5-7).
+    /// **추론이지 실측이 아니다**(`docs/v1.0.1/design-reviews/toolbar-permission-ux.md` 5-7).
     private func step(
         number: Int,
         title: String,
@@ -183,7 +183,7 @@ struct ClipboardPermissionSheet: View {
     /// 그 단락은 사용자 지시로 **화면에서 지웠다**("앱이 대신 켜줄수 없어요 타이틀과 내용은 삭제").
     /// 그런데 거기 달려 있던 주석에 **버튼에 여전히 유효한 실측 정정 둘**이 적혀 있었다. 옮겨 둔다 —
     /// 뷰는 지워도 왜 이 버튼이 목적지를 보장 못 하는지는 다음 사람이 알아야 한다.
-    /// 근거: `docs/release/settings-path-truth.md` (검증자, 전용 시뮬레이터 캡처 13장).
+    /// 근거: `docs/v1.0.1/release/settings-path-truth.md` (검증자, 전용 시뮬레이터 캡처 13장).
     ///
     /// 1. **`openSettingsURLString`은 글쇠 페이지를 보장하지 않는다.** 설정 앱이 떠 있으면
     ///    **마지막 본 화면**, 종료돼 있으면 **설정 루트**로 간다. 2026-09-11에 글쇠 페이지가

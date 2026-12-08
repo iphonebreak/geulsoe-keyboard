@@ -4,7 +4,7 @@ import KeyboardCore
 import TadakDomain
 @testable import KeyboardUI
 
-// v1.5.0 이모지 칩 「+n」과 고르는 패널 — PDR `docs/design-reviews/emoji-chip-alternatives.md`
+// v1.5.0 이모지 칩 「+n」과 고르는 패널 — PDR `docs/v1.5.0/design-reviews/emoji-chip-alternatives.md`
 
 private let row = WordSuggestionCandidate.row(words: ["자동차는"], emoji: "🚗", sourceWord: "자동차", alternativeCount: 4)
 

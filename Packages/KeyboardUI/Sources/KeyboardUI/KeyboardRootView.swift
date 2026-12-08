@@ -725,7 +725,7 @@ struct SuggestionToolbar: View {
     /// 사장님 결정으로 구절 찾기를 켜 두면 도구 칸이 **늘** 있다(`bible-tool-always-visible.md`).
     /// 개수는 칸을 여닫지 않고 **배지냐 아이콘이냐만** 정한다 — 그래서 위 표의 「칸이 생기며 이웃이
     /// 밀리는」 이동은 없어졌다. 남은 것은 배지가 아이콘보다 넓어 이웃 아이콘이 몇 pt 옮겨지는 것뿐이다
-    /// (SE2 실측 최대 약 4pt, `docs/release/verify-bible-tool-always-visible.md`).
+    /// (SE2 실측 최대 약 4pt, `docs/v1.5.0/release/verify-bible-tool-always-visible.md`).
     ///
     /// ## 추천단어 쪽(오른쪽 끝 고정)은 위 표가 그대로다
     ///

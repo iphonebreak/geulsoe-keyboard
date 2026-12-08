@@ -3,7 +3,7 @@ import Testing
 @testable import TadakDomain
 
 /// 내 채움글의 예산 몫 — 항목마다 한 번만 인코드해 앞에서부터 더한다(PDR `external-snippet-packs.md` 9-3 항등식, R23).
-/// 근거: `docs/release/v1.3.0-device-session-4-p2.md` 6-4 — 배열 전체를 다시 인코드해 재구성 피크가 저장분 × 2.0만큼 늘었다.
+/// 근거: `docs/v1.3.0/release/v1.3.0-device-session-4-p2.md` 6-4 — 배열 전체를 다시 인코드해 재구성 피크가 저장분 × 2.0만큼 늘었다.
 @Suite("내 채움글 몫 — 항목별 누적 (9-3 항등식·R23)")
 struct UserSnippetUsageTests {
 

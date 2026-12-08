@@ -3,7 +3,7 @@ import Testing
 
 /// 나랏글 소스 단위 시험 — 소스·오토마타 수준(문서 반영은 `TypingHarness`). 삼성 실측 기준표 444행은 KeyboardCore의
 /// `NaratgeulTableTests`가 컨트롤러 경로로 돌린다. 여기서는 **소스 계약**(보류 조건·무동작·문맥 의존·글자 가림)을 고정한다.
-/// 사례는 안드로이드 `NaratgeulSourceTest`(`2b87707`)를 그대로 옮겼다. 설계 `docs/design-reviews/naratgeul.md` 1-1·1-2절.
+/// 사례는 안드로이드 `NaratgeulSourceTest`(`2b87707`)를 그대로 옮겼다. 설계 `docs/v1.5.0/design-reviews/naratgeul.md` 1-1·1-2절.
 @Suite("나랏글 소스")
 struct NaratgeulSourceTests {
 

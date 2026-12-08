@@ -1,5 +1,5 @@
 // 툴바 페이지 넘김 판정 — 키보드 툴바(KeyboardUI `ToolPageSwipe`)와 설정 앱 도구 편집 미리보기(`ToolbarOrderPreview`)가 같이 쓴다
-// (v1.5.0, PDR `docs/design-reviews/toolbar-pages.md`). 두 화면이 같은 손맛으로 넘어가도록 식을 한 곳에 둔다.
+// (v1.5.0, PDR `docs/v1.5.0/design-reviews/toolbar-pages.md`). 두 화면이 같은 손맛으로 넘어가도록 식을 한 곳에 둔다.
 // 단위는 pt. 그리는 쪽(SwiftUI 제스처·애니메이션)은 각 화면에 남는다.
 
 /// 얼마나 밀면 넘기는지, 끝에서 얼마나 덜 따라오는지, 범위 자르기

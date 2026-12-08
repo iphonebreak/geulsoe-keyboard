@@ -77,7 +77,7 @@ elif [ -n "${GOOGLE_SERVICE_INFO_PLIST_BASE64:-}" ]; then
     echo "GoogleService-Info.plist: 복원 완료 ($(wc -c < "$PLIST_PATH" | tr -d ' ') bytes)"
 else
     echo "실패: GoogleService-Info.plist가 없고 GOOGLE_SERVICE_INFO_PLIST_BASE64도 비어 있다." >&2
-    echo "      둘 중 하나가 반드시 있어야 한다 — docs/release/xcode-cloud-setup.md 2절 참조." >&2
+    echo "      둘 중 하나가 반드시 있어야 한다 — docs/v1.0.1/release/xcode-cloud-setup.md 2절 참조." >&2
     exit 1
 fi
 # 키보드도 **이 파일 하나**를 쓴다(1.3.2 백로그 14 (나), 사장님 결정 2026-10-26 — 키보드용 Firebase 앱·plist를 따로 두지 않는다).
@@ -122,7 +122,7 @@ fi
 # 3-1. 빌드 번호 — Xcode Cloud가 `CI_BUILD_NUMBER`로 알려 준다 (v1.2.0 ⑧)
 #
 # `project.yml`의 `CURRENT_PROJECT_VERSION`은 로컬 고정값이다. 그대로 두면 같은 버전을 두 번
-# 아카이브할 때 번호가 겹친다(`docs/release/submission-state.md` 「빌드 번호 자동화」).
+# 아카이브할 때 번호가 겹친다(`docs/common/release/submission-state.md` 「빌드 번호 자동화」).
 # 위 3단계와 같은 모양으로 CI에서만 채운다 — **xcodegen이 읽기 전**이어야 반영된다.
 # 로컬에는 `CI_BUILD_NUMBER`가 없어 이 분기를 타지 않는다.
 #

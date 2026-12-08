@@ -2,7 +2,7 @@ import Testing
 import Foundation
 @testable import TadakDomain
 
-/// 툴바 네이버식 고정 칸 (v1.5.0, 2026-12-07 사장님 결정, PDR `docs/design-reviews/toolbar-pages.md` 「네이버식 고정 칸」).
+/// 툴바 네이버식 고정 칸 (v1.5.0, 2026-12-07 사장님 결정, PDR `docs/v1.5.0/design-reviews/toolbar-pages.md` 「네이버식 고정 칸」).
 ///
 /// 한 페이지 6칸 × 두 페이지. 빈칸에 놓으면 그 칸, 차 있는 칸에 놓으면 뒤로 밀기(빈칸에서 멈춤), 밀 빈칸이 없으면 놓을 수 없다.
 /// 키보드에서 상황 때문에 안 보이는 도구는 칸을 접어 당긴다(사용자가 비운 칸은 그대로).

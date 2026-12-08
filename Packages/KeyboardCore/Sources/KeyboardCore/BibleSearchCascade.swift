@@ -37,7 +37,7 @@ public struct BibleSearchResult: Equatable, Sendable {
 
 /// 입력 꼬리 → 성경 검색어. **낱말 창을 좁혀 가며 사용자가 친 그대로만 찾는다.**
 ///
-/// 설계 원문: `docs/design-reviews/v1.1.0-plan-v5.md` 3-1절
+/// 설계 원문: `docs/v1.1.0/design-reviews/v1.1.0-plan-v5.md` 3-1절
 /// (2단계 「말끝 떼기」는 2026-09-21 제거 — `bible-suffix-strip-removal.md`).
 ///
 /// ## ★ 불변식 — 사용자가 친 말을 몰래 다른 말로 바꾸지 않는다
@@ -50,7 +50,7 @@ public struct BibleSearchResult: Equatable, Sendable {
 /// 사람들이 실제로 치는 낱말 3,000개 중 **424개(14.1%)** 에서 발동했고 그중 **24%가 확실히 나빴다** —
 /// 「쓰레기」→「쓰레」·「아가씨」→「아가」·「오십시오」→「오십」. 막으려고 붙였던 조사 결합 검사는
 /// **전제 자체가 한국어에서 거짓**이었다(「을」·「은」은 관형사형 어미이기도 하다).
-/// 근거: `docs/design-reviews/bible-suffix-strip-critique-A.md`·`-B.md`.
+/// 근거: `docs/v1.1.0/design-reviews/bible-suffix-strip-critique-A.md`·`-B.md`.
 ///
 /// ## ★ 붙여 친 경우 — 한계였다가 2026-09-21에 닫혔다
 ///
@@ -82,7 +82,7 @@ public struct BibleSearchResult: Equatable, Sendable {
 /// fixture 하나의 값이라 최악도 아니었다(비싼 낱말 다섯 줄은 **11.6~13.0ms**).
 /// 지금 이 숫자가 뜻하는 것은 **결과가 배지에 뜨기까지의 지연**이다.
 /// 꼬리별 실측은 `BibleSearchBenchmark.cascadeRoundTrip`,
-/// 근거는 `docs/design-reviews/bible-space-insensitive-search.md`.
+/// 근거는 `docs/v1.1.0/design-reviews/bible-space-insensitive-search.md`.
 public struct BibleSearchCascade: Sendable {
 
     /// 낱말 창 상한. **실기 실측 뒤 조정 가능한 값이지 고정 상수가 아니다**(계획서 3-2절).

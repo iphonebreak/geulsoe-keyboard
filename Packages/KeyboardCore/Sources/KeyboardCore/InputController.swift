@@ -660,7 +660,7 @@ public final class InputController {
         }
     }
 
-    // MARK: - ⌫ 길게 누르기 단어 단계 (PDR `docs/design-reviews/backspace-word-acceleration.md`)
+    // MARK: - ⌫ 길게 누르기 단어 단계 (PDR `docs/v1.3.2/design-reviews/backspace-word-acceleration.md`)
 
     /// 폴백·조합 박자에서 현행 ⌫를 되풀이하는 횟수 — ⌊350ms / 80ms⌋, 글자 단계와 같은 속도(D4·CW-03)
     static let backspacesPerRepeatFallback = 4

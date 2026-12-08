@@ -3,7 +3,7 @@ import Foundation
 /// 나랏글 자판(획추가 방식). iOS 원본이 없어 기준은 안드로이드 글쇠가 **삼성 키보드 나랏글에서 실측한 기준표**다
 /// (`Packages/KeyboardCore/Tests/KeyboardCoreTests/Resources/naratgeul/naratgeul-table.tsv`, 안드로이드 `2b87707`).
 /// 표와 분기는 안드로이드 `NaratgeulSource.kt`를 **줄 단위로 옮겼다** — 표 한 칸이라도 「더 그럴듯하게」 고치면 삼성과 어긋난다
-/// (설계 `docs/design-reviews/naratgeul.md` 1-1절). **오토마타는 바꾸지 않는다.**
+/// (설계 `docs/v1.5.0/design-reviews/naratgeul.md` 1-1절). **오토마타는 바꾸지 않는다.**
 ///
 /// - 키 12개: 자음 `ㄱ ㄴ ㄹ ㅁ ㅅ ㅇ` · 모음 `keyAEO` `keyOU` `ㅣ` `ㅡ` · `keyStroke`(획추가) · `keyDouble`(쌍자음).
 ///   **시간 제한이 없다**(12초까지 실측) — `timestamp`를 보지 않는다.

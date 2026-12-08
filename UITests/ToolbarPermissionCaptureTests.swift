@@ -16,7 +16,7 @@ import XCTest
 ///
 /// 1. `-analyticsCollectionEnabled NO` · `-crashlyticsCollectionEnabled NO` — **이 인자로는 막히지 않는다.**
 ///    실행 인자 도메인은 값을 **String**으로 주는데 `AnalyticsConsent.stored()`는 `object(forKey:) as? Bool`이라
-///    캐스팅에 실패해 기본 켬으로 떨어진다(`docs/release/firebase-on-hardening.md` B-검증). 인자는 해가 없어 남겨 둔다.
+///    캐스팅에 실패해 기본 켬으로 떨어진다(`docs/v1.0.1/release/firebase-on-hardening.md` B-검증). 인자는 해가 없어 남겨 둔다.
 /// 2. **실제 차단은 이것이다** — 실행 **전에** 앱 컨테이너에 `measurement_enabled_state = 0` 을 미리 써 둔다(호출자 쪽 절차).
 /// 3. 전용 시뮬레이터에서만 돌린다 — 남의 기기를 건드리지 않는다.
 ///

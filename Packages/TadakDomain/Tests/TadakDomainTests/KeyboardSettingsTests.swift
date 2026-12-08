@@ -672,7 +672,7 @@ struct SnippetTriggerNormalizationTests {
 ///
 /// 이 규칙은 원래 `SnippetEditorView` 안의 `private var parsedTriggers` 라 **테스트가 닿지
 /// 않았다.** 검증자가 코드를 읽어 8가지를 추적했지만 그건 추적이지 테스트가 아니다
-/// (`docs/release/verify-snippet-shortcut.md` 5-1). 그 8가지를 여기에 그대로 고정한다.
+/// (`docs/v1.0.1/release/verify-snippet-shortcut.md` 5-1). 그 8가지를 여기에 그대로 고정한다.
 @Suite("단축어 쉼표 파싱")
 struct SnippetTriggerParsingTests {
 
@@ -731,7 +731,7 @@ struct SnippetTriggerParsingTests {
     }
 }
 
-/// 숫자·기호 자판 모양 (v1.2.0 ⑥, PDR `docs/design-reviews/number-symbol-keypad.md` 11절 5단계)
+/// 숫자·기호 자판 모양 (v1.2.0 ⑥, PDR `docs/v1.2.0/design-reviews/number-symbol-keypad.md` 11절 5단계)
 @Suite("KeyboardSettings — 숫자·기호 자판 모양")
 struct SymbolKeyboardStyleSettingTests {
 

@@ -1,7 +1,7 @@
 import TadakDomain
 
 /// 외부 팩 번호형 템플릿(`사자성어{n}번`)의 매칭과 소유권
-/// (PDR `docs/design-reviews/external-snippet-packs.md` 10-4·10-5, AC-24 · AC-25).
+/// (PDR `docs/v1.3.0/design-reviews/external-snippet-packs.md` 10-4·10-5, AC-24 · AC-25).
 ///
 /// `SnippetMatcher`의 분기 순서(문구 → 내장 → 날짜·시간 → **템플릿** → 성경)에 끼우는 배선은 저장 단계(1-b)다 —
 /// 이 타입은 **꼬리 문자열만 보는 순수 값**이라 키보드와 앱(팩 정보 화면의 소유·후순위 표시)이 같이 쓴다.

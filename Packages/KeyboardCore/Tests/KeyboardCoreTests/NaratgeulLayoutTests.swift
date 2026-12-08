@@ -3,7 +3,7 @@ import Testing
 import TadakDomain
 @testable import KeyboardCore
 
-/// 나랏글 배열 고정(설계 `docs/design-reviews/naratgeul.md` 1-4절 · 3-1절 · 4절 3단계 — 진입점 없음).
+/// 나랏글 배열 고정(설계 `docs/v1.5.0/design-reviews/naratgeul.md` 1-4절 · 3-1절 · 4절 3단계 — 진입점 없음).
 ///
 /// `ㄱ ㄴ ㅏㅓ ⌫` / `ㄹ ㅁ ㅗㅜ ␣` / `ㅅ ㅇ ㅣ [,½ ⏎½]` / `[획추가] ㅡ [쌍자음] [123½ 🌐¼ ABC¼]` — 행 폭 합 4.0, 글자 키 12.
 /// 기본 배열은 지구본 ¼ 자리를 갖지만 화면에는 언제나 빠진다(지구본 제거·한영 합치기 둘 다 `[획추가][ㅡ][쌍자음][123½][한영½]`).

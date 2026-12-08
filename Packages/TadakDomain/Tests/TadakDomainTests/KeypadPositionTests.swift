@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import TadakDomain
 
-// 자판 위치 (v1.5.0 W·P) — PDR `docs/design-reviews/wide-screen-keypad.md` 5절·5-2절·10절.
+// 자판 위치 (v1.5.0 W·P) — PDR `docs/v1.5.0/design-reviews/wide-screen-keypad.md` 5절·5-2절·10절.
 // 설정 앱(App Group `KeyboardSettings`)과 키보드(전용 컨테이너)가 같은 값을 따로 쓴다 — 「마지막으로 고른 쪽이 이긴다」.
 
 @Suite("자판 위치 — 값")

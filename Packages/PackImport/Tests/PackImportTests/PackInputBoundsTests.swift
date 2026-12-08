@@ -3,7 +3,7 @@ import Testing
 import TadakDomain
 @testable import PackImport
 
-// codex 반론 v1.3.0 앱(`docs/release/counter-v130-codex-app.md`) — 가져오기 입력의 상한이 **계산 앞**에 있는가.
+// codex 반론 v1.3.0 앱(`docs/v1.3.0/release/counter-v130-codex-app.md`) — 가져오기 입력의 상한이 **계산 앞**에 있는가.
 // A3 붙여넣기: 3MB 상한을 합치기·자동 개요 앞에 · CSV 스캐너의 열 수 상한(xlsx와 같은 접기, AC-32) · 계산 중 취소.
 // A4 xlsx: 실패한 해제(CRC·손상·크기)도 해제 총량 장부에 들어간다 — 시트 목록이 모든 시트를 풀어도 총량 안.
 

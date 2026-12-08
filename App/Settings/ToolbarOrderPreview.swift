@@ -2,7 +2,7 @@ import Observation
 import SwiftUI
 import TadakDomain
 
-/// 툴바 도구 편집 — **네이버 스마트키보드식**(v1.5.0, 2026-12-07 사장님 결정, PDR `docs/design-reviews/toolbar-pages.md` 「설정 앱 편집 — 네이버식」).
+/// 툴바 도구 편집 — **네이버 스마트키보드식**(v1.5.0, 2026-12-07 사장님 결정, PDR `docs/v1.5.0/design-reviews/toolbar-pages.md` 「설정 앱 편집 — 네이버식」).
 ///
 /// - 위: 키보드 툴바와 같은 줄 하나에 **지금 페이지의 6칸**(네이버식 고정 칸, 2026-12-07 — 빈칸은 점선 동그라미). 옆으로 밀어 1·2페이지를 넘기고,
 ///   아래 **페이지 점**이 지금 페이지를 보인다.

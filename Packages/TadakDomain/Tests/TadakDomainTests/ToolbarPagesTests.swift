@@ -2,7 +2,7 @@ import Testing
 import Foundation
 @testable import TadakDomain
 
-/// 툴바 2페이지 (v1.5.0, PDR `docs/design-reviews/toolbar-pages.md`).
+/// 툴바 2페이지 (v1.5.0, PDR `docs/v1.5.0/design-reviews/toolbar-pages.md`).
 ///
 /// 저장: `toolOrder`(모든 도구의 한 줄 순서)는 그대로, `secondPageTools`(2페이지에 있는 도구 집합)를 더한다.
 /// 2026-12-07 고정 칸 뒤로 이 둘은 칸 배치(`toolSlots`)가 없을 때 칸을 만드는 옛 구조다 — 칸·편집 시험은 `ToolbarSlotsTests`·`ToolbarEditorTests`.

@@ -7,7 +7,7 @@ enum ToolGlyph: Equatable {
     case keyboardBetweenInwardArrows
 }
 
-/// 툴바 「한 손 키보드」 도구의 아이콘·VoiceOver 문구(v1.5.0, PDR `docs/design-reviews/wide-screen-keypad.md` 14-4절).
+/// 툴바 「한 손 키보드」 도구의 아이콘·VoiceOver 문구(v1.5.0, PDR `docs/v1.5.0/design-reviews/wide-screen-keypad.md` 14-4절).
 ///
 /// 버튼 아이콘은 **누르면 갈 다음 위치**를 보인다(사장님 결정 2026-12-07 — 예전엔 지금 위치). 지금 위치는
 /// `KeypadPlacement.position`(아이폰 세로의 가운데는 넓게 그려도 `.middle`)이고 다음은 `KeypadPosition.cycled`라

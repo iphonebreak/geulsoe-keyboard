@@ -1,6 +1,6 @@
 # tools/gspack — 잠금 팩(`.gspack`) 파이썬 도구
 
-설계 SSOT: `docs/design-reviews/external-snippet-packs.md` 12절 (형식 12-2 · 상한 12-3 · 비밀번호 12-4 · KDF/AEAD 12-5 · AAD 12-6 · 실패 코드 12-7 · 안쪽 CSV 12-8 · 제작 규칙 12-9 · 벡터 12-11).
+설계 SSOT: `docs/v1.3.0/design-reviews/external-snippet-packs.md` 12절 (형식 12-2 · 상한 12-3 · 비밀번호 12-4 · KDF/AEAD 12-5 · AAD 12-6 · 실패 코드 12-7 · 안쪽 CSV 12-8 · 제작 규칙 12-9 · 벡터 12-11).
 
 **앱 코드(Swift `Packages/PackImport/Sources/PackImport/GSPack*.swift`)와 코드를 나누지 않는 독립 구현이다.** 같은 코드로 만든 파일을 같은 코드가 푸는 시험은 증거가 아니라서(12-11), 표준 `json`·`hashlib`·`base64`와 `cryptography`의 `AESGCM`만으로 같은 규칙을 다시 짰다. 개발용 도구이며 앱·키보드에 실리지 않는다.
 

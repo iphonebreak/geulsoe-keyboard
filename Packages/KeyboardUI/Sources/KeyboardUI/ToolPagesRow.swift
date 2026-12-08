@@ -53,7 +53,7 @@ enum ToolPageSwipe {
     }
 }
 
-/// 툴바 도구 행 **두 페이지 넘김** (v1.5.0, PDR `docs/design-reviews/toolbar-pages.md`).
+/// 툴바 도구 행 **두 페이지 넘김** (v1.5.0, PDR `docs/v1.5.0/design-reviews/toolbar-pages.md`).
 ///
 /// 페이지마다 한 페이지 도구 행과 같은 배치다(칸 수 — 늘 6칸 — 로 `toolRowMaxWidth`를 묶어 가운데, 빈칸은 투명한 칸). 옆으로 밀면 한 페이지씩 넘어가고,
 /// **다른 페이지가 있는 쪽 가장자리에 그림자**가 진다(1페이지는 오른쪽, 2페이지는 왼쪽 — `ToolPageEdgeShadow`, 페이지 점은 없다).

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """고정 샘플 CSV(`sample-*.original.csv`) → 샘플 xlsx 2종(번호형·문구형) 생성.
 
-근거: PDR `docs/design-reviews/external-snippet-packs.md` 6-6(샘플·제작 경로)·6-4(셀 정책)·13-1(R5)·AC-29·AC-47, R27(「출처」).
-제작 기록: `docs/design/external-snippet-packs/sample-build-record.md` — 다시 만들면 기록의 해시도 고친다.
+근거: PDR `docs/v1.3.0/design-reviews/external-snippet-packs.md` 6-6(샘플·제작 경로)·6-4(셀 정책)·13-1(R5)·AC-29·AC-47, R27(「출처」).
+제작 기록: `docs/v1.3.0/design/external-snippet-packs/sample-build-record.md` — 다시 만들면 기록의 해시도 고친다.
 검사(따로 만든 오라클): `python3 tools/check_sample_xlsx.py` — 셀 대조·AC-29·AC-47·구조.
 
 무엇을 만드나 (파이썬 표준 라이브러리만 — zipfile·csv·unicodedata):
@@ -26,7 +26,7 @@
     `--check`가 파트 내용(해제 결과)으로 다시 비교한다.
 
 사용:
-  python3 tools/generate_sample_xlsx.py            # docs/design/external-snippet-packs/sample-*.xlsx 를 다시 쓴다
+  python3 tools/generate_sample_xlsx.py            # docs/v1.3.0/design/external-snippet-packs/sample-*.xlsx 를 다시 쓴다
   python3 tools/generate_sample_xlsx.py --out DIR  # 다른 폴더에 쓴다(원본 자리는 건드리지 않는다)
   python3 tools/generate_sample_xlsx.py --check    # 쓰지 않고 재생성 결과를 기존 파일과 비교. 다르면 exit 1
 """
@@ -42,7 +42,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SAMPLES = ROOT / "docs/design/external-snippet-packs"
+SAMPLES = ROOT / "docs/v1.3.0/design/external-snippet-packs"
 NAMES = ("sample-numbered", "sample-phrases")
 
 # 열 너비(엑셀 「문자 수」 단위) — 넓은 글자 2칸 기준
@@ -291,7 +291,7 @@ def parts_of(data):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("--out", type=Path, help="쓸 폴더(기본: 원본 CSV 옆 — docs/design/external-snippet-packs)")
+    parser.add_argument("--out", type=Path, help="쓸 폴더(기본: 원본 CSV 옆 — docs/v1.3.0/design/external-snippet-packs)")
     parser.add_argument("--check", action="store_true", help="쓰지 않고 기존 파일과 비교(다르면 exit 1)")
     args = parser.parse_args()
 

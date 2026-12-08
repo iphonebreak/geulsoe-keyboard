@@ -2,7 +2,7 @@ import Testing
 @testable import KeyboardCore
 
 // 백로그 14 (나) 키보드 Crashlytics 시작 판정 — SDK 없이 상태 전이만 고정한다(보안 규칙 N4′ ②).
-// PDR `docs/design-reviews/keyboard-crashlytics.md` 4-2(FA 없으면 시작 안 함)·5-2(한 번만)·5-5 T7·T11·6-8 (나) 행 #7~#10.
+// PDR `docs/v1.3.2/design-reviews/keyboard-crashlytics.md` 4-2(FA 없으면 시작 안 함)·5-2(한 번만)·5-5 T7·T11·6-8 (나) 행 #7~#10.
 // R1(2026-10-26) — 남은 보고서 삭제안은 SDK 순서상 효과가 없어 철회하고 공개 고지로 대체했다(시작 = configure → 수집 켬, N4′ ③). 검증 #5 — 설정 파일은 opt-in ∧ FA일 때만 읽는다.
 
 /// 한 번의 등장(같은 프로세스의 VC 하나)에서 조립 지점이 넘기는 값

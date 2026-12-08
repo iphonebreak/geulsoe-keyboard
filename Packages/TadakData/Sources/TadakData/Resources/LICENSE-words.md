@@ -44,7 +44,7 @@ CC BY-SA 4.0 §3(b)(1) 은 2차적 저작물을 **같은 라이선스(또는 호
 앱 안의 출처 표기(설정 > 정보 > 오픈소스 및 출처)는 귀속(§3(a)) 요건을 충족한다.
 이 파일은 그것과 별개로 **배포 라이선스 자체**를 밝히는 것이다 — 둘은 다르다.
 
-근거와 경위: `docs/release/ip-audit.md` 2절.
+근거와 경위: `docs/v1.0.1/release/ip-audit.md` 2절.
 
 ---
 
@@ -84,4 +84,4 @@ than the original. **This file supplies the missing grant.**
 The in-app credits screen (Settings › Info › Open source and sources) satisfies the attribution
 requirement of §3(a); this file states the **distribution licence**, which is a separate obligation.
 
-Background: `docs/release/ip-audit.md`, section 2.
+Background: `docs/v1.0.1/release/ip-audit.md`, section 2.

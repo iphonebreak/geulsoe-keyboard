@@ -3,7 +3,7 @@ import TadakDomain
 
 /// 채움글 **단축어** 하네스 — 검증자가 "입력 수단이 없어" 못 닫은 항목을 실제 입력으로 닫는다 (2026-09-15).
 ///
-/// 배경: `docs/release/verify-snippet-shortcut.md` 4절.
+/// 배경: `docs/v1.0.1/release/verify-snippet-shortcut.md` 4절.
 /// > 이번에 막힌 공통 원인은 **시뮬레이터에 임의 텍스트를 넣을 수단이 없다**는 것이다.
 /// > `xcrun simctl` 에 타이핑 명령이 없고 `agent-device` 도 좌표 탭만 있다.
 /// > 다음에 같은 검증이 필요하면 **UITest 하네스에 `typeText` 를 쓰는 편이 싸다**.
@@ -41,7 +41,7 @@ import TadakDomain
 /// (`KeyCapView.accessibilityName` — 문자 키는 라벨 그대로, 기능 키는 "스페이스"·"지우기"·"기호" 등).
 /// **여기 넣는 문자열은 전부 상수다**(사용자 입력이 아니다 — `.claude/rules/security.md`).
 ///
-/// ## 사전 조건 (하네스 밖에서 준비한다 — `docs/release/verify-snippet-uitest.md` 참조)
+/// ## 사전 조건 (하네스 밖에서 준비한다 — `docs/v1.0.1/release/verify-snippet-uitest.md` 참조)
 ///
 /// 1. 전용 시뮬레이터 · 설치 직후 **첫 실행 전** Analytics 선차단 · 끝나면 삭제
 /// 2. `KeyboardEnableSetupTests` 로 글쇠 등록 + 전체 접근
@@ -370,7 +370,7 @@ final class SnippetShortcutTypingTests: XCTestCase {
 
     /// **한계를 먼저 적는다.** 이 숫자에는 XCUITest 의 탭 합성·요소 질의 왕복이 통째로 들어간다.
     /// 매처 자체의 비용(마이크로초)은 여기서 갈라낼 수 없다 — 그건 호스트 마이크로벤치가 낸다
-    /// (`docs/release/verify-snippet-uitest.md` E절). 여기서 보는 것은
+    /// (`docs/v1.0.1/release/verify-snippet-uitest.md` E절). 여기서 보는 것은
     /// **"100개가 사람이 느낄 만큼 느리게 만드는가"** 하나다.
     ///
     /// 두 번 돌려 비교한다 — App Group 주입 상태(`base` 4개 ↔ `perf` 104개)를 바꾸려면
@@ -518,7 +518,7 @@ final class SnippetShortcutTypingTests: XCTestCase {
     /// 원래 보던 것: 패널 머리의 `검색어 ✕`가 **친 글자 전체**를 지우는가(계획서 2-7 N-4).
     ///
     /// **그 칩과 ✕가 2026-09-21에 사용자 지시로 삭제됐다**
-    /// (`docs/design-reviews/bible-panel-query-chip-removal.md` —
+    /// (`docs/v1.1.0/design-reviews/bible-panel-query-chip-removal.md` —
     /// *「형광펜 기능 때문에 패널 안에서 칩은 안나와도 될거 같다 없애라」*).
     /// 프로덕션 전수 `grep`에서 **「검색어 지우기」 버튼은 0건**이다.
     ///

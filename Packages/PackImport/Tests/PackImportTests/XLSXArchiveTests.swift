@@ -61,7 +61,7 @@ struct ArchiveSample: Sendable, CustomTestStringConvertible {
             .deletingLastPathComponent()  // PackImport
             .deletingLastPathComponent()  // Packages
             .deletingLastPathComponent()  // KeyBoard
-            .appendingPathComponent("docs/design/external-snippet-packs/p9-out/\(file)")
+            .appendingPathComponent("docs/v1.3.0/design/external-snippet-packs/p9-out/\(file)")
     }
 
     static var localSamplesPresent: Bool {

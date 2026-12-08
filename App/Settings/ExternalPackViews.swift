@@ -3,7 +3,7 @@ import PackImport
 import TadakDomain
 
 // 외부 채움글 1-c 3단계 — 채움글 화면 「외부 채움글」 절·팩 상세·삭제 확인
-// (계획서 `external-snippet-packs-1c-plan.md` 3-1절·5절 3행, 시안 `docs/design/external-snippet-packs/index.html` 2-B·2-C·2-E·2-F·U1,
+// (계획서 `external-snippet-packs-1c-plan.md` 3-1절·5절 3행, 시안 `docs/v1.3.0/design/external-snippet-packs/index.html` 2-B·2-C·2-E·2-F·U1,
 // PDR `external-snippet-packs.md` E표 U1·U4·U5, R30, 9-1, 10-3·10-4, AC-6·AC-24).
 //
 // 순서(우선순위)는 **목록 그 자리에서 길게 눌러 끌어** 바꾼다(R30) — 순서 시트(2-D·2-G)와 사전 안내(G3)는 없앴다. 끄는 규칙·저장은

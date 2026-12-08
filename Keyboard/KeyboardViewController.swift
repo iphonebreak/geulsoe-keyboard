@@ -28,7 +28,7 @@ final class KeyboardViewController: UIInputViewController {
     /// 바이트 빈도표가 두 벌 생긴다.
     private let bibleRepository = BundledBibleRepository()
     /// 성경 검색 캐스케이드 — **낱말 창만** 쓴다(계획서 3-1).
-    /// 말끝 떼기는 2026-09-21 제거 — `docs/design-reviews/bible-suffix-strip-removal.md`.
+    /// 말끝 떼기는 2026-09-21 제거 — `docs/v1.1.0/design-reviews/bible-suffix-strip-removal.md`.
     ///
     /// ★ **`makeSearcher()`가 여기서 처음 불린다** — 그 순간 본문 4.4MB를 훑어 바이트 빈도표가
     /// 만들어진다. 이 `lazy`가 **꺼 둔 사용자에게 그 비용을 안 내게 하는 자리**다(반론자1 A-6).
@@ -136,7 +136,7 @@ final class KeyboardViewController: UIInputViewController {
     /// ## ★ 인스턴스가 아니라 타입에 둔다 (2026-09-15 사양 변경)
     ///
     /// 실기 계측상 **키보드 등장마다 이 VC가 새로 만들어지고 이전 것은 해제된다**
-    /// (`docs/release/flicker-evidence/device-frameprobe-2026-09-11.csv`). 인스턴스 변수였을 때는
+    /// (`docs/v1.0.0/release/flicker-evidence/device-frameprobe-2026-09-11.csv`). 인스턴스 변수였을 때는
     /// ✕ 억제가 그 등장 한 번만 살아서, 키보드를 내렸다 올리면 같은 칩이 그대로 되살아났다.
     /// 채움글 칩이 `dismissedSnippetTail`을 `static`으로 올려 피한 함정을 이쪽만 밟고 있었다.
     ///
@@ -179,7 +179,7 @@ final class KeyboardViewController: UIInputViewController {
     /// 이모지 「최근 사용」 — **키보드 전용 컨테이너**(App Group 아님, 전체 접근 무관, v1.2.0 ⑤).
     /// ★ 실기에서 재시작 뒤 값이 남지 않는 것으로 밝혀지면 **이 한 줄만** `InMemoryEmojiHistoryRepository.shared`로
     ///   바꾼다(PDR `emoji-recent-persist.md` 6-3절 후퇴안 — 판정·테스트는 그대로 쓴다).
-    ///   확인 절차: `docs/release/v1.2.0-emoji-recent-device-check.md`
+    ///   확인 절차: `docs/v1.2.0/release/v1.2.0-emoji-recent-device-check.md`
     private let emojiHistoryRepository: EmojiHistoryRepository = KeyboardOwnEmojiHistoryRepository()
     /// 자판 위치(v1.5.0 W·P) — 기억은 키보드 전용 컨테이너, 거울은 전체 접근일 때만 App Group(PDR `wide-screen-keypad.md` 5절)
     private lazy var keypadPositionCoordinator: KeypadPositionCoordinator = {
@@ -718,7 +718,7 @@ final class KeyboardViewController: UIInputViewController {
         updateSuggestionBar(userEdited: true)
     }
 
-    // MARK: - ⌫ 길게 누르기 단어 단계 (PDR `docs/design-reviews/backspace-word-acceleration.md`)
+    // MARK: - ⌫ 길게 누르기 단어 단계 (PDR `docs/v1.3.2/design-reviews/backspace-word-acceleration.md`)
 
     /// ⌫ 터치다운(동기) — 누름 세대와 문서 식별자를 둔다. 돌려주는 값 = 이 누름에서 단어 단계를 써도 되나:
     /// secure면 문맥을 읽지 않고(글자 반복만), VoiceOver·스위치 제어 중에는 끈다(D2), 출시 상수가 꺼져 있으면 끈다(C2W-04).
@@ -1959,7 +1959,7 @@ final class KeyboardViewController: UIInputViewController {
 
     /// **11차 시도 토글 (임시, 2026-09-10) — 후보 2 "그 구간에 아무것도 그리지 않는다".**
     ///
-    /// 근거: 10차 계측(`docs/release/flicker-attempt-10.md` 3-2)과 반론자 2차 (c).
+    /// 근거: 10차 계측(`docs/v1.0.0/release/flicker-attempt-10.md` 3-2)과 반론자 2차 (c).
     /// 계단의 주체는 우리 제약이 아니라 시스템 `_UIHostedWindow`/레이아웃 패스다 —
     /// 상수는 내내 최종값인데 `winH`·`pvh`·`mvh`만 874→444→266으로 함께 움직였다.
 
@@ -2067,7 +2067,7 @@ final class KeyboardViewController: UIInputViewController {
 
     /// **15차 — 과대 구간에서 위를 잘라내지 않는다.**
     ///
-    /// 검증자 실기 A/B 계측(`docs/release/qa-report-device-flicker-harness.md` 5절)이 원인을 짚었다:
+    /// 검증자 실기 A/B 계측(`docs/v1.0.0/release/qa-report-device-flicker-harness.md` 5절)이 원인을 짚었다:
     /// H1을 켜서 `#fill`의 `gap`이 13/13 전부 0이 됐는데도(호스트가 입력 뷰를 852pt로 가득 채운다)
     /// **화면 결과는 13차와 똑같았다.** 두 빌드의 `maskH`가 모두 **310**이었기 때문이다.
     ///
@@ -2094,7 +2094,7 @@ final class KeyboardViewController: UIInputViewController {
     /// **16차 — 우리 콘텐츠 위쪽을 진짜 투명으로 둔다.**
     ///
     /// 검증자가 16라운드 만에 처음으로 **실제로 합성되는 것**을 쟀다
-    /// (`docs/release/qa-report-keyboard-comparison.md` 5절): 우리가 컴포지터에 **처음 넘기는 프레임**이
+    /// (`docs/v1.0.0/release/qa-report-keyboard-comparison.md` 5절): 우리가 컴포지터에 **처음 넘기는 프레임**이
     /// `vh=852, hh=852, bgA=1.00, opq=1` — **852pt 불투명 면인데 내용은 297pt**다. 나머지 555pt가
     /// 단색으로 26~150ms 유지된다. **사용자가 보는 판이 바로 그 555pt 단색이다.**
     ///
@@ -2495,7 +2495,7 @@ final class KeyboardViewController: UIInputViewController {
     /// 120%+숫자 줄의 요청 312pt가 상한 284pt에 걸려 사용자가 켠 설정이 조용히 덜 먹혔다.
     /// 그렇다고 비율을 전역으로 올리면 **가로 방어선이 풀린다**: 0.543까지 올려야 SE가 통과하는데
     /// 그러면 아이폰 가로 상한이 151 → 198pt로 헐거워져 REQ-2가 잡은 값이 되돌아간다
-    /// (`docs/release/ip1-baseline.md` 5절에서 단일 비율로는 동시 만족이 **불가능**함을 수치로 보였다).
+    /// (`docs/v1.0.1/release/ip1-baseline.md` 5절에서 단일 비율로는 동시 만족이 **불가능**함을 수치로 보였다).
     ///
     /// **그래서 종횡비를 입력으로 쓴다.** 세로로 긴 화면(높이/폭 > 1)일수록 더 준다.
     /// `if isLandscape` 같은 **명시적 방향 분기는 두지 않는다** — 가로는 높이/폭이 1 미만이라
@@ -2840,7 +2840,7 @@ private final class ClickableInputView: UIInputView, UIInputViewAudioFeedback {
                 // ★ **그러므로 `nil` 말고 다른 것을 칠하지 마라.** 15차가 여기에 불투명 테마색을
                 // 칠했고 그것이 검증자가 실측한 555pt 단색의 한 축이었다. 되돌아가는 길이다.
                 //
-                // 근거 전문: docs/release/flicker-resolved-2026-09-22.md
+                // 근거 전문: docs/v1.1.0/release/flicker-resolved-2026-09-22.md
                 paint = nil                                   // 진짜 투명 — 단색 금지
 
             } else {

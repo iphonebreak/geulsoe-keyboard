@@ -7,7 +7,7 @@
 필터: Unicode 15.0 `emoji-data.txt` — iOS 17.0이 그리는 이모지 기준선. `EmojiCatalog.isCatalogued`와
       같은 조건(Emoji_Presentation이고 피부색·머리색·지역 표시자가 아닌 단일 스칼라)을 **최소 OS의
       유니코드 버전으로** 평가한다. 텍스트 기본 이모지(❤ 등 VS16 필요)는 빠진다(PDR D5).
-근거·수치·변환 규칙: docs/design-reviews/emoji-data-import.md, emoji-word-suggestion.md 2절
+근거·수치·변환 규칙: docs/v1.3.0/design-reviews/emoji-data-import.md, emoji-word-suggestion.md 2절
 
 역색인: keyword(`|` 분할·trim)와 tts를 모두 키로 삼고, (키, 이모지) 중복은 제거, 값은 XML 파일
 순서(annotations → annotationsDerived)를 지킨다. 키는 한글 음절 2~12자(`^[가-힣]{2,12}$`)만.

@@ -6,7 +6,7 @@ import TadakDomain
 /// **「이용 분석·오류 진단」 끄기 메뉴는 v1.3.1에서 일부러 뺐다** — 사장님 결정 N20(2026-10-14, 「다른 앱을 보았을 때
 /// 필요 없음」, 수집은 유지). 빠뜨린 것이 아니니 복구하지 않는다. 심사 가이드라인 5.1.1(ii)(동의 철회 수단) 반려 위험을
 /// 알고 내린 결정이며, 반려되면 그 커밋을 `git revert`한다. 이전에 끈 선택은 `AnalyticsConsent.applyStoredChoices()`가
-/// 계속 적용한다. 근거 `docs/release/v131-analytics-optout-removal.md`
+/// 계속 적용한다. 근거 `docs/v1.3.1/release/v131-analytics-optout-removal.md`
 ///
 /// **키보드 Crashlytics 스위치(1.3.2 백로그 14 (나))는 이 탭이 아니라 개인정보 처리방침 화면의 그 절에 있다**(사용자 결정 2026-10-26 —
 /// 기본 켜짐, 위치 이동). 그 메뉴의 부활이 아니며 앱의 옛 Crashlytics 선택과 독립이다(보안 규칙 N4′ ②). 그래서 이 탭은 `settings`를

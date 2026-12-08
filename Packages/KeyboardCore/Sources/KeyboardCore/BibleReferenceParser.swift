@@ -2,8 +2,8 @@
 ///
 /// 여기는 **구문만** 안다 — 절이 실제로 존재하는지는 `BibleVerseRepository`(TadakData 구현)가
 /// 판정한다. 책 이름 66권 테이블은 자판·데이터와 무관한 순수 도메인 지식이라 KeyboardCore에
-/// 둔다 (의존성 규칙 유지). 매칭 규칙은 `docs/design-reviews/snippet-autocomplete.md`,
-/// 절 범위는 `docs/design-reviews/bible-verse-range.md` 참조.
+/// 둔다 (의존성 규칙 유지). 매칭 규칙은 `docs/v1.0.0/design-reviews/snippet-autocomplete.md`,
+/// 절 범위는 `docs/v1.0.0/design-reviews/bible-verse-range.md` 참조.
 ///
 /// 책 이름 앞은 꼬리 시작 또는 비한글 문자여야 한다 — 한글 run 전체를 잘라 정확 일치만
 /// 인정하므로 "그러나 1:1"의 "나"가 나훔으로 오인되지 않는다.
@@ -29,7 +29,7 @@ public enum BibleReferenceParser {
 
     /// 한 번에 넣을 수 있는 최대 절 수. 초과하면 참조로 보지 않아 칩이 뜨지 않는다.
     /// 개역한글 1,189장 중 94.9%가 50절 이하라 "장 전체 인용"도 대부분 들어온다.
-    /// 근거·측정: `docs/design-reviews/bible-verse-range.md`
+    /// 근거·측정: `docs/v1.0.0/design-reviews/bible-verse-range.md`
     public static let maxRangeVerses = 50
 
     /// 범위 구분자. `~`(기호 2페이지)와 `-`(기호 1페이지)가 이 키보드로 칠 수 있는 둘이고,

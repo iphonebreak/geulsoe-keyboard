@@ -591,7 +591,7 @@ struct LayoutDefinitionTests {
     }
 }
 
-// MARK: - 키패드형 (v1.2.0 ⑥, PDR `docs/design-reviews/number-symbol-keypad.md` 2-3절 배치표)
+// MARK: - 키패드형 (v1.2.0 ⑥, PDR `docs/v1.2.0/design-reviews/number-symbol-keypad.md` 2-3절 배치표)
 
 @Suite("LayoutDefinition — 키패드형 자판")
 struct KeypadLayoutTests {

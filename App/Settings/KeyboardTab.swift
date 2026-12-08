@@ -26,7 +26,7 @@ struct KeyboardTab: View {
             //  - `simultaneousGesture(TapGesture())` — 토글·슬라이더는 통과시키지만
             //    **메뉴 스타일 `Picker`(「한글 자판」)의 짧은 탭을 잡아먹는다.** 짧은 탭이
             //    제스처 경합에서 취소되고 긴 누름만 살아남아, 자판을 바꾸는 주 경로가 막혔다
-            //    (검증자 R1, 2026-09-10 — `docs/release/qa-report-baseline-2026-09-10.md` 3-2).
+            //    (검증자 R1, 2026-09-10 — `docs/v1.0.0/release/qa-report-baseline-2026-09-10.md` 3-2).
             //
             // 대신 Form의 스크롤 뷰에 `cancelsTouchesInView = false`인 UIKit 탭 인식기를 건다. 그것은
             // **터치를 가로채지 않고** 탭이 끝났다는 사실만 따로 알려 주므로 아래 뷰(토글·슬라이더·
@@ -286,7 +286,7 @@ private struct DismissKeyboardOnTap: UIViewRepresentable {
 
         /// **조작 대상을 누른 터치는 받지 않는다 — 빈 여백만 받는다.**
         ///
-        /// 기획자 결정 (A)(`docs/release/ux-decision-keyboardtab-dismiss.md`):
+        /// 기획자 결정 (A)(`docs/v1.0.0/release/ux-decision-keyboardtab-dismiss.md`):
         /// 이 화면은 "키보드를 띄운 채 슬라이더·토글을 바꾸면 그 자리에서 키보드가 바뀐다"는
         /// 라이브 미리보기가 존재 이유다. 컨트롤을 만질 때마다 키보드가 내려가면 그 기능이 성립하지 않는다.
         ///

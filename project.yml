@@ -96,7 +96,7 @@ targets:
       #   (firebase-ios-sdk 12.19.1 / GoogleAppMeasurement Package.swift 직접 확인).
       #   **수집은 죽지 않는다** — 교체 후 `google-app-measurement.sql`의 `raw_events`에
       #   `_f`·`_s`·`_e`가 그대로 쌓이는 것을 시뮬레이터로 확인했다(2026-09-14).
-      #   근거·실측: docs/release/firebase-on-hardening.md
+      #   근거·실측: docs/v1.0.1/release/firebase-on-hardening.md
       - package: Firebase
         product: FirebaseAnalyticsCore
       # Crashlytics — 사용자 결정 2026-09-11(앞선 "넣지 마라" 철회).
@@ -183,7 +183,7 @@ targets:
           - $(TARGET_BUILD_DIR)/$(EXECUTABLE_PATH)
           - ${DWARF_DSYM_FOLDER_PATH}/${DWARF_DSYM_FILE_NAME}/Contents/Resources/DWARF/${PRODUCT_NAME}.debug.dylib
 
-  # 실기 검증 하네스 (XCUITest) — docs/simulator-input-verification.md. 앱 타깃을 호스트로 실기에서 돈다.
+  # 실기 검증 하네스 (XCUITest) — docs/common/simulator-input-verification.md. 앱 타깃을 호스트로 실기에서 돈다.
   TadakUITests:
     type: bundle.ui-testing
     platform: iOS
@@ -193,7 +193,7 @@ targets:
       #
       # 형광펜 8조합 시험(`testHighlightAcrossThemes`)이 테마 이름을 하드코딩해, `Themes.json`에
       # 5번째 테마를 넣으면 **조용히 커버리지에서 빠졌다**(늘어나는 경우는 아무도 모른다 —
-      # `docs/release/verify-v110-8combo-final.md` H). CLAUDE.md의 「새 테마 = JSON 항목 추가,
+      # `docs/v1.1.0/release/verify-v110-8combo-final.md` H). CLAUDE.md의 「새 테마 = JSON 항목 추가,
       # 코드 변경 없음」과 충돌한다. 그래서 시험이 이 파일을 읽어 그 수만큼 돈다.
       #
       # **TadakData를 링크하지 않는다** — 그러면 `bible.tdb`까지 테스트 번들로 끌려온다.

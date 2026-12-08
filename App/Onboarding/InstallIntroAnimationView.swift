@@ -26,7 +26,7 @@ import SwiftUI
 /// 팔레트가 필요 없다. 그래서 `MockKeyboardView`를 재사용하지도, 복제하지도 않는다.
 /// (키캡 모서리만 아래 `keyCornerRadius` 에서 미러한다. **눌림 60% 는 미러하지 않는다** —
 /// 왜 미러할 수 없는지는 `keyCap(width:pressed:content:)` 주석에 적었다.)
-/// 근거: `docs/design-reviews/onboarding-refresh.md`.
+/// 근거: `docs/v1.0.1/design-reviews/onboarding-refresh.md`.
 ///
 /// **애플 UI를 베끼지 않는다.** 설정 화면은 행 높이·모서리·구분선만 남긴 추상 형태이고, 시스템 아이콘·
 /// 실제 문구·파란 셰브런을 쓰지 않는다. 색은 전부 시스템 의미색이라 라이트·다크를 자동으로 따른다.
@@ -134,7 +134,7 @@ private struct InstallIntroCanvas: View {
     //
     // **디자이너가 시뮬레이터로 iOS 설정을 직접 걸어 실측한 화면이다** (2026-09-14, PDR B-0).
     // `설정 > 앱 > 글쇠 > 키보드` 는 **「글쇠」 행 하나 + 스위치(꺼짐) + 경고 문단**이 전부다
-    // (증거: `docs/release/screens/settings-path-2-keyboard-before.png`).
+    // (증거: `docs/v1.0.1/release/screens/settings-path-2-keyboard-before.png`).
     //
     // 예전 판이 그리던 **한국어/English/글쇠 3행 목록은 iOS 어디에도 없다.** 행을 탭하면 체크가
     // 붙는다고 그렸는데 실제로 켜는 컨트롤은 **스위치**다 — 검토 지적 8·10 의 2박자 몫이 여기서 닫힌다.

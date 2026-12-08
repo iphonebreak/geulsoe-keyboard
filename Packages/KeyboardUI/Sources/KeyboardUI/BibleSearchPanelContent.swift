@@ -4,7 +4,7 @@ import TadakDomain
 ///
 /// 결과 판 말고 둘은 **안내 판**이다 — 책 필터·결과 목록 없이 가운데 문구와 '돌아가기'만 있고(클립보드 판의 빈 상태와 같은 모양),
 /// 열린 동안 얼린다: 조립 지점의 「결과가 사라지면 닫기」·「꼬리가 어긋나면 닫기」를 받지 않는다(걸면 열자마자 닫힌다).
-/// 설계: `docs/design-reviews/bible-tool-always-visible.md`
+/// 설계: `docs/v1.5.0/design-reviews/bible-tool-always-visible.md`
 public enum BibleSearchPanelContent: Equatable, Sendable {
     /// 찾은 구절 목록(책 필터 + 결과)
     case results

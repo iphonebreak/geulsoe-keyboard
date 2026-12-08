@@ -3,7 +3,7 @@ import Foundation
 @testable import TadakDomain
 
 /// 날짜·시간 채움글 팩의 도메인 몫 — 설정 필드·팩 id·편집기 경고 판정
-/// (PDR `docs/design-reviews/date-snippet-pack.md` 10절 1단계 · 3-5절 · 수용 기준 4).
+/// (PDR `docs/v1.2.0/design-reviews/date-snippet-pack.md` 10절 1단계 · 3-5절 · 수용 기준 4).
 @Suite("날짜 채움글 — 설정과 팩 id")
 struct DateSnippetSettingsTests {
 

@@ -1,6 +1,6 @@
 import Foundation
 
-/// 자판 위치 (v1.5.0 W·P — PDR `docs/design-reviews/wide-screen-keypad.md` 0절 W1~W6·P1~P3, 14절 R1~R7).
+/// 자판 위치 (v1.5.0 W·P — PDR `docs/v1.5.0/design-reviews/wide-screen-keypad.md` 0절 W1~W6·P1~P3, 14절 R1~R7).
 ///
 /// 끔 = 넓게(아이패드는 꽉 채우기), 왼쪽·오른쪽 = 키패드만 작게 한쪽에, 가운데 = 넓은 화면에서 작은 키패드를 가운데에
 /// (아이폰 세로는 끔과 같이 넓게 — 14절 R2). 작은 키패드 폭은 `KeypadWidthLevel`이 정한다.

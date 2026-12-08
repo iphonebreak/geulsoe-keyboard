@@ -95,7 +95,7 @@ struct LayoutTableTests {
     //
     // 기본 type() 간격 0.1초는 타임아웃(0.8초) 안이므로 같은 키 연속은 순환이 된다.
     // 타임아웃 경과 케이스만 press(at:)로 시각을 지정한다.
-    // 동작 근거: docs/design-reviews/cheonjiin-danmoeum-layouts.md (iOS 10키 실측)
+    // 동작 근거: docs/v1.0.0/design-reviews/cheonjiin-danmoeum-layouts.md (iOS 10키 실측)
 
     @Test("cheonjiin 기본 조합", arguments: [
         TypingCase("ㄱㅣㆍ", "가", "ㅣ+ㆍ = ㅏ"),
@@ -296,7 +296,7 @@ struct LayoutTableTests {
     //
     // 삼성 나랏글 방식 — 자음 6 · 모음 4 · 획추가 · 쌍자음. 키 이름이 여러 글자(ㅏㅓ·획)라 **키 열 하니스**
     // (`typeKeys` — 공백으로 나눈 키 이름)로 친다. 시간 제한이 없다. 삼성 실측 기준표 444행 전체는 KeyboardCore
-    // `NaratgeulTableTests`가 돌린다 — 여기는 대표 사례만 둔다(설계 docs/design-reviews/naratgeul.md 사용자 시나리오).
+    // `NaratgeulTableTests`가 돌린다 — 여기는 대표 사례만 둔다(설계 docs/v1.5.0/design-reviews/naratgeul.md 사용자 시나리오).
 
     @Test("naratgeul 기본 조합과 획·쌍", arguments: [
         TypingCase("ㄱ 획", "ㅋ", "획추가 — 초성"),

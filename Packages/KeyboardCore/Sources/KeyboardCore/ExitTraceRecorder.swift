@@ -2,7 +2,7 @@ import Foundation
 import TadakDomain
 
 // 백로그 14 (가) 키보드 비정상 종료 흔적 — 판정기·표시 수명·카운터·발신함 이동.
-// PDR `docs/design-reviews/keyboard-crashlytics.md` 2-3(언제 세우고 지우나)·2-5(판정표)·2-6(FA 없을 때)·2-8(통계), 보안 규칙 N21.
+// PDR `docs/v1.3.2/design-reviews/keyboard-crashlytics.md` 2-3(언제 세우고 지우나)·2-5(판정표)·2-6(FA 없을 때)·2-8(통계), 보안 규칙 N21.
 //
 // VC는 생명주기 지점에서 **부르기만** 한다(`Keyboard/ExitTraceHooks.swift`·`KeyboardViewController`). 시계·pid·소유 토큰·
 // 빌드/OS·메모리 표본기·저장소는 주입한다. 시계는 `Date`(시 단위)뿐 — `systemUptime`·`mach_absolute_time`은 「부팅 시간」

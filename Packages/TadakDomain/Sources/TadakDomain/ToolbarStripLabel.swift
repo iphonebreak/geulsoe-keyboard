@@ -6,7 +6,7 @@
 /// 툴바 순서 스트립 이름표의 글자 축소 — 칸이 기준 폭보다 좁으면 글자를 같은 비율로 줄인다.
 public enum ToolbarStripLabel {
     /// 이름표를 원래 크기(`.caption2` 11pt)로 쓰는 칸 폭 — SE(375pt) 6칸 폭이다.
-    /// 「4글자 토막까지 들어간다」를 화면으로 확인한 폭(`docs/release/verify-v110-copytrim.md`).
+    /// 「4글자 토막까지 들어간다」를 화면으로 확인한 폭(`docs/v1.1.0/release/verify-v110-copytrim.md`).
     public static let referenceCellWidth = 44.8
 
     /// 글자 크기에 곱할 비율. 글자와 칸이 같은 비율로 줄어 기준 폭에서 확인한 줄바꿈이 그대로다 —

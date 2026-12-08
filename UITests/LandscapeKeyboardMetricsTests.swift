@@ -7,7 +7,7 @@ import TadakDomain
 ///
 /// 1. **컨테이너 앱을 띄우지 않는다.** Firebase 도입(2026-09-11) 뒤로 `Tadak`을 실행하면
 ///    `FirebaseApp.configure()`가 돌아 실제 데이터가 나간다. 익스텐션에는 Firebase가
-///    **0바이트**이므로(`docs/release/firebase-integration.md` 2절 증명) 시스템 앱 입력란에
+///    **0바이트**이므로(`docs/v1.0.1/release/firebase-integration.md` 2절 증명) 시스템 앱 입력란에
 ///    글쇠를 띄우면 우리 자판을 **방출 0으로** 계측할 수 있다.
 ///    실증: 이 테스트를 돌린 전후로 앱 컨테이너의 `google-heartbeat-storage` mtime이 **바뀌지 않았다**
 ///    (그 파일은 `FirebaseApp.configure()`만이 건드린다 — 2026-09-11 실측).
@@ -64,7 +64,7 @@ final class LandscapeKeyboardMetricsTests: XCTestCase {
         // 호스트 앱의 접근성 트리에 들어오지 않는다(실측 2026-09-11: 화면에는 글쇠가 떠 있는데
         // `host.keyboards.element`가 15초 동안 exists=false).
         // 익스텐션을 **자기 번들 ID로** 잡으면 요소가 보인다.
-        // 좌표는 익스텐션 창 로컬로 보고되지만(`docs/simulator-input-verification.md`),
+        // 좌표는 익스텐션 창 로컬로 보고되지만(`docs/common/simulator-input-verification.md`),
         // **종횡비는 원점 오프셋에 영향받지 않으므로** 이 하네스 목적에는 충분하다.
         let keyboard = XCUIApplication(bundleIdentifier: "com.charging.tadak.keyboard")
         XCTAssertTrue(keyboard.waitForExistence(timeout: 15), "글쇠 익스텐션 요소를 찾지 못했다")

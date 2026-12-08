@@ -13,7 +13,7 @@
 /// 누를 때 **꺼짐 판**을 연다 — 단어 없음 판과 같은 모양에 두 줄 안내(`BibleSearchText.featureOffLines`).
 ///
 /// 판정은 여기 한 곳이다 — 익스텐션 타깃은 `swift test`가 닿지 않아서(`allowsBibleSearch`와 같은 이유).
-/// 설계: `docs/design-reviews/bible-tool-always-visible.md`
+/// 설계: `docs/v1.5.0/design-reviews/bible-tool-always-visible.md`
 public enum BibleSearchToolTap: Equatable, Sendable {
     /// 열린 판(결과 판·단어 없음 판·꺼짐 판)을 닫는다
     case closePanel

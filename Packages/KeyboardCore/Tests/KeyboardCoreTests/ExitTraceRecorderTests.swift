@@ -4,7 +4,7 @@ import TadakDomain
 @testable import KeyboardCore
 
 // 백로그 14 (가) 종료 흔적 판정기 — 시계·pid·토큰·저장소를 주입해 표시 수명(2-3)·판정표(2-5)·FA 없는 경로(2-6)·
-// 발신함 이동(2-8)을 고정한다. PDR `docs/design-reviews/keyboard-crashlytics.md` 8-2-3.
+// 발신함 이동(2-8)을 고정한다. PDR `docs/v1.3.2/design-reviews/keyboard-crashlytics.md` 8-2-3.
 
 private final class FakeStore: ExitTraceStore, @unchecked Sendable {
     private let lock = NSLock()

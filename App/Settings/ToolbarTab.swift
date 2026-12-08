@@ -169,7 +169,7 @@ struct ToolbarTab: View {
     /// 보이므로** 되켤 길 자체는 화면에 있다.
     ///
     /// 구절 찾기(📖)도 다른 도구처럼 끌어 넣고 끌어낸다(`disabledTools`, 2026-12-08 사장님 결정). 채움글 > 성경 스위치는 기능만 켜고 끄고,
-    /// 기능이 꺼진 채 키보드에서 누르면 켜는 곳을 알려 주는 판이 열린다. 근거 `docs/design-reviews/bible-tool-always-visible.md` 「개정 2」.
+    /// 기능이 꺼진 채 키보드에서 누르면 켜는 곳을 알려 주는 판이 열린다. 근거 `docs/v1.5.0/design-reviews/bible-tool-always-visible.md` 「개정 2」.
     ///
     /// ## ★ 첫 줄은 2026-12-07에 바꿨다 — 네이버식 편집, 같은 날 편집 버튼을 없앴다
     ///
@@ -197,7 +197,7 @@ struct ToolbarTab: View {
     /// ## 안내가 왜 "1단계 / 2단계"인가 — 병렬이 아니라 순서다
     ///
     /// 예전 문구는 「전체 접근 허용」과 「다른 앱에서 붙여넣기」를 **두 줄로 나란히** 적었다.
-    /// 검증자가 시뮬레이터에서 걸어 보니 그게 틀렸다(`docs/release/settings-path-truth.md`):
+    /// 검증자가 시뮬레이터에서 걸어 보니 그게 틀렸다(`docs/v1.0.1/release/settings-path-truth.md`):
     ///
     /// - 「전체 접근 허용」 행은 **글쇠 스위치를 켜는 그 순간 같은 화면에 생긴다.** 화면 이동 없음.
     /// - 「다른 앱에서 붙여넣기」 행은 **처음에 아예 없다.** 설치로도, 키보드를 켜도, 전체 접근을
@@ -211,7 +211,7 @@ struct ToolbarTab: View {
     /// 컨테이너 앱은 `hasFullAccess`를 읽을 수 없다. "지금 꺼져 있어요" 류의 상태 문구를
     /// 만들지 않는다 — 오탐(신규 설치 직후 허용 상태인데 "꺼짐")과 미탐(허용 뒤 철회를 모름)을
     /// 구분할 수 없어서다. **요건만** 조건 없이 말한다. 조건부 잠금은 v1.1.0으로 미뤘다
-    /// (`docs/release/v1.1.0-backlog.md` 1절).
+    /// (`docs/v1.1.0/release/v1.1.0-backlog.md` 1절).
     private var clipboardSection: some View {
         Section {
             Toggle(isOn: clipboardHistoryBinding) {
@@ -229,7 +229,7 @@ struct ToolbarTab: View {
             // 복사한 **일반 텍스트**도 칩으로 — 사용자 요청 2026-09-15
             // ("네이버키보드와 동일하게 1줄로 보여준다 … 누르면 붙여넣기가 됨").
             // 인증번호 토글과 **따로 둔다**: 이쪽은 복사한 내용이 그대로 화면에 보인다
-            // (설계 `docs/design-reviews/paste-chip-plan.md` C-5).
+            // (설계 `docs/v1.0.0/design-reviews/paste-chip-plan.md` C-5).
             Toggle(isOn: fullAccessBinding(\.pasteSuggestionEnabled)) {
                 settingLabel("복사한 텍스트 제안")
             }

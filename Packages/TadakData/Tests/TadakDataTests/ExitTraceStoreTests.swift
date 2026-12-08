@@ -4,7 +4,7 @@ import TadakDomain
 @testable import TadakData
 
 // 백로그 14 (가) — 키보드 자기 컨테이너(표시·대기·카운터)와 App Group 발신함(키보드 쪽).
-// PDR `docs/design-reviews/keyboard-crashlytics.md` 2-6·2-8·6-9·8-2-3. 호스트(macOS) 왕복만 잰다 —
+// PDR `docs/v1.3.2/design-reviews/keyboard-crashlytics.md` 2-6·2-8·6-9·8-2-3. 호스트(macOS) 왕복만 잰다 —
 // 키보드 프로세스가 죽은 뒤 값이 남는지는 실기 X1·X2.
 
 private func withSuite(_ body: (String) throws -> Void) rethrows {

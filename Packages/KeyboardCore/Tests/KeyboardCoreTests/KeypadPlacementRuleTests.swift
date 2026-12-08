@@ -2,7 +2,7 @@ import Testing
 import TadakDomain
 @testable import KeyboardCore
 
-// 자판 위치 — 한쪽 위치를 쓰는 화면 판정 (v1.5.0 W·P). PDR `docs/design-reviews/wide-screen-keypad.md` 3절 표·10절.
+// 자판 위치 — 한쪽 위치를 쓰는 화면 판정 (v1.5.0 W·P). PDR `docs/v1.5.0/design-reviews/wide-screen-keypad.md` 3절 표·10절.
 //
 // isWideScreen    = 짧은 변 ≥ 600 ∧ 뷰 폭 ≥ 600          → 393
 // isPhonePortrait = 짧은 변 < 600 ∧ 뷰 폭 ≤ 짧은 변 + 1  → 320

@@ -371,7 +371,7 @@ struct SkipRatioTests {
     }
 }
 
-/// 실물 — P-9(2026-10-04) 검증자 손 시뮬레이션(`docs/release/verify-p9-p10.md` 5-2)과 같은 값이어야 한다.
+/// 실물 — P-9(2026-10-04) 검증자 손 시뮬레이션(`docs/v1.3.0/release/verify-p9-p10.md` 5-2)과 같은 값이어야 한다.
 /// 개인 정보 없음(가짜 내용·작성자/경로/메일 0건)을 복사 전에 확인했다.
 @Suite("실물 CSV·고정 샘플 (P-9 기대값)")
 struct RealFileTests {
@@ -464,7 +464,7 @@ struct RealFileTests {
     }
 }
 
-/// 검증(`docs/release/verify-ext-1a.md`) F2·F3 — 5-2 #2 규칙(앞 데이터 5개 중 절반 이상)은 그대로, 실패 보고와 시험 창만 고친다
+/// 검증(`docs/v1.3.0/release/verify-ext-1a.md`) F2·F3 — 5-2 #2 규칙(앞 데이터 5개 중 절반 이상)은 그대로, 실패 보고와 시험 창만 고친다
 @Suite("구분자 시험 보강 (5-2, F2 · F3)")
 struct DelimiterTrialFollowUpTests {
 

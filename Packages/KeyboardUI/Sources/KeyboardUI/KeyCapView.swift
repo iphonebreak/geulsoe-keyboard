@@ -20,7 +20,7 @@ struct KeyCapView: View {
     /// 진입 전 손가락 이동은 진입을 막지 않는다 — "누른 채 바로 드래그"가 사용자의 기본 동작이다
     /// (실기 피드백 2026-09-04: 12pt 흔들림 취소 규칙이 진입을 번번이 막았다).
     var onCursorDrag: ((Int) -> Void)? = nil
-    /// ⌫ 길게 누르기 단어 단계(PDR `docs/design-reviews/backspace-word-acceleration.md`) — ⌫ 키에만 주입. 터치다운에 **동기로** 불러
+    /// ⌫ 길게 누르기 단어 단계(PDR `docs/v1.3.2/design-reviews/backspace-word-acceleration.md`) — ⌫ 키에만 주입. 터치다운에 **동기로** 불러
     /// 누름 세대 H를 알리고, 이 누름에서 단어 단계를 써도 되는지(secure·VoiceOver·스위치 제어가 아니면 참)를 돌려받는다
     var onBackspaceHoldBegan: ((UInt64) -> Bool)? = nil
     /// ⌫ 누름 끝 — 손 뗌·터치 잃음·사라짐에서 **동기로** 부른다(이미 큐에 들어간 반복 박자를 막는다)

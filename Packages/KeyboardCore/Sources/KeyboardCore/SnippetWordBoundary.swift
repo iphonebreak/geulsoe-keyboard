@@ -1,4 +1,4 @@
-/// 채움글 단축어의 **단어 경계** (사장님 결정 2026-10-08, 1.3.0 — PDR `docs/design-reviews/snippet-shortcut-terms.md` 7절 ·
+/// 채움글 단축어의 **단어 경계** (사장님 결정 2026-10-08, 1.3.0 — PDR `docs/v1.0.1/design-reviews/snippet-shortcut-terms.md` 7절 ·
 /// `external-snippet-packs.md` R48).
 ///
 /// 맞은 구간 첫 글자의 **바로 앞 글자**가 문자도 숫자도 아닐 때만 맞은 것으로 친다 — 줄 처음·공백·개행·문장부호·기호(이모지 포함)는

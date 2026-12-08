@@ -3,7 +3,7 @@ import HangulEngine
 import Testing
 @testable import KeyboardCore
 
-/// **나랏글 보류 중 경계 무작위 시험**(설계 `docs/design-reviews/naratgeul.md` 4절 2단계 — 안드로이드 `NaratgeulBoundaryFuzzTest`를 옮겼다).
+/// **나랏글 보류 중 경계 무작위 시험**(설계 `docs/v1.5.0/design-reviews/naratgeul.md` 4절 2단계 — 안드로이드 `NaratgeulBoundaryFuzzTest`를 옮겼다).
 ///
 /// 키 생성은 `ThreeLayoutControllerGoldenTests`의 분포를 **복사**해(그 파일은 고정 기대값이라 고치지 않는다) 나랏글용으로 바꿨다 —
 /// 획·쌍 가중, 보류를 세우는 키 묶음, 그리고 보류 글자(조합 밖에 떠 있는 자음)가 있을 때 경계 이벤트 비율을 올렸다:

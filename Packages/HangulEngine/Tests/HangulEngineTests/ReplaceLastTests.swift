@@ -4,7 +4,7 @@ import Testing
 /// `HangulAutomaton.replaceLast` — 마지막 자모 교체 연산.
 ///
 /// backspace+input으로 대체할 수 없는 이유(복모음 분해)와 의미 규칙은
-/// `docs/design-reviews/cheonjiin-danmoeum-layouts.md` 참조.
+/// `docs/v1.0.0/design-reviews/cheonjiin-danmoeum-layouts.md` 참조.
 @Suite("오토마타 replaceLast")
 struct ReplaceLastTests {
 

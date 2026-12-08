@@ -4,7 +4,7 @@ import TadakDomain
 
 /// 성경 검색 패널(화면 2) — 자판 영역을 대체한다.
 ///
-/// 설계: `docs/design-reviews/v1.1.0-plan-v5.md` 2-3~2-7절
+/// 설계: `docs/v1.1.0/design-reviews/v1.1.0-plan-v5.md` 2-3~2-7절
 /// (원문은 4차 2-2~2-6절, 미리보기 창 근거는 `v1.1.0-round2-findings.md` C-3).
 ///
 /// ```
@@ -26,7 +26,7 @@ import TadakDomain
 /// 칩이 하던 *지금 무엇으로 찾고 있나*를 **형광펜이 구절 안에서 직접 보여 준다.**
 /// 칩 본체 탭은 아래 「돌아가기」와 **같은 `onClose`**였으므로 중복이었고, 고유 기능인
 /// ✕(친 글자 지우기)는 함께 없앴다 — 근거는
-/// `docs/design-reviews/bible-panel-query-chip-removal.md`.
+/// `docs/v1.1.0/design-reviews/bible-panel-query-chip-removal.md`.
 ///
 /// **`query` 프로퍼티는 남는다** — 형광펜이 칠할 자리를 찾는 데 쓴다. 지우면 형광펜이 죽는다.
 ///
@@ -259,7 +259,7 @@ struct BibleSearchPanelView: View {
     /// 그래서 라이트를 **0.30 → 0.38**로 올렸다. 두 지표를 **함께** 만족하는 값이다.
     ///
     /// 아래 표는 **실기 실측**이다(2026-09-27 갱신, v1.2.0 ⑩-2) — iPhone 15 Pro에서
-    /// `testHighlightAcrossThemes` 캡처 8장의 픽셀을 직접 읽었다(`docs/release/verify-v110-8combo-final.md` 2절).
+    /// `testHighlightAcrossThemes` 캡처 8장의 픽셀을 직접 읽었다(`docs/v1.1.0/release/verify-v110-8combo-final.md` 2절).
     /// 설계 때 계산한 표와는 최대 대비 0.05 · ΔE2000 0.14 차이였다(괄호가 그때 계산값).
     ///
     /// | 테마 | 모드 | 글자 대비 | ΔE2000 |

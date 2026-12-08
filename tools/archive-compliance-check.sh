@@ -15,7 +15,7 @@
 #   측정이 죽은 채로 「통과」를 찍었다. 검증자가 아카이브의 `dSYMs/`로 다시 재니 Firebase 양성
 #   4,609개가 잡히는 상태에서 암호·광고·IDFA 0(깨끗)이었다. **v1.1.0 때의 통과도 같은 약점이었을 수 있다.**
 #
-# ★ 2026-09-29 2차 개정 (반론자2 C1–C3, `docs/release/v1.2.0-release-critique-code.md` 3절) — **거짓 통과 6건.**
+# ★ 2026-09-29 2차 개정 (반론자2 C1–C3, `docs/v1.2.0/release/v1.2.0-release-critique-code.md` 3절) — **거짓 통과 6건.**
 #   1차 개정본도 실제 Release 아카이브의 결함 변이 6개를 **전부 exit 0**으로 통과시켰다:
 #     C1 매니페스트 삭제·0바이트·사유 배열 비움 — `plutil | grep -c`가 읽기 실패를 「0종」으로 셌다
 #     C2 익스텐션 제거·앱 실행 파일 이름 변경 — 실행 파일을 번들 이름으로 **추정**했고, 못 찾으면 검사를 **건너뛰었다**
@@ -40,7 +40,7 @@
 #       GoogleDataTransport·GoogleUtilities·Promises) **밖의 것은 전부 실패** — 다른 Firebase 제품이 끌려오면 여기서 멈춘다
 #   매니페스트(5절) 키보드 기대값도 0종 → Crashlytics 몫 3종으로 바꿨다(`Keyboard/PrivacyInfo.xcprivacy` 머리 주석).
 #   SDK 버전(exactVersion 12.19.1)을 올리면 이 허용 목록을 실측으로 다시 맞춘다(디버그 빌드도 `--keyboard-nm` 모드로 잴 수 있다).
-#   근거 `docs/design-reviews/keyboard-crashlytics.md` 5-5 T5, 구현 보고 `docs/release/impl-v132b-keyboard-crashlytics.md`.
+#   근거 `docs/v1.3.2/design-reviews/keyboard-crashlytics.md` 5-5 T5, 구현 보고 `docs/v1.3.2/release/impl-v132b-keyboard-crashlytics.md`.
 #
 # 확인하는 것:
 #   0) 필수 대상 확정 — 번들 ID · CFBundleExecutable · dSYM(UUID·아키텍처) · 번들 안 모든 Mach-O · 양성 대조

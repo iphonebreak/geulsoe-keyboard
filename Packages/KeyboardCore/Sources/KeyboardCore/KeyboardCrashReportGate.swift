@@ -1,6 +1,6 @@
 // 백로그 14 (나) 키보드 Crashlytics — **시작 판정만** 하는 순수 상태 전이(SDK를 모른다, 보안 규칙 N4′ ②·⑤).
 // SDK 호출은 `Keyboard/KeyboardDiagnostics.swift` 한 파일이 이 판정의 `action.sdkCalls`대로만 한다.
-// PDR `docs/design-reviews/keyboard-crashlytics.md` 4-2(FA 없으면 시작 안 함)·5-2(한 번만)·6-8 (나) 행 #7~#10.
+// PDR `docs/v1.3.2/design-reviews/keyboard-crashlytics.md` 4-2(FA 없으면 시작 안 함)·5-2(한 번만)·6-8 (나) 행 #7~#10.
 //
 // - 시작은 opt-in ∧ 전체 접근 ∧ 번들 설정 파일이 **모두** 참일 때, 프로세스에 **한 번**. 설정 파일은 앞의 둘이 참일 때만 읽는다(검증 #5).
 //   시작 전에는 `configure`가 없으므로 Crashlytics의 크래시 처리기가 설치되지 않는다 — 꺼진 동안의 크래시는 기록·전송되지 않는다(소급 없음, #10).

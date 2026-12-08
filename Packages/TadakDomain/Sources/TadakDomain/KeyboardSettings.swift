@@ -72,7 +72,7 @@ public struct KeyboardSettings: Codable, Equatable, Sendable {
     /// `verificationCodeSuggestionsEnabled` 와 **따로 둔다.** 성격이 다르다 —
     /// 인증번호 칩은 숫자만 보이지만 이쪽은 **복사한 내용이 그대로 보인다.**
     /// 하나로 묶으면 "인증번호만 원하는" 사용자가 내용 노출을 끌 방법이 없어진다
-    /// (설계 `docs/design-reviews/paste-chip-plan.md` C-5).
+    /// (설계 `docs/v1.0.0/design-reviews/paste-chip-plan.md` C-5).
     public var pasteSuggestionEnabled: Bool
     /// 클립보드 기록(툴바 클립보드 도구). 끄면 저장분을 즉시 삭제한다 — 보안 규칙 조항.
     /// 전체 접근 필요 (PDR clipboard-history).
@@ -130,7 +130,7 @@ public struct KeyboardSettings: Codable, Equatable, Sendable {
     /// 툴바 도구 표시 순서 (사용자 편집 가능). 목록에 없는 도구는 `orderedTools`가 뒤에 붙인다 —
     /// 새 도구가 추가돼도 구 저장분에서 사라지지 않는다.
     public var toolOrder: [ToolbarTool]
-    /// 툴바 **2페이지**에 있는 도구 (v1.5.0, PDR `docs/design-reviews/toolbar-pages.md`).
+    /// 툴바 **2페이지**에 있는 도구 (v1.5.0, PDR `docs/v1.5.0/design-reviews/toolbar-pages.md`).
     ///
     /// **집합**이다 — 페이지 안 순서는 `toolOrder`가 정한다. 여기 없는 도구는 1페이지다(미래의 새 도구도 1페이지 끝 —
     /// `orderedTools`의 보정 그대로). 두 목록으로 나누지 않은 이유: 이관·`orderedTools`·`mergingHiddenTools`가 전부
@@ -549,7 +549,7 @@ public enum HangulLayout: String, Codable, CaseIterable, Sendable {
     case dubeolsik
     case cheonjiin
     case danmoeum
-    /// 나랏글(v1.5.0, 설계 `docs/design-reviews/naratgeul.md`) — 4x4 격자, 획추가·쌍자음 키. 저장 원시값 `naratgeul`(바꾸면 고른 사용자의 설정이 두벌식으로 돌아간다)
+    /// 나랏글(v1.5.0, 설계 `docs/v1.5.0/design-reviews/naratgeul.md`) — 4x4 격자, 획추가·쌍자음 키. 저장 원시값 `naratgeul`(바꾸면 고른 사용자의 설정이 두벌식으로 돌아간다)
     case naratgeul
 
     public var displayName: String {
@@ -661,7 +661,7 @@ public enum ToolbarTool: String, Codable, CaseIterable, Sendable {
     /// 두 번째 개정의 근거는 **우리가 만든 잘림**이다 — `.bibleSearch`를 넣어 스트립이 6칸이
     /// 되면서 SE(375pt)에서 칸 폭이 좁아졌고, 검증자가 **실화면**에서
     /// 「오른쪽으로/로 커서…」가 잘리는 것을 확인했다
-    /// (`docs/release/verify-v110-copytrim.md` 0-2절, 증거
+    /// (`docs/v1.1.0/release/verify-v110-copytrim.md` 0-2절, 증거
     /// `qa-evidence/verify-v110-copytrim/02-se-six-tools-truncated.png`).
     /// 텍스트 폭 실측: 최장 토막이 「오른쪽으로」 **47.6pt** → 「우측」 **19.0pt**.
     ///

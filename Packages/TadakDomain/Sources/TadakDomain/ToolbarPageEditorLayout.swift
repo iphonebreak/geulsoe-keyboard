@@ -1,4 +1,4 @@
-// 설정 앱 툴바 도구 편집 — 6칸 고정 배치의 끌기 자리 계산 (v1.5.0, PDR `docs/design-reviews/toolbar-pages.md` 「네이버식 고정 칸」).
+// 설정 앱 툴바 도구 편집 — 6칸 고정 배치의 끌기 자리 계산 (v1.5.0, PDR `docs/v1.5.0/design-reviews/toolbar-pages.md` 「네이버식 고정 칸」).
 //
 // 앱 타깃(`App/Settings/ToolbarOrderPreview.swift`)은 `swift test`가 닿지 않는다. 칸 폭·칸 가운데·놓을 칸 판정을 여기 두어
 // 화면과 시험(`ToolbarPageEditorLayoutTests`)이 같은 함수를 부른다 — `ToolbarStripLabel`과 같은 이유.

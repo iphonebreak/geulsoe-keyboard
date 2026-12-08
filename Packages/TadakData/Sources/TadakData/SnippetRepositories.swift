@@ -6,7 +6,7 @@ import TadakDomain
 /// - `Snippets.json` — 국가 상징문(팩 id `anthem`): 애국가 1~4절(작사자 미상 공유저작물), 국기에 대한 맹세·헌법
 ///   전문·전 조문(저작권법 제7조 비보호 저작물, 법제처 원문 — `tools/convert_constitution.py`), 기미독립선언서 서두(1919, 만료).
 /// - `Greetings.json` — 인사·상용구(팩 id `greetings`): 자체 작성 문구.
-/// 저작권 있는 본문(찬송가 등)은 곡별 확인 전에는 넣지 않는다 (`docs/design-reviews/snippet-autocomplete.md`,
+/// 저작권 있는 본문(찬송가 등)은 곡별 확인 전에는 넣지 않는다 (`docs/v1.0.0/design-reviews/snippet-autocomplete.md`,
 /// `snippet-packs-greetings-national.md`).
 public struct BundledSnippetRepository: SnippetRepository {
 

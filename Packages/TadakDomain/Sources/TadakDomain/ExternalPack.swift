@@ -1,7 +1,7 @@
 import Foundation
 
 /// 외부 채움글 팩 — 사용자가 가져온 CSV(뒤에 xlsx·`.gspack`)를 검증·변환한 결과
-/// (PDR `docs/design-reviews/external-snippet-packs.md` 7절 변환본, 10-1절 템플릿 스키마).
+/// (PDR `docs/v1.3.0/design-reviews/external-snippet-packs.md` 7절 변환본, 10-1절 템플릿 스키마).
 ///
 /// 앱(가져오기·저장)과 키보드(읽기·매칭)가 **같은 값 타입**을 쓴다 — 키보드는 stats를 믿지 않고
 /// 이 값에서 다시 센다(9-4). 저장 형식(schema·packID·generation)은 저장 단계(1-b)가 감싼다.

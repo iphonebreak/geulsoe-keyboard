@@ -3,7 +3,7 @@ import Testing
 import TadakDomain
 @testable import KeyboardCore
 
-// codex 반론 v1.3.0(키보드) K1·K4 — 사장님 결정 2026-10-08, 반론 원문 `docs/release/counter-v130-codex-kb.md` #1·#4.
+// codex 반론 v1.3.0(키보드) K1·K4 — 사장님 결정 2026-10-08, 반론 원문 `docs/v1.3.0/release/counter-v130-codex-kb.md` #1·#4.
 //
 // K1: 본문이 자기 단축어로 끝나는 채움글(「주소 → 서울 주소」)을 넣으면 같은 칩이 곧바로 다시 떠, 퇴장 중(0.28초) 옛 칩 재탭이
 //     VC의 동일성 검사와 꼬리 정합을 모두 통과해 `서울 서울 주소`가 됐다. → 삽입 뒤 **문서가 바뀌기 전까지**(documentRevision)

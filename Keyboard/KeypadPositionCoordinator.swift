@@ -3,7 +3,7 @@ import KeyboardCore
 import KeyboardUI
 import TadakDomain
 
-/// 자판 위치(v1.5.0 W·P) — 조립 지점 쪽 배선. PDR `docs/design-reviews/wide-screen-keypad.md` 4-3·5·5-2절.
+/// 자판 위치(v1.5.0 W·P) — 조립 지점 쪽 배선. PDR `docs/v1.5.0/design-reviews/wide-screen-keypad.md` 4-3·5·5-2절.
 ///
 /// **판정은 전부 KeyboardCore `KeypadPositionModel`에 있다** — 기억·거울을 언제 쓰는가(전체 접근이 없으면 거울을
 /// 읽지도 쓰지도 않는다), 한 번·두 번 누름, 이른 타이머 다시 걸기. `swift test`가 가짜 저장소로 쓰기 횟수를 센다.

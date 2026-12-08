@@ -26,7 +26,7 @@ struct ToolbarEditorTouchHandlers {
 /// 툴바 도구 편집 영역 위의 **투명 UIKit 터치 층**(2026-12-07 사장님 실기 — 「뻑뻑하다」·편집 버튼 없이 끌기).
 ///
 /// **왜 UIKit인가:** 편집 영역은 위아래로 스크롤되는 설정 `Form` 안에 있다. SwiftUI `DragGesture`는 시스템·스크롤 인식기의
-/// 판정을 기다렸다 움직여(키캡의 `KeyTouchSurface`와 같은 종류 — `docs/design-reviews/key-touch-uikit.md`) 줄 넘김이 늦고 끊겼다.
+/// 판정을 기다렸다 움직여(키캡의 `KeyTouchSurface`와 같은 종류 — `docs/v1.4.0/design-reviews/key-touch-uikit.md`) 줄 넘김이 늦고 끊겼다.
 /// UIKit 인식기는 방향을 보고 스크롤과 정식으로 순서를 정한다.
 ///
 /// - **꾹 누르기**(`UILongPressGestureRecognizer`, 0.3초·흔들림 10pt): 도구 위에서만 시작하고 시작한 뒤에는 끄는 동안 계속 위치를 준다.

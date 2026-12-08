@@ -3,7 +3,7 @@ import HangulEngine
 import Testing
 @testable import KeyboardCore
 
-/// **기존 세 자판 불변 증명 — 컨트롤러 수준 고정 기대값**(설계 `docs/design-reviews/naratgeul.md` 4절 0단계).
+/// **기존 세 자판 불변 증명 — 컨트롤러 수준 고정 기대값**(설계 `docs/v1.5.0/design-reviews/naratgeul.md` 4절 0단계).
 ///
 /// 기대값 파일 `Resources/golden/controller-golden-3layouts.tsv`는 **나랏글 코드를 넣기 전**(브랜치 `v1.5.0`의 `353d06b` — 입력 경로는
 /// 설계 기준점 `291526d`와 같다: HangulEngine·`InputController`·`LayoutDefinition`·`TextOutput`·`KeyEvent` 변경 0)의 코드에서

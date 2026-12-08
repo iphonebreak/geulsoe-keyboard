@@ -7,7 +7,7 @@ import TadakDomain
 ///
 /// 저장소 인스턴스를 새로 만들어 읽는 것이 「프로세스가 새로 떴을 때」의 흉내다(메모리 캐시가 없다는 확인).
 /// 실제 키보드 프로세스가 죽고 다시 떴을 때 값이 남는지는 **실기 확인 항목**이다
-/// (`docs/release/v1.2.0-emoji-recent-device-check.md`).
+/// (`docs/v1.2.0/release/v1.2.0-emoji-recent-device-check.md`).
 @Suite("이모지 기록 — 전용 컨테이너 저장소", .serialized)
 struct EmojiHistoryRepositoryTests {
 

@@ -1,4 +1,4 @@
-// 설정 앱 툴바 도구 편집 — 네이버식 고정 칸 (v1.5.0, 2026-12-07 사장님 결정, PDR `docs/design-reviews/toolbar-pages.md` 「네이버식 고정 칸」).
+// 설정 앱 툴바 도구 편집 — 네이버식 고정 칸 (v1.5.0, 2026-12-07 사장님 결정, PDR `docs/v1.5.0/design-reviews/toolbar-pages.md` 「네이버식 고정 칸」).
 //
 // 위 미리보기는 칸 배치(`toolbarEditorSlots`), 아래 목록은 모든 도구(`toolbarEditorPalette`)다.
 // 2026-12-08부터 구절 찾기도 다른 도구와 같다 — 목록에 늘 있고, 미리보기에서 접히지 않으며, 끌어내면 빠진다(`disabledTools`).

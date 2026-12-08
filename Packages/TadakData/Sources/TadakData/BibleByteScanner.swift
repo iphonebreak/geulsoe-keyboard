@@ -3,7 +3,7 @@ import TadakDomain
 
 /// `bible.tdb`의 본문 블롭을 **바이트 그대로** 훑어 낱말이 든 절을 찾는다.
 ///
-/// 설계: `docs/design-reviews/v1.1.0-plan-v5.md` 3절 · 실측 `v1.1.0-round2-findings.md` A·B절.
+/// 설계: `docs/v1.1.0/design-reviews/v1.1.0-plan-v5.md` 3절 · 실측 `v1.1.0-round2-findings.md` A·B절.
 ///
 /// ## ★ 왜 `String`을 안 만드나 — 이것이 성능의 전부다
 ///
@@ -344,7 +344,7 @@ struct BibleByteScanner: Sendable {
     /// 본문 대신 **편집 안내**가 든 절인가 — `(없음)` 13건과 `(N절에 포함되어 있음)` 21건, 합 34건.
     ///
     /// 주소 34개를 코드에 박지 않고 **문자열 모양으로 가려낸다.** 목록
-    /// (`docs/design-reviews/bible-curation-blocklist.md`)은 *"`bible.tdb`를 교체하면 다시 뽑아야
+    /// (`docs/v1.1.0/design-reviews/bible-curation-blocklist.md`)은 *"`bible.tdb`를 교체하면 다시 뽑아야
     /// 한다"* 고 스스로 적고 있다 — 주소를 박아 두면 본문을 갈았을 때 **조용히 어긋난다.**
     /// 모양으로 보면 데이터를 따라간다.
     ///

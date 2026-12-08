@@ -3,7 +3,7 @@ import Testing
 import TadakDomain
 @testable import PackImport
 
-// 외부 채움글 1-e ③ — 보안 검토(`docs/release/review-ext-1e-security.md`) S1~S7 수정 고정 + 「③ 뒤 뮤테이션에서 꼭 볼 것」 미리 넣기.
+// 외부 채움글 1-e ③ — 보안 검토(`docs/v1.3.0/release/review-ext-1e-security.md`) S1~S7 수정 고정 + 「③ 뒤 뮤테이션에서 꼭 볼 것」 미리 넣기.
 // **시간 폭탄(S1·S2·S3)은 결과만 보면 작은 입력에서 고치기 전과 같다** — 큰 입력 + 경과 시간 상한으로 고정한다(검토 6절 1번).
 // 시간 상한은 고치기 전 실측(검토 7절, `-O`)의 몇 분의 일이고, 고친 뒤 실측의 수십 배다(디버그 빌드 기준) — 흔들림에 넉넉하다.
 // **잴 때는 벽시계가 아니라 이 스레드의 CPU 시간을 쓴다**(백로그 16) — 변이 시험처럼 다른 무거운 일과 함께 돌면 벽시계는

@@ -1,6 +1,6 @@
 import TadakDomain
 
-/// 자판을 어떻게 그릴지 — 판정 결과 (v1.5.0 W·P, PDR `docs/design-reviews/wide-screen-keypad.md` 3절·4-2절·14절).
+/// 자판을 어떻게 그릴지 — 판정 결과 (v1.5.0 W·P, PDR `docs/v1.5.0/design-reviews/wide-screen-keypad.md` 3절·4-2절·14절).
 ///
 /// ## 필드 셋이 뜻하는 것
 ///
