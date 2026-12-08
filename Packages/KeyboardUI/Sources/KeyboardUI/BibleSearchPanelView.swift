@@ -39,6 +39,11 @@ struct BibleSearchPanelView: View {
 
     let query: String
     let rows: [BibleSearchRow]
+    /// 단어 없음 판(2026-12-07 사장님 결정 — 단어 없이 구절 찾기 도구를 누르면 열린다).
+    /// 참이면 책 필터·결과 목록 없이 가운데에 '단어를 찾을 수 없어요'(`BibleSearchText.noWordNotice`)만 그린다 —
+    /// 모양은 클립보드 판의 빈 상태와 같다(`ClipboardPanelView` 빈 상태: 위아래 Spacer, 14pt, 가운데 정렬, 글자 색 0.6).
+    /// 아래 '돌아가기' 막대는 결과 판과 같다(같은 `onClose` — 도구 토글).
+    var showsNoWord: Bool = false
     let theme: ResolvedTheme
     /// 구절 탭 — 조립 지점이 기존 `insertSnippet` 경로로 넣는다(꼬리 정합·학습 차단이 딸려 온다).
     let onRowTap: (BibleSearchRow) -> Void
@@ -79,15 +84,33 @@ struct BibleSearchPanelView: View {
 
     private func body(rowMinHeight: CGFloat, previewFit: BibleVersePreview.Fit) -> some View {
         VStack(spacing: 4) {
-            bookFilterBar
-            Divider().overlay(theme.keyText.opacity(0.15))
-            resultList(rowMinHeight: rowMinHeight, previewFit: previewFit)
+            if showsNoWord {
+                noWordMessage
+            } else {
+                bookFilterBar
+                Divider().overlay(theme.keyText.opacity(0.15))
+                resultList(rowMinHeight: rowMinHeight, previewFit: previewFit)
+            }
             PanelBarButton(theme: theme, label: BibleSearchText.backToKeyboardLabel, action: onClose) {
                 Text("돌아가기")
                     .font(.system(size: 14, weight: .medium))
             }
         }
         .padding(.horizontal, 4)
+    }
+
+    // MARK: - 단어 없음 (2026-12-07)
+
+    /// 판 가운데 한 줄 — 클립보드 판의 빈 상태와 같은 모양이다(`ClipboardPanelView`).
+    /// 접근성 트리에 그대로 둔다 — 판이 열릴 때 조립 지점이 같은 문장을 알림으로 읽어 주고, 그 뒤에도 손가락으로 짚어 다시 들을 수 있다.
+    @ViewBuilder
+    private var noWordMessage: some View {
+        Spacer()
+        Text(BibleSearchText.noWordNotice)
+            .font(.system(size: 14))
+            .multilineTextAlignment(.center)
+            .foregroundStyle(theme.keyText.opacity(0.6))
+        Spacer()
     }
 
     // MARK: - 책 필터 (가로 스크롤 — EmojiGridView 카테고리 바 선례)

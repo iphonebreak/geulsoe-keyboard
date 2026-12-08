@@ -28,6 +28,10 @@ public enum BibleSearchText {
 
     /// 패널을 닫고 자판으로 돌아가는 막대.
     public static let backToKeyboardLabel = "자판으로 돌아가기"
+
+    /// 단어가 없을 때 구절 찾기 도구를 누르면 열리는 **단어 없음 판** 가운데 문구(2026-12-07 사장님 결정 — 해요체).
+    /// 판이 열릴 때 VoiceOver에도 같은 문장을 알림으로 읽어 준다.
+    public static let noWordNotice = "단어를 찾을 수 없어요"
 }
 
 public extension ToolbarTool {

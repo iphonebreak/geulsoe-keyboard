@@ -73,6 +73,19 @@ struct ToolPageSwipeTests {
         #expect(pastEnd < 0 && pastEnd > -100)
     }
 
+    @Test("가장자리 그림자는 다른 페이지가 있는 쪽에만 — 1페이지는 오른쪽, 2페이지는 왼쪽, 한 페이지면 없다")
+    func edgeShadowSides() {
+        #expect(ToolPageSwipe.showsShadow(.trailing, page: 0, pageCount: 2))
+        #expect(!ToolPageSwipe.showsShadow(.leading, page: 0, pageCount: 2))
+        #expect(ToolPageSwipe.showsShadow(.leading, page: 1, pageCount: 2))
+        #expect(!ToolPageSwipe.showsShadow(.trailing, page: 1, pageCount: 2))
+        // 범위 밖 번호는 마지막 페이지로 본다(그리는 쪽과 같은 규칙)
+        #expect(ToolPageSwipe.showsShadow(.leading, page: 5, pageCount: 2))
+        #expect(!ToolPageSwipe.showsShadow(.trailing, page: 5, pageCount: 2))
+        #expect(!ToolPageSwipe.showsShadow(.leading, page: 0, pageCount: 1))
+        #expect(!ToolPageSwipe.showsShadow(.trailing, page: 0, pageCount: 1))
+    }
+
     @Test("VoiceOver 페이지 문구")
     func spokenPosition() {
         #expect(ToolPageSwipe.spokenPosition(page: 0, pageCount: 2) == "2페이지 중 1페이지")

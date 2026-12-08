@@ -914,10 +914,6 @@ final class KeyboardViewController: UIInputViewController {
         if userEdited, let dismissedTail = Self.dismissedSnippetTail, dismissedTail != inputController.textTail {
             Self.dismissedSnippetTail = nil
         }
-        // 배지도 같은 규칙 — 사용자 편집으로 꼬리가 바뀌면 다시 뜬다
-        if userEdited, let dismissedTail = Self.dismissedBibleTail, dismissedTail != inputController.textTail {
-            Self.dismissedBibleTail = nil
-        }
         // 채움글 칩(`snippet`)은 붙여넣기 칩 판정 **뒤**에 낸다 — 붙여넣기 칩이 먼저다(D19, 아래 `SnippetChipGate`).
 
         // 채움글 후보가 있으면 툴바는 채움글 칩만 보인다 — 추천단어("절대"·"저를")는 함께
@@ -1029,7 +1025,13 @@ final class KeyboardViewController: UIInputViewController {
             // 사용자에게는 *눌러도 아무 일이 안 일어나는 패널*로 보인다 — 그 상태로 두느니 닫는다.
             //
             // K4 — 선택 영역이 생겨도 닫는다. 구절 행은 `insertSnippet`이라 선택 영역이 있으면 거절된다(같은 「먹통 패널」).
-            if let result = bibleSearchScheduler?.result,
+            //
+            // ## 단어 없음 판(2026-12-07)은 이 검사도 건너뛴다
+            //
+            // 넣을 구절이 없어 「먹통 패널」이 될 일이 없다. 호스트가 글을 바꿔 단어가 잡혀도 판은 열 때 모습 그대로 둔다
+            // (결과 판의 얼림과 같은 뜻 — 사용자가 손대지 않은 화면이 저절로 바뀌지 않게). 닫는 길은 도구·'돌아가기'·✕·다른 판·게이트 꺼짐이다.
+            if !viewState.bibleSearchShowsNoWord,
+               let result = bibleSearchScheduler?.result,
                !inputController.textTail.hasSuffix(result.typedText) || !allowsSnippetInsertion {
                 closeBibleSearchPanel()
             }
@@ -1044,8 +1046,9 @@ final class KeyboardViewController: UIInputViewController {
         // 0건이면 배지 없음 — 캐스케이드가 이미 nil을 준다
         let badgeCount = searchResult?.matches.count
 
-        // 열려 있던 패널은 결과가 사라지면 함께 닫는다 — 빈 패널만 남으면 나갈 길이 칩뿐이다
-        if badgeCount == nil, viewState.showsBibleSearchPanel {
+        // 열려 있던 패널은 결과가 사라지면 함께 닫는다 — 빈 패널만 남으면 나갈 길이 칩뿐이다.
+        //   단어 없음 판은 처음부터 결과가 없는 판이라 이 규칙에서 뺀다(빼지 않으면 열자마자 닫힌다 — 2026-12-07)
+        if badgeCount == nil, viewState.showsBibleSearchPanel, !viewState.bibleSearchShowsNoWord {
             closeBibleSearchPanel()
         }
 
@@ -1129,9 +1132,10 @@ final class KeyboardViewController: UIInputViewController {
         if viewState.pasteSuggestion != chip {
             viewState.pasteSuggestion = chip
         }
-        // ★ 배지 유무가 **도구 칸 하나를 여닫으므로** 여기서도 도구 목록을 다시 낸다 (v1.1.0).
-        //   예전에는 등장(`viewWillAppear`)과 설정 재로드 두 곳에서만 불렀다 —
-        //   그대로 두면 0건 → 1건이 돼도 📖 칸이 안 생긴다.
+        // 여기서도 도구 목록을 다시 낸다. 구절 찾기 개수는 이제 칸을 여닫지 않는다(2026-12-07 — 켜져 있으면 칸은 늘 있고
+        //   개수는 배지냐 아이콘이냐만 정한다). 남은 이유는 **같은 앱 안의 입력란 전환**이다 — 비밀번호 칸으로 옮기면
+        //   구절 찾기 칸이 접히고 나오면 돌아와야 하는데, 등장(`viewWillAppear`)·설정 재로드·화면 종류 변화 말고
+        //   입력란 전환에 도구 목록을 다시 내는 곳은 이 경로(sync → 후보 줄 갱신)뿐이다.
         //   `updateVisibleTools`의 `!=` 가드가 있어 값이 같으면 무효화가 안 난다.
         updateVisibleTools()
     }
@@ -1159,21 +1163,49 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func canSearchBibleNow(tail: String) -> Bool {
-        guard canSearchBible, Self.dismissedBibleTail == nil else { return false }
+        guard canSearchBible else { return false }
         return !tail.isEmpty
     }
 
-    /// 배지 탭 — 패널을 열고 닫는다.
+    /// 구절 찾기 도구(배지·아이콘)·판 '돌아가기' 탭 — 결과 판이나 단어 없음 판을 열고, 열려 있으면 닫는다.
+    ///
+    /// 할 일은 `BibleSearchToolTap`이 가른다(2026-12-07 사장님 결정 — 도구가 늘 보인다).
+    /// 개수를 **조합 확정 앞**에서 읽는다 — 손가락이 본 것(배지냐 아이콘이냐)대로 움직이게.
     private func handleBibleBadgeTap() {
         playToolbarHaptic()
+        let action = BibleSearchToolTap.action(isPanelOpen: viewState?.showsBibleSearchPanel == true,
+                                               matchCount: viewState?.bibleMatchCount)
         // 도구 사용 = 조합 확정 (천지인 pending이 패널을 관통하지 않게 — 다른 패널과 같은 규칙)
         inputController?.commitComposition()
-        if viewState?.showsBibleSearchPanel == true {
-            closeBibleSearchPanel()
-        } else {
-            openBibleSearchPanel()
+        switch action {
+        case .closePanel: closeBibleSearchPanel()
+        case .openPanel: openBibleSearchPanel()
+        case .openNoWordPanel: openBibleNoWordPanel()
         }
         updateSuggestionBar()
+    }
+
+    /// 단어 없음 판 — 단어 없이 구절 찾기 도구를 누르면 자판 자리에 열린다(2026-12-07 사장님 결정:
+    /// 「클립보드, 이모지 툴바 누르면 내용이 보이듯이 중앙에 내용으로」). 판 가운데 '단어를 찾을 수 없어요'와 '돌아가기'만 있다.
+    ///
+    /// - 이모지 판·클립보드 판·후보 패널은 닫는다 — 결과 판을 열 때(`openBibleSearchPanel`)와 같은 규칙.
+    ///   이모지 '추천' 탭 목록은 뒤이은 `updateSuggestionBar`가 판이 닫힌 것을 보고 거둔다(`EmojiToolBadge.keepsRecommendations`).
+    /// - 예약된 검색을 버린다 — 검색 지연 중에 눌렀으면 곧 결과가 와서 도구 칸만 배지로 바뀌어 판('찾을 수 없어요')과
+    ///   어긋난다. 판이 열린 동안은 얼림이라 다시 예약하지 않고, 판을 닫으면 다음 후보 줄 갱신이 새로 예약한다.
+    /// - VoiceOver: 판이 자판을 대신해도 초점은 누른 도구에 남아 바뀐 것을 모른다. 그래서 판 문구를 알림으로 한 번 읽는다
+    ///   (판 안의 문구는 접근성 트리에 남아 있어 다시 짚어 들을 수 있다 — `BibleSearchPanelView.noWordMessage`).
+    private func openBibleNoWordPanel() {
+        guard let viewState else { return }
+        bibleSearchScheduler?.cancel()
+        viewState.bibleSearchQuery = ""
+        viewState.bibleSearchRows = []
+        if viewState.showsEmojiPanel { viewState.showsEmojiPanel = false }
+        if viewState.showsClipboardPanel { viewState.showsClipboardPanel = false }
+        closeSnippetCandidatesPanel()   // 패널 분기에서 구절 판보다 앞이다
+        closeEmojiAlternativesPanel()
+        viewState.bibleSearchShowsNoWord = true
+        viewState.showsBibleSearchPanel = true
+        UIAccessibility.post(notification: .announcement, argument: BibleSearchText.noWordNotice)
     }
 
     /// 결과 주소마다 본문을 **그때 한 번** 읽어 미리보기를 만든다.
@@ -1193,12 +1225,15 @@ final class KeyboardViewController: UIInputViewController {
         if viewState.showsClipboardPanel { viewState.showsClipboardPanel = false }
         closeSnippetCandidatesPanel()   // U7 — 후보 패널이 패널 분기 맨 앞이다
         closeEmojiAlternativesPanel()   // v1.5.0 — 이모지 고르는 패널도 성경 패널보다 앞이다
+        viewState.bibleSearchShowsNoWord = false
         viewState.showsBibleSearchPanel = true
     }
 
+    /// 결과 판·단어 없음 판을 함께 닫는다 — 닫는 길(도구·'돌아가기'·✕·다른 판·게이트 꺼짐·등장)이 모두 여기를 지난다
     private func closeBibleSearchPanel() {
         guard let viewState else { return }
         viewState.showsBibleSearchPanel = false
+        if viewState.bibleSearchShowsNoWord { viewState.bibleSearchShowsNoWord = false }
         viewState.bibleSearchRows = []
         viewState.bibleSearchQuery = ""
     }
@@ -1238,22 +1273,8 @@ final class KeyboardViewController: UIInputViewController {
     }
 
 
-    /// ✕로 내린 성경 배지의 꼬리 — 사용자가 편집해 꼬리가 바뀌기 전까지 배지를 숨긴다.
-    /// 숨어 있는 동안은 **스캔도 돌지 않는다.**
-    ///
-    /// ## ★ 인스턴스가 아니라 타입에 둔다 — 되돌리지 마라 (2026-09-21)
-    ///
-    /// 이 파일 위쪽 `pasteboardConsumption` 주석이 실기 계측 근거와 함께 적어 둔 그대로다:
-    /// **키보드 등장마다 이 VC가 새로 만들어지고 이전 것은 해제된다**
-    /// (`docs/release/flicker-evidence/device-frameprobe-2026-09-11.csv`).
-    /// 인스턴스 변수면 ✕ 억제가 **그 등장 한 번만 살아서**, 키보드를 내렸다 올리면 방금 내린
-    /// 배지가 그대로 되살아난다. 채움글 칩이 `dismissedSnippetTail`을 타입으로 올려 피한 함정을
-    /// 성경 배지만 다시 밟고 있었다(검증자 3-2 지적).
-    ///
-    /// **채움글의 `dismissedSnippetTail`과 충돌하지 않는다** — 둘은 **별개의 키**다.
-    /// 같은 꼬리 문자열이 들어가더라도 하나는 채움글 칩을, 다른 하나는 성경 배지를 숨길 뿐이고
-    /// 해제 조건(사용자 편집으로 꼬리가 바뀜)도 각자 따로 본다.
-    private static var dismissedBibleTail: String?
+    // ✕로 내린 성경 배지를 숨기던 타입 변수(`dismissedBibleTail`, 2026-09-21~)는 2026-12-07에 지웠다 —
+    // 구절 찾기 도구가 늘 보이고 ✕ 뒤에도 개수를 그대로 보인다(사장님 결정, PDR `bible-tool-always-visible.md`).
 
     /// ✕로 내린 추천단어 — 그 단어(접두)를 이어 치는 동안 억제되고, 단어가 끝나면 자동 해제
     /// (사용자 요청 2026-09-03). 키보드 재표시 시 초기화.
@@ -1312,12 +1333,9 @@ final class KeyboardViewController: UIInputViewController {
             Self.pasteboardConsumption = probedPasteboardConsumption
             pasteSuggestion = nil
         }
-        // 배지도 함께 내린다 — 후보 행을 통째로 내리는 버튼인데 배지만 남으면
-        // 도구 행으로 영영 못 돌아간다(배지가 있으면 후보 행이 유지된다).
-        if viewState.bibleMatchCount != nil {
-            Self.dismissedBibleTail = inputController.textTail
-            if viewState.showsBibleSearchPanel { closeBibleSearchPanel() }
-        }
+        // 구절 개수는 내리지 않는다(2026-12-07 사장님 결정 — 도구 줄의 구절 찾기 칸에 그대로 보인다, 이모지 도구 배지와 같다).
+        // 열려 있던 구절 판만 닫는다 — ✕는 내리는 버튼이다
+        if viewState.showsBibleSearchPanel { closeBibleSearchPanel() }
         updateSuggestionBar()
     }
 
@@ -1713,25 +1731,23 @@ final class KeyboardViewController: UIInputViewController {
     /// `disabledTools`는 옵트아웃이라(끈 것만 담는다) 여기에 얹으면 **스위치를 끈 사용자에게도
     /// 📖 자리가 생긴다** — 「기본 꺼짐」 결정과 정면으로 어긋난다.
     ///
-    /// 거기에 **배지 유무**를 더 본다. 0건이면 칸을 **없앤다**(자리를 비워 두지 않는다) —
-    /// 사용자가 같은 날 추천단어 줄에서 빈 칸을 직접 물렸기 때문이다
-    /// (`docs/design-reviews/bible-badge-slot-revert.md`).
-    /// **그 대가로 도구 자리가 입력마다 움직인다.** 알고 고른 것이고, 대안(빈 칸 유지)은
-    /// `bible-badge-tool-order.md`에 후보로 남아 있다.
+    /// 켜져 있으면 **개수와 무관하게 칸이 늘 있다**(2026-12-07 사장님 결정, PDR `bible-tool-always-visible.md`) —
+    /// 개수가 있으면 배지, 없으면 아이콘으로 그리고 누르면 '단어를 찾을 수 없어요'가 잠깐 뜬다(`handleBibleBadgeTap`).
+    /// 예전에는 0건이면 칸을 없애 도구 자리가 입력마다 움직였다(`bible-badge-tool-order.md`).
     ///
     /// ★ 어긋난 저장분(`bibleSearchEnabled`가 참인데 `disabledTools`에 `bibleSearch`)은
     /// **무해하게 둔다** — 디코더가 조용히 지우면 나중에 복구할 근거가 사라진다.
     /// 대신 쓰는 쪽을 막는다(`ToolbarOrderPreview.toggle`이 이 도구를 무시한다).
     private func updateVisibleTools() {
         guard let viewState else { return }
-        // 사용자 편집 순서(orderedTools — 신규 도구는 뒤에 보정) → 설정·권한 필터
+        // 사용자가 정한 칸 배치(페이지마다 6칸 고정 — 빈칸 포함) → 설정·권한 필터로 숨는 도구는 칸을 접어 당김
         //
-        // 식은 `KeyboardSettings.toolPages`(= `visibleTools` 필터 + 두 페이지 나누기, 빈 페이지 건너뜀)에 있다 —
+        // 식은 `KeyboardSettings.toolPages`(= 고정 칸 `effectiveToolSlots`에서 숨은 도구 접기, 도구 없는 페이지 건너뜀)에 있다 —
         // 합성 게이트와 **같은 이유**로 도메인에 둔다(익스텐션 타깃은 `swift test`가 닿지 않는다).
         let pages = settings.toolPages(
             hasFullAccess: hasFullAccess,
             isSecureTextEntry: textDocumentProxy.isSecureTextEntry,
-            hasBibleBadge: viewState.bibleMatchCount != nil,
+            // 구절 찾기는 켜져 있으면 개수와 무관하게 칸이 있다(2026-12-07) — 개수는 뷰가 배지냐 아이콘이냐로만 쓴다
             // 한 손 키보드 도구는 이 화면이 한쪽 위치를 쓸 수 있을 때만(v1.5.0 14절 R1 — 아이폰 가로·플로팅에서는 숨김)
             keypadPositionAvailable: viewState.keypadPlacement.kind != .full
         )

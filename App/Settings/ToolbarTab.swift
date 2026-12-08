@@ -12,8 +12,7 @@ struct ToolbarTab: View {
     /// 클립보드 기록을 **끔 → 켬**으로 바꾼 그 순간에만 뜨는 권한 안내.
     /// 이미 켜 둔 사용자를 다시 괴롭히지 않으려고 전환 방향을 본다.
     @State private var showsClipboardPermissionSheet = false
-    /// 도구 순서 편집 모드 — 시스템 EditButton("편집") 대신 "순서 편집"으로 이름을 붙인다 (사용자 요청 2026-09-08)
-    @State private var isEditingOrder = false
+    // 도구 편집 모드(「순서 편집」 2026-09-08 → 「편집」 2026-12-07)는 없앴다 — 늘 꾹 눌러 끌어 편집한다(사장님 결정 2026-12-07 실기)
 
     /// 지금 떠 있는 토스트 문구. nil이면 안 보인다.
     @State private var toast: String?
@@ -42,13 +41,8 @@ struct ToolbarTab: View {
                 ClipboardPermissionSheet()
             }
             // `.environment(\.editMode, ...)`를 걸지 않는다 — 그건 `.onMove`(세로 List 재배열) 전용이었고,
-            // 켜 두면 이 Form의 **다른 행들까지** 편집 모드 모양이 된다. 가로 미리보기는 자체 제스처를 쓴다.
-            .toolbar {
-                // 순서 편집 — 이 모드에서만 미리보기 셀에 드래그가 붙는다
-                Button(isEditingOrder ? "완료" : "순서 편집") {
-                    withAnimation { isEditingOrder.toggle() }
-                }
-            }
+            // 켜 두면 이 Form의 **다른 행들까지** 편집 모드 모양이 된다. 가로 미리보기는 자체 터치(UIKit 인식기)를 쓴다.
+            // 오른쪽 위 '편집' 버튼은 없앴다 — 편집 모드 없이 늘 꾹 눌러 끈다(사장님 결정 2026-12-07)
         }
     }
 
@@ -95,8 +89,7 @@ struct ToolbarTab: View {
         }
     }
 
-    /// 애니메이션 값은 이 저장소 관례(`.spring(response: 0.22~0.34)`)를 그대로 쓴다 —
-    /// `ToolbarOrderPreview.move`와 **같은 값**이라 같은 화면에서 감각이 어긋나지 않는다.
+    /// 애니메이션 값은 이 저장소 관례(`.spring(response: 0.22~0.34)`)를 그대로 쓴다.
     private static let toastAnimation: Animation = .spring(response: 0.28, dampingFraction: 0.85)
 
     /// - Parameters:
@@ -120,34 +113,38 @@ struct ToolbarTab: View {
         withAnimation(Self.toastAnimation) { toast = nil }
     }
 
-    /// 도구 섹션 — **가로 미리보기 한 줄이 세로 `Toggle` 리스트를 대체한다** (사용자 요청 2026-09-14).
-    /// 세로 리스트를 남겨 두면 같은 것을 두 군데서 조작하게 되고, 불편하다고 한 그 리스트가 그대로 남는다.
+    /// 도구 섹션 — **위 툴바 미리보기(밀어 넘김·페이지 점) + 아래 도구 목록**(v1.5.0 네이버식, 사장님 결정 2026-12-07).
+    /// 세로 `Toggle` 리스트는 2026-09-14에 가로 미리보기로 대체했고, 두 줄 미리보기(2026-12-04)는 이것으로 대체했다.
+    /// 편집 모드는 없다 — 늘 꾹 눌러 끌어 넣고·옮기고·빼며, 「기본 순서로 되돌리기」도 늘 보인다(2026-12-07 실기 뒤).
     private var toolsSection: some View {
         Section {
-            ToolbarOrderPreview(settings: $settings, isEditing: isEditingOrder) { _ in
-                // 여기서 못 끄는 도구를 눌렀다 — 지금은 📖 하나뿐이다.
-                // **두 모드 다** 알린다. 평소 모드가 더 헷갈리기 때문이다(그때는 탭이 실제로
-                // 다른 도구를 켜고 끈다). 도구를 가려 문구를 나누지 않는다 —
-                // 나뉘는 날 `tool`을 받아 갈래를 만든다.
-                showToast(
-                    ToolbarOrderPreview.bibleSwitchHint,
-                    spoken: ToolbarOrderPreview.bibleSwitchHintSpoken
-                )
-            }
+            ToolbarOrderPreview(
+                settings: $settings,
+                onBlockedToggle: { _ in
+                    // 여기서 못 빼는 도구를 툴바 밖으로 끌어냈다 — 지금은 📖 하나뿐이다.
+                    // 도구를 가려 문구를 나누지 않는다 — 나뉘는 날 `tool`을 받아 갈래를 만든다.
+                    showToast(
+                        ToolbarOrderPreview.bibleSwitchHint,
+                        spoken: ToolbarOrderPreview.bibleSwitchHintSpoken
+                    )
+                },
+                onNoRoom: {
+                    // 차 있는 칸 뒤로 페이지 끝까지 빈칸이 없어 못 놓았다(사장님 결정 2026-12-07 — 놓을 수 없음 + 토스트)
+                    showToast(ToolbarOrderPreview.noRoomHint, spoken: ToolbarOrderPreview.noRoomHint)
+                }
+            )
                 .listRowInsets(EdgeInsets(top: 14, leading: 10, bottom: 14, trailing: 10))
                 .listRowBackground(Color(.secondarySystemGroupedBackground))
-            if isEditingOrder {
-                Button("기본 순서로 되돌리기") {
-                    withAnimation(.spring(response: 0.34, dampingFraction: 0.82)) {
-                        // **순서만** 되돌린다 — on/off는 건드리지 않는다. 그래서 "기본값"이 아니라 "기본 순서"다.
-                        // 두 페이지 모두(한 손 키보드는 2페이지로 — v1.5.0 툴바 2페이지)
-                        settings = settings.withDefaultToolOrder()
-                    }
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            Button("기본 순서로 되돌리기") {
+                withAnimation(.spring(response: 0.34, dampingFraction: 0.82)) {
+                    // **순서만** 되돌린다 — on/off는 건드리지 않는다. 그래서 "기본값"이 아니라 "기본 순서"다.
+                    // 두 페이지 모두(한 손 키보드는 켜 두었으면 2페이지 첫 칸으로, 꺼져 있으면(기본 — 2026-12-08) 2페이지가 비어 키보드는 한 페이지)
+                    settings = settings.withDefaultToolOrder()
                 }
-                .font(.footnote)
-                .frame(maxWidth: .infinity, alignment: .trailing)
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
             }
+            .font(.footnote)
+            .frame(maxWidth: .infinity, alignment: .trailing)
         } header: {
             Text("도구")
         } footer: {
@@ -178,8 +175,8 @@ struct ToolbarTab: View {
     /// 그 프로퍼티의 호출자가 0건이 됐고, 그래서 `toggleableTools`를 지웠다**(2026-09-22 확인).
     ///
     /// 같은 사실을 담은 `ToolbarTool.isToggleableInSettings`는 **살아 있다** —
-    /// `KeyboardSettings.visibleTools`·`toolsShownInOrderEditor`와
-    /// `ToolbarOrderPreview`의 탭 가드·접근성 값이 그것을 쓴다.
+    /// `KeyboardSettings`의 툴바 편집 배치(`toolbarEditorSlots`·`withToolbarEditorSlots`)와
+    /// `ToolbarOrderPreview`의 빼기 판정·접근성 값이 그것을 쓴다.
     ///
     /// 도구를 전부 끈 사용자는 툴바가 빈 것을 보게 된다. **스트립에서 꺼진 아이콘이 흐리게
     /// 보이므로** 되켤 길 자체는 화면에 있다.
@@ -194,8 +191,19 @@ struct ToolbarTab: View {
     /// 그것이 곧 「툴바 탭의 성경 스위치」이고, 사용자가 그것을 하지 말라고 했다(2026-09-21).
     /// 대신 **OFF면 아예 안 보이므로**(이번 4번) 「보이는데 안 꺼지는」 상황 자체가
     /// 켠 사용자에게만 생긴다. 근거·기록: `docs/design-reviews/bible-badge-tool-order.md`.
+    ///
+    /// ## ★ 첫 줄은 2026-12-07에 바꿨다 — 네이버식 편집, 같은 날 편집 버튼을 없앴다
+    ///
+    /// 「아이콘을 눌러 도구를 ON/OFF」는 아이콘 탭이 켜고 끄던 시절 문장이다. 이제 탭으로 켜고 끄지 않는다
+    /// (꾹 눌러 끌어서 넣고 옮기며, 툴바 밖으로 끌어내 뺀다). 둘째 줄은 사용자가 쓴 그대로 둔다.
+    ///
+    /// ## ★ 첫 줄은 2026-12-08에 사장님 문구로 다시 바꿨다
+    ///
+    /// 옛 첫 줄 「도구를 꾹 눌러 끌어서 넣거나 옮기고, 툴바 밖으로 끌어내면 빠져요.」 → 사장님 원문 그대로
+    /// 「도구를 드래그하여 툴바 안에 넣거나 제거하세요」(「툴바 안에」 띄어 씀, **마침표 없음** — 원문에 없다).
+    /// 빈 페이지 안내(`ToolbarOrderPreview`의 「아래 도구를 꾹 눌러 끌어 오세요」)는 그대로 둔다(사장님 결정).
     private var toolsFooter: String {
-        "아이콘을 눌러 도구를 ON/OFF\n클립보드 도구는 전체접근 권한이 필요해요."
+        "도구를 드래그하여 툴바 안에 넣거나 제거하세요\n클립보드 도구는 전체접근 권한이 필요해요."
     }
 
     /// 클립보드 절 — **예전 「전체 접근」 절을 여기로 합쳤다** (사용자 요청 2026-09-15:

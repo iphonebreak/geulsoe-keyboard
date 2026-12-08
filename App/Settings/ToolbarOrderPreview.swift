@@ -1,437 +1,582 @@
+import Observation
 import SwiftUI
 import TadakDomain
 
-/// 툴바 도구 미리보기 — **실물 툴바와 같은 가로 줄 두 개**(1페이지·2페이지)에서 on/off·순서·페이지를 함께 다룬다.
+/// 툴바 도구 편집 — **네이버 스마트키보드식**(v1.5.0, 2026-12-07 사장님 결정, PDR `docs/design-reviews/toolbar-pages.md` 「설정 앱 편집 — 네이버식」).
 ///
-/// 사용자 요청(2026-09-14): 세로 `Toggle` 리스트 + `.onMove` 대신 가로 줄 하나. v1.5.0(2026-12-04, 사장님 결정)부터
-/// 키보드 도구 행이 두 페이지라 줄도 둘이다 — 「순서 편집」 모드에서 같은 줄 안 자리 바꾸기와 **다른 줄로 옮기기**를 끌기로 한다.
+/// - 위: 키보드 툴바와 같은 줄 하나에 **지금 페이지의 6칸**(네이버식 고정 칸, 2026-12-07 — 빈칸은 점선 동그라미). 옆으로 밀어 1·2페이지를 넘기고,
+///   아래 **페이지 점**이 지금 페이지를 보인다.
+/// - 아래: **모든 도구 목록**(늘 같은 순서) — 툴바에 있는 도구는 흐리게.
+/// - **편집 모드가 없다**(같은 날 실기 뒤 결정): 아이콘이든 목록 칸이든 **꾹 눌러(0.3초) 집어** 끈다.
+///   줄 위에 놓으면 가장 가까운 칸에 넣거나 옮기고(빈칸이면 그 칸, 차 있으면 뒤로 밀기, 밀 빈칸이 없으면 못 놓음 + 토스트),
+///   툴바 아이콘을 줄 밖(아래 목록 쪽)에 놓으면 빠진다. 목록 도구를 줄 밖에 놓으면 아무 일 없다.
+///   끄는 도구를 줄 왼쪽·오른쪽 끝에 잠깐 대고 있으면 페이지가 넘어간다(아이폰 홈 화면처럼). 짧게 누르기는 아무 일도 하지 않는다(페이지 점만 넘김).
+/// - 터치는 UIKit 인식기(`ToolbarEditorTouchSurface`)가 받는다 — 설정 화면 스크롤과 순서를 정식으로 정해 넘김이 뻑뻑하지 않게.
 ///
-/// 설계: `docs/design-reviews/toolbar-pages.md`(두 페이지) · `toolbar-order-ui.md`(★ 최종 결정 절) ·
-/// `toolbar-order-ui-design.md`(치수·색·상태·접근성)
+/// 이름은 옛 「순서 편집 미리보기」 그대로 둔다(파일 이름을 바꾸면 xcodegen 재생성이 필요하다).
 ///
 /// **KeyboardUI를 import하지 않는다.** 조립 지점(설정 앱)에서 스타일 상수를 미러링한다 — `MockKeyboardView.swift`와 같은 규율.
 /// mirror: 아이콘 20pt medium (`KeyboardUI.KeyboardRootView.toolButton`). 나머지 치수는 이 화면 전용 설계다.
 ///
-/// **저장은 TadakDomain 함수만 거친다** — `withEditedToolPages(first:second:)`(꺼져 숨은 구절 찾기의 자리·페이지를 지킨다)와
-/// `withDefaultToolOrder()`. 식을 여기 두면 `swift test`가 닿지 않는다.
+/// **판정과 저장은 TadakDomain 함수만 거친다** — 놓으면 일어날 일·놓을 칸·끝 넘김·목록 칸 찾기는 `ToolbarPageEditorLayout`,
+/// 넣기·밀기·빼기·자리 바꾸기는 칸 배치 `ToolbarSlots`, 넘김 판정은 키보드와 같은 `ToolbarPageTurn`,
+/// 저장은 `withToolbarEditorSlots(_:)`(켜고 끄기, 꺼져 접힌 구절 찾기의 칸을 지킨다)와 조립 지점의 `withDefaultToolOrder()`.
+/// 식을 여기 두면 `swift test`가 닿지 않는다.
 struct ToolbarOrderPreview: View {
 
     @Binding var settings: KeyboardSettings
-    /// 오른쪽 위 "순서 편집" 버튼이 켜는 모드. 끌기는 **이 모드에서만** 붙는다.
-    let isEditing: Bool
-    /// ★ **여기서 못 끄는 도구를 눌렀다** — 조립 지점(`ToolbarTab`)이 토스트로 알린다(지금은 구절 찾기 하나).
-    /// 토스트는 화면 전체에 얹히는 것이라 조립 지점의 몫이다.
+    /// ★ **여기서 못 빼는 도구를 끌어냈다** — 조립 지점(`ToolbarTab`)이 토스트로 알린다(지금은 구절 찾기 하나).
     var onBlockedToggle: (ToolbarTool) -> Void = { _ in }
+    /// ★ **빈칸이 없어 못 놓았다**(차 있는 칸 뒤로 페이지 끝까지 빈칸 없음) — 조립 지점이 토스트로 알린다(사장님 결정 2026-12-07)
+    var onNoRoom: () -> Void = {}
 
-    /// 구절 찾기만 여기서 못 끄는 이유 — 화면(토스트)과 낭독(접근성 값)이 같은 말을 쓰게 한 곳에 둔다.
+    /// 구절 찾기만 여기서 못 빼는 이유 — 화면(토스트)과 낭독(접근성 값)이 같은 말을 쓰게 한 곳에 둔다.
     /// 차이는 **구두점뿐**이다. VoiceOver는 `>`를 「보다 큼」으로 읽거나 건너뛰므로 낭독용은 쉼표로 끊는다.
     static let bibleSwitchHint = "채움글 > 성경에서 켜고 꺼요"
     static let bibleSwitchHintSpoken = "채움글, 성경에서 켜고 꺼요"
+    /// 빈칸이 없어 못 놓았을 때 — 화면과 낭독이 같은 말(구두점 차이 없음)
+    static let noRoomHint = "이 페이지에 빈칸이 없어요"
 
-    /// 끌어 놓을 자리·두 줄 배치·칸 폭·놓을 자리 판정은 TadakDomain에 있다(`ToolbarPageEditorLayout.swift`) —
-    /// 화면과 시험(`ToolbarPageEditorLayoutTests`)이 같은 함수를 부른다. 앱 타깃은 `swift test`가 닿지 않는다.
-    private typealias Slot = ToolbarPageSlot
-    private typealias Arrangement = ToolbarPageArrangement
+    private typealias Position = ToolbarSlotPosition
+    private typealias Slots = ToolbarSlots
     private typealias Layout = ToolbarPageEditorLayout
 
-    /// 끌고 있는 도구, 그 칸의 가운데(컨테이너 좌표), 잡은 점과 칸 가운데의 차이, 놓을 자리.
-    @State private var draggingTool: ToolbarTool?
+    /// 페이지 수 — 키보드 툴바와 같이 둘 고정(사장님 결정 2026-12-04). 빈 페이지도 넣을 자리로 보인다
+    private static let pageCount = ToolbarSlots.pageCount
+    /// 손을 뗀 뒤 페이지가 자리 잡는 움직임 — 키보드 툴바(`ToolPageSwipe.settle`)와 같은 값
+    private static let settle = Animation.spring(response: 0.3, dampingFraction: 0.9)
+    /// 칸이 비켜 주는 움직임
+    private static let shift = Animation.spring(response: 0.22, dampingFraction: 0.85)
+
+    /// 집은 도구 — 무엇을, 어디서 집었나, 손가락과 칸 가운데의 차이(끄는 칸이 손가락 밑에서 튀지 않게)
+    private struct Lift {
+        let tool: ToolbarTool
+        let source: ToolbarEditorDragSource
+        let grabOffset: CGSize
+    }
+
+    /// 지금 보이는 페이지(0 = 1페이지). 화면에 들어올 때마다 1페이지
+    @State private var page = 0
+    /// 미는 중인 가로 거리 — 손을 떼면 페이지와 함께 0으로 자리 잡는다. **도구 줄(`StripPagesOffset`)만 읽는다** — 아래 `ToolbarStripSwipe` 참고
+    @State private var swipe = ToolbarStripSwipe()
+    /// 집은 도구(없으면 nil), 끄는 칸의 가운데(편집 영역 좌표), 지금 놓으면 일어날 일
+    @State private var lift: Lift?
     @State private var dragCenter: CGPoint = .zero
-    @State private var grabOffset: CGSize = .zero
-    @State private var dropSlot: Slot?
-
-    /// **제스처가 살아 있는 동안에만 참. 취소돼도 반드시 거짓으로 돌아온다.**
-    ///
-    /// `onEnded`는 성공했을 때만 온다(애플 원문: *"To track state that must reset regardless of whether the gesture
-    /// succeeds or is cancelled, use a @GestureState property."*). 전화·알림·잠금·회전, 또는 「완료」를 눌러
-    /// 제스처가 떨어지면 `onEnded` 없이 끝난다 — 이것 없이는 끌던 칸이 확대된 채 굳는다.
-    /// `onDisappear`·`isEditing` 감시로 때우지 않는다 — 이 신호 하나가 모든 취소 경로를 덮는다.
-    @GestureState private var isDragActive = false
-
-    /// 두 줄을 함께 담는 좌표계. **칸이 아니라 이 컨테이너를 기준으로 끌기를 잰다** — 컨테이너는 칸이 옮겨 가도 움직이지 않는다.
-    /// (칸 자신의 좌표계로 재면 칸이 비킬 때 같은 손가락 위치가 다른 값으로 읽혀 자리가 왕복 떨렸다 — 2026-09-14 실기 보고)
-    private static let containerSpace = "toolbar-order-pages"
+    @State private var drop: ToolbarEditorDrop = .none
+    /// 끝에 대고 있어 넘어가려는 페이지와 그 기다림 — 끝에서 떨어지거나 손을 떼면 취소
+    @State private var edgeFlipTarget: Int?
+    @State private var edgeFlipTask: Task<Void, Never>?
 
     // MARK: 치수
 
     private enum Metrics {
         static let stripHeight: CGFloat = 56
         static let stripCorner: CGFloat = 14
-        static let stripInset = CGFloat(Layout.stripInset)
         static let cellHeight: CGFloat = 44
-        static let cellMaxWidth = CGFloat(Layout.cellMaxWidth)
-        static let cellCorner: CGFloat = 12
-        static let cellSpacing = CGFloat(Layout.cellSpacing)
         /// mirror: KeyboardRootView.toolButton — 실물 툴바와 같은 값
         static let iconSize: CGFloat = 20
-        static let badgeDiameter: CGFloat = 16
-        static let lockDiameter: CGFloat = 17
-        static let labelTopSpacing: CGFloat = 6
-        /// 1페이지 이름표 칸과 2페이지 줄 제목 사이
-        static let sectionGap: CGFloat = 10
+        /// 아이콘 상자 — 칸 크기와 무관하게 아이콘이 차지하는 자리
+        static let iconBox: CGFloat = 30
+        static let dotsHeight: CGFloat = 26
+        static let dotSize: CGFloat = 7
+        static let dotHitSize: CGFloat = 26
+        static let paletteGap: CGFloat = 6
+        static let paletteColumns = 4
+        static let paletteLabelGap: CGFloat = 4
+        static let paletteRowSpacing: CGFloat = 10
+        /// 툴바에 이미 있는 도구의 목록 칸 진하기
+        static let dimmedOpacity: Double = 0.3
+        static let ghostSize = CGSize(width: 52, height: 44)
+        static let ghostCorner: CGFloat = 12
+        /// 끄는 칸을 줄 밖으로 내면(놓으면 빠짐) 오른쪽 위에 다는 빼기 표시
+        static let ghostRemoveDiameter: CGFloat = 18
+        static let ghostRemoveOffset = CGSize(width: 22, height: -18)
+        /// 빈칸 표시(점선 동그라미) — 네이버 녹화의 빈 자리 표시. 아이콘 상자보다 조금 크게
+        static let blankDiameter: CGFloat = 32
+        static let blankDash: [CGFloat] = [3, 3]
     }
 
-    /// 이름표 두 줄이 들어갈 높이 — Dynamic Type을 따라 늘어난다(상수면 큰 글자에서 「왼… 오…」로 잘려 구분이 안 됐다)
+    /// 목록 이름표 두 줄이 들어갈 높이 — Dynamic Type을 따라 늘어난다
     @ScaledMetric(relativeTo: .caption2) private var labelBoxHeight: CGFloat = 30
-    /// 이름표 글자 크기 — `.caption2`(기본 11pt). 좁은 칸에서는 `labelScale`을 곱한다
+    /// 목록 이름표 글자 크기 — `.caption2`(기본 11pt)
     @ScaledMetric(relativeTo: .caption2) private var labelFontSize: CGFloat = 11
-    /// 줄 제목(「1페이지」) 칸 높이
-    @ScaledMetric(relativeTo: .footnote) private var titleHeight: CGFloat = 22
 
+    private var dotsTop: CGFloat { Metrics.stripHeight }
+    private var paletteTop: CGFloat { Metrics.stripHeight + Metrics.dotsHeight + Metrics.paletteGap }
+    private var paletteRowHeight: CGFloat {
+        Metrics.iconBox + Metrics.paletteLabelGap + labelBoxHeight + Metrics.paletteRowSpacing
+    }
+    private var palette: [ToolbarTool] { settings.toolbarEditorPalette() }
+    private var paletteRows: Int { max(1, (palette.count + Metrics.paletteColumns - 1) / Metrics.paletteColumns) }
+    private var totalHeight: CGFloat { paletteTop + CGFloat(paletteRows) * paletteRowHeight }
     // MARK: 배치
 
-    /// 저장된 배치 — 줄마다 **보이는** 도구(꺼진 구절 찾기는 빠진다. 저장은 `withEditedToolPages`가 되살린다)
-    private var savedArrangement: Arrangement {
-        Arrangement(first: settings.toolsShownInOrderEditor(onSecondPage: false),
-                    second: settings.toolsShownInOrderEditor(onSecondPage: true))
+    /// 저장된 칸 배치 — 꺼진 구절 찾기만 접은 것(`toolbarEditorSlots`)
+    private var savedSlots: Slots { settings.toolbarEditorSlots() }
+
+    /// 지금 그릴 칸 배치 — 끄는 중이면 지금 놓았을 때의 가상 배치(손을 뗄 때 저장하는 배치와 같은 함수 `applying`)
+    private var shownSlots: Slots {
+        guard let lift else { return savedSlots }
+        return savedSlots.applying(drop, to: lift.tool)
     }
 
-    /// 지금 그릴 배치 — 끌기 중이면 놓을 자리에 넣은 가상 배치
-    private var shownArrangement: Arrangement {
-        guard let draggingTool, let dropSlot else { return savedArrangement }
-        return savedArrangement.moving(draggingTool, to: dropSlot)
+    private var dropsOnStrip: Bool {
+        if case .slot = drop { true } else { false }
     }
 
-    private var sectionHeight: CGFloat {
-        titleHeight + Metrics.stripHeight + Metrics.labelTopSpacing + labelBoxHeight
-    }
-    private var totalHeight: CGFloat { sectionHeight * 2 + Metrics.sectionGap }
-    private func sectionTop(onSecondPage: Bool) -> CGFloat { onSecondPage ? sectionHeight + Metrics.sectionGap : 0 }
-    private func stripTop(onSecondPage: Bool) -> CGFloat { sectionTop(onSecondPage: onSecondPage) + titleHeight }
-    private func cellCenterY(onSecondPage: Bool) -> CGFloat {
-        stripTop(onSecondPage: onSecondPage) + Metrics.stripHeight / 2
-    }
-    /// 칸 가운데에서 이름표 가운데까지 — 두 줄이 같다
-    private var labelDropFromCell: CGFloat {
-        Metrics.stripHeight / 2 + Metrics.labelTopSpacing + labelBoxHeight / 2
-    }
-    /// 대상 줄을 가르는 높이 — 두 줄 가운데의 중간
-    private var pageBoundaryY: CGFloat { (cellCenterY(onSecondPage: false) + cellCenterY(onSecondPage: true)) / 2 }
-
-    /// 칸 폭 — 식은 TadakDomain `ToolbarPageEditorLayout.cellWidth`(두 줄 중 긴 쪽 칸 수, 84pt 상한)
-    private func cellWidth(stripWidth: CGFloat, count: Int) -> CGFloat {
-        CGFloat(Layout.cellWidth(stripWidth: Double(stripWidth), count: count))
-    }
-
-    /// 한 줄에 `count`칸을 가운데로 모았을 때 `index`번 칸의 가운데 x — 식은 TadakDomain
-    private func cellCenterX(index: Int, count: Int, cellWidth: CGFloat, stripWidth: CGFloat) -> CGFloat {
-        CGFloat(Layout.cellCenterX(index: index, count: count, cellWidth: Double(cellWidth), stripWidth: Double(stripWidth)))
-    }
-
-    private func slotCenter(_ slot: Slot, in arrangement: Arrangement, stripWidth: CGFloat) -> CGPoint {
-        let width = cellWidth(stripWidth: stripWidth, count: arrangement.cellCount)
-        let count = arrangement.tools(onSecondPage: slot.onSecondPage).count
-        return CGPoint(x: cellCenterX(index: slot.index, count: count, cellWidth: width, stripWidth: stripWidth),
-                       y: cellCenterY(onSecondPage: slot.onSecondPage))
+    private func paletteCenter(index: Int, width: CGFloat) -> CGPoint {
+        let columnWidth = width / CGFloat(Metrics.paletteColumns)
+        let column = index % Metrics.paletteColumns
+        let row = index / Metrics.paletteColumns
+        return CGPoint(x: columnWidth * (CGFloat(column) + 0.5),
+                       y: paletteTop + paletteRowHeight * CGFloat(row) + (paletteRowHeight - Metrics.paletteRowSpacing) / 2)
     }
 
     // MARK: 본문
 
     var body: some View {
         GeometryReader { proxy in
-            let stripWidth = proxy.size.width
-            let shown = shownArrangement
-            let width = cellWidth(stripWidth: stripWidth, count: shown.cellCount)
-            let saved = savedArrangement
+            let width = proxy.size.width
+            let saved = savedSlots
+            let shown = shownSlots
+            let cellWidth = CGFloat(Layout.cellWidth(stripWidth: Double(width)))
             ZStack(alignment: .topLeading) {
-                pageBackground(onSecondPage: false, stripWidth: stripWidth, isEmpty: shown.first.isEmpty)
-                pageBackground(onSecondPage: true, stripWidth: stripWidth, isEmpty: shown.second.isEmpty)
-                // ★ 끌기 중에 이 `ForEach`의 순서를 바꾸지 않는다 — 저장된 배치 순서 그대로이고(저장은 손을 뗄 때 한 번),
-                //   자리는 `.position`으로만 옮긴다. 순서를 바꾸면 칸 뷰가 다시 만들어져 진행 중인 제스처가 끊긴다.
-                //   1페이지 다음 2페이지 순이라 VoiceOver도 그 순서로 읽는다.
-                ForEach(saved.first + saved.second, id: \.self) { tool in
-                    item(tool, in: shown, saved: saved, cellWidth: width, stripWidth: stripWidth)
+                strip(width: width, saved: saved, shown: shown, cellWidth: cellWidth)
+                pageDots
+                    .frame(width: width, height: Metrics.dotsHeight)
+                    .offset(y: dotsTop)
+                // ★ 목록 순서는 끌기 중에 바뀌지 않는다(늘 같은 순서)
+                ForEach(Array(palette.enumerated()), id: \.element) { index, tool in
+                    let center = paletteCenter(index: index, width: width)
+                    paletteItem(tool, saved: saved, shown: shown, width: width)
+                        .position(center)
                 }
+                // 터치는 전부 이 층이 받는다 — 아래 칸들은 그리기·VoiceOver만
+                ToolbarEditorTouchSurface(handlers: touchHandlers(width: width))
+                    .frame(width: width, height: totalHeight)
+                    .accessibilityHidden(true)
+                ghost
             }
-            .frame(width: stripWidth, height: totalHeight, alignment: .topLeading)
-            .coordinateSpace(name: Self.containerSpace)
+            .frame(width: width, height: totalHeight, alignment: .topLeading)
         }
         .frame(height: totalHeight)
-        .animation(.easeInOut(duration: 0.25), value: isEditing)
-        // **취소 경로의 리셋 지점.** `@GestureState`는 성공·취소 모두 초기값으로 돌아오므로 false로 떨어질 때 함께 지운다.
-        // 성공했을 때는 `onEnded`가 먼저 확정·정리하고, `resetDragState`는 멱등하다.
-        .onChange(of: isDragActive) { _, active in
-            if !active { resetDragState() }
-        }
+        // 탭을 옮기는 등으로 화면이 사라지면 끄던 것은 저장 없이 버린다
+        .onDisappear { finishLift(commit: false) }
     }
 
-    /// 줄 제목 + 줄 바탕. 빈 줄에는 안내 문구(끌어 넣을 자리가 보여야 한다)
-    private func pageBackground(onSecondPage: Bool, stripWidth: CGFloat, isEmpty: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(onSecondPage ? "2페이지" : "1페이지")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .padding(.leading, 4)
-                .frame(height: titleHeight, alignment: .leading)
-                // 페이지는 각 칸의 접근성 값이 말한다 — 제목을 따로 읽히면 칸보다 먼저 두 번 나온다
-                .accessibilityHidden(true)
+    // MARK: 툴바 미리보기
+
+    /// 미리보기 줄 — 두 페이지를 가로로 잇고 지금 페이지 번호대로 `offset`(키보드 `ToolPagesRow`와 같은 방식). 바탕은 움직이지 않는다
+    private func strip(width: CGFloat, saved: Slots, shown: Slots, cellWidth: CGFloat) -> some View {
+        ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: Metrics.stripCorner, style: .continuous)
                 .fill(Color(.secondarySystemFill))
-                .overlay {
-                    RoundedRectangle(cornerRadius: Metrics.stripCorner, style: .continuous)
-                        .fill(Color.accentColor.opacity(isEditing ? 0.10 : 0))
-                }
-                .overlay {
-                    Text(isEditing ? "아이콘을 여기로 끌어 오세요" : "비어 있어요")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .opacity(isEmpty ? 1 : 0)
-                        .accessibilityHidden(true)
-                }
-                .frame(width: stripWidth, height: Metrics.stripHeight)
-        }
-        .offset(y: sectionTop(onSecondPage: onSecondPage))
-    }
-
-    /// 도구 하나 — 칸과 이름표. 끌리면 손가락을 따르고, 아니면 배치의 자리로 스프링 이동한다.
-    @ViewBuilder
-    private func item(
-        _ tool: ToolbarTool, in shown: Arrangement, saved: Arrangement, cellWidth width: CGFloat, stripWidth: CGFloat
-    ) -> some View {
-        let dragging = draggingTool == tool
-        let slot = shown.slot(of: tool) ?? Slot(onSecondPage: false, index: 0)
-        let home = slotCenter(slot, in: shown, stripWidth: stripWidth)
-        let center = dragging ? dragCenter : home
-        let savedSlot = saved.slot(of: tool) ?? slot
-        Group {
-            cell(tool, width: width, savedSlot: savedSlot, saved: saved, stripWidth: stripWidth)
-                .position(center)
-            label(tool, width: width)
-                .position(x: center.x, y: center.y + labelDropFromCell)
-        }
-        .zIndex(dragging ? 1 : 0)
-        // 끌리는 칸은 손가락을 그대로 따른다(애니메이션 없음). 나머지는 비켜 준 자리로 스프링
-        .animation(dragging ? nil : .spring(response: 0.22, dampingFraction: 0.85), value: home)
-    }
-
-    /// 칸 하나.
-    ///
-    /// ★ 구절 찾기 칸은 **끌 수는 있고 탭해서 끌 수는 없다**(켜고 끄기는 채움글 > 성경). 꺼져 있으면 줄에 아예 안 보인다
-    /// (사용자 지시 2026-09-22). 안 보이는 동안에도 저장에는 남는다 — `withEditedToolPages`가 자리·페이지를 지킨다.
-    ///
-    /// **누르는 도중 서브트리 구조를 바꾸지 않는다** (CLAUDE.md 2026-09-05 트랙패드 버그와 같은 이유) —
-    /// 켜짐/꺼짐·집힘·편집 모드를 전부 배경·테두리·transform·투명도로만 표현한다.
-    private func cell(
-        _ tool: ToolbarTool, width: CGFloat, savedSlot: Slot, saved: Arrangement, stripWidth: CGFloat
-    ) -> some View {
-        let enabled = isOn(tool)
-        let dragging = draggingTool == tool
-        let rank = enabledRank(tool, in: saved)
-        return Image(systemName: tool.symbolName)
-            .font(.system(size: Metrics.iconSize, weight: .medium))
-            .foregroundStyle(enabled ? Color(.label) : Color(.label).opacity(0.28))
-            .frame(width: width, height: Metrics.cellHeight)
-            .background(
-                RoundedRectangle(cornerRadius: Metrics.cellCorner, style: .continuous)
-                    .fill(enabled ? Color(.secondarySystemGroupedBackground) : .clear)
-                    .overlay {
-                        RoundedRectangle(cornerRadius: Metrics.cellCorner, style: .continuous)
-                            .strokeBorder(Color(.separator), lineWidth: enabled ? 0 : 1)
+            StripPagesOffset(swipe: swipe, page: page, pageCount: Self.pageCount, width: width) {
+                HStack(spacing: 0) {
+                    ForEach(0..<Self.pageCount, id: \.self) { index in
+                        pageView(index, width: width, saved: saved, shown: shown, cellWidth: cellWidth)
+                            // 보이지 않는 페이지는 VoiceOver가 읽지 않는다
+                            .accessibilityHidden(index != page)
                     }
-            )
-            .overlay(alignment: .topLeading) { orderBadge(rank: rank, enabled: enabled) }
-            .overlay(alignment: .bottomTrailing) { lockBadge(tool) }
-            .scaleEffect(dragging ? 1.12 : 1)
-            .shadow(color: .black.opacity(dragging ? 0.25 : 0), radius: dragging ? 10 : 0, y: dragging ? 4 : 0)
-            .contentShape(Rectangle())
-            .onTapGesture { toggle(tool) }
-            .gesture(isEditing ? reorderGesture(tool, stripWidth: stripWidth) : nil)
+                }
+            }
+            .frame(width: width, height: Metrics.stripHeight, alignment: .leading)
+        }
+        .frame(width: width, height: Metrics.stripHeight)
+        .clipShape(RoundedRectangle(cornerRadius: Metrics.stripCorner, style: .continuous))
+        .accessibilityElement(children: .contain)
+        .accessibilityScrollAction { edge in
+            switch edge {
+            case .trailing: turn(to: page + 1)
+            case .leading: turn(to: page - 1)
+            default: break
+            }
+        }
+    }
+
+    /// 한 페이지 — 6칸 고정. 도구 아이콘은 제 칸에, 빈칸에는 점선 동그라미. 통째로 빈 페이지는(끄는 중이 아니면) 안내 문구만
+    private func pageView(_ pageIndex: Int, width: CGFloat, saved: Slots, shown: Slots, cellWidth: CGFloat) -> some View {
+        let showsHint = shown.tools(onPage: pageIndex).allSatisfy { $0 == nil } && lift == nil
+        return ZStack(alignment: .topLeading) {
+            Text("아래 도구를 꾹 눌러 끌어 오세요")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .frame(width: width, height: Metrics.stripHeight)
+                .opacity(showsHint ? 1 : 0)
+                .accessibilityHidden(!showsHint)
+            // 빈칸 표시 — 칸마다 늘 그려 두고 투명도로만 켠다(구조 불변)
+            ForEach(0..<ToolbarSlots.slotsPerPage, id: \.self) { index in
+                blankMarker(isBlank: !showsHint && shown[Position(page: pageIndex, index: index)] == nil)
+                    .position(x: CGFloat(Layout.cellCenterX(index: index, cellWidth: Double(cellWidth), stripWidth: Double(width))),
+                              y: Metrics.stripHeight / 2)
+            }
+            // ★ 끌기 중에 이 `ForEach`의 순서를 바꾸지 않는다 — 저장된 칸 순서 그대로이고 자리는 `.position`으로만 옮긴다
+            ForEach(saved.tools(onPage: pageIndex).compactMap { $0 }, id: \.self) { tool in
+                stripCell(tool, saved: saved, shown: shown, cellWidth: cellWidth, width: width)
+            }
+        }
+        .frame(width: width, height: Metrics.stripHeight, alignment: .topLeading)
+    }
+
+    /// 빈칸 표시 — 점선 동그라미(넣을 수 있는 자리). 아이콘처럼 누르지는 않는다
+    private func blankMarker(isBlank: Bool) -> some View {
+        Circle()
+            .strokeBorder(Color(.tertiaryLabel), style: StrokeStyle(lineWidth: 1.2, dash: Metrics.blankDash))
+            .frame(width: Metrics.blankDiameter, height: Metrics.blankDiameter)
+            .opacity(isBlank ? 1 : 0)
+            .animation(Self.shift, value: isBlank)
+            .accessibilityHidden(true)
+    }
+
+    /// 툴바 아이콘 하나. 집혀 있으면 자리만 비워 둔다(떠 있는 칸이 그 도구다) — 구조는 그대로, 투명도로만
+    private func stripCell(
+        _ tool: ToolbarTool, saved: Slots, shown: Slots, cellWidth: CGFloat, width: CGFloat
+    ) -> some View {
+        let savedSlot = saved.position(of: tool) ?? Position(page: 0, index: 0)
+        let slot = shown.position(of: tool) ?? savedSlot
+        let x = CGFloat(Layout.cellCenterX(index: slot.index, cellWidth: Double(cellWidth), stripWidth: Double(width)))
+        // 툴바에서 집었으면 끄는 내내, 목록에서 집은 (이미 툴바에 있는) 도구면 줄 위에 대고 있을 때만 비운다
+        let lifted = lift?.tool == tool && (lift?.source == .toolbar || dropsOnStrip)
+        return toolIcon(tool)
+            .foregroundStyle(Color(.label))
+            .frame(width: cellWidth, height: Metrics.cellHeight)
+            .opacity(lifted ? 0 : 1)
+            .position(x: x, y: Metrics.stripHeight / 2)
+            .animation(Self.shift, value: x)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(tool.displayName)
-            .accessibilityValue(accessibilityValue(tool, onSecondPage: savedSlot.onSecondPage, rank: rank, enabled: enabled))
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction { toggle(tool) }
-            // VoiceOver는 끌기를 할 수 없으므로 이 셋이 **필수**다 — 없으면 순서·페이지를 바꿀 방법이 없다.
-            // 편집 모드와 무관하게 항상 붙인다(커스텀 액션에는 그 단계가 필요 없다).
-            .accessibilityAction(named: Text("왼쪽으로 이동")) { move(tool, by: -1) }
-            .accessibilityAction(named: Text("오른쪽으로 이동")) { move(tool, by: 1) }
-            .accessibilityAction(named: Text(savedSlot.onSecondPage ? "1페이지로 옮기기" : "2페이지로 옮기기")) {
-                moveToOtherPage(tool)
+            .accessibilityValue(stripAccessibilityValue(tool, slot: savedSlot))
+            // VoiceOver는 끌기를 할 수 없으므로 이 동작들이 **필수**다
+            .accessibilityActions {
+                if tool.isToggleableInSettings {
+                    Button("툴바에서 빼기") { remove(tool) }
+                }
+                Button("왼쪽으로 이동") { move(tool, by: -1) }
+                Button("오른쪽으로 이동") { move(tool, by: 1) }
+                Button(savedSlot.page == 1 ? "1페이지로 옮기기" : "2페이지로 옮기기") {
+                    place(tool, onPage: savedSlot.page == 1 ? 0 : 1)
+                }
             }
     }
 
-    /// 순번 배지 — **켜진 도구에만**, 페이지마다 1..n. 꺼진 도구는 툴바에 나오지 않으므로 순번이 거짓말이 된다.
-    /// 드래그 중에는 숫자가 바뀌지 않는다(저장 배치 기준 — 확정은 손을 뗄 때 한 번).
-    private func orderBadge(rank: Int?, enabled: Bool) -> some View {
-        Text(rank.map(String.init) ?? "")
-            .font(.system(size: 10.5, weight: .semibold))
-            .foregroundStyle(.white)
-            .frame(width: Metrics.badgeDiameter, height: Metrics.badgeDiameter)
-            .background(Circle().fill(Color.accentColor))
-            .padding(3)
-            .opacity(enabled && rank != nil ? 1 : 0)
-            .accessibilityHidden(true)
-    }
+    // MARK: 페이지 점
 
-    /// 클립보드 자물쇠 — 어느 상태에서도 항상 붙는다(컨테이너 앱은 `hasFullAccess`를 읽을 수 없다).
-    /// 조건부 렌더가 안전한 이유: 자물쇠 여부는 도구마다 고정이라 터치 중에 바뀌지 않는다.
-    /// `opacity(0)`으로 숨기면 보이지 않는 자물쇠가 VoiceOver 트리에 남는다(2026-09-14 실측).
-    @ViewBuilder
-    private func lockBadge(_ tool: ToolbarTool) -> some View {
-        if tool == .clipboard {
-            Image(systemName: "lock.fill")
-                .font(.system(size: 9, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: Metrics.lockDiameter, height: Metrics.lockDiameter)
-                .background(Circle().fill(Color(.systemGray)))
-                .padding(4)
-                .accessibilityHidden(true)
+    /// 페이지 점 — 지금 페이지가 진하다. 점을 눌러도 넘어간다(누름은 터치 층 → `pageDotIndex`). VoiceOver에는 「툴바 페이지」 조절 요소 하나
+    private var pageDots: some View {
+        HStack(spacing: 0) {
+            ForEach(0..<Self.pageCount, id: \.self) { index in
+                Circle()
+                    .fill(index == page ? Color(.label) : Color(.tertiaryLabel))
+                    .frame(width: Metrics.dotSize, height: Metrics.dotSize)
+                    .frame(width: Metrics.dotHitSize, height: Metrics.dotHitSize)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("툴바 페이지")
+        .accessibilityValue(spokenPage(page))
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: turn(to: page + 1)
+            case .decrement: turn(to: page - 1)
+            @unknown default: break
+            }
         }
     }
 
-    /// 이름표 — 아이콘만 두면 `doc.on.clipboard`가 무엇인지 모르는 사용자가 생긴다(디자인 0절). 최대 2줄.
-    /// 칸과 같은 자리를 따라 움직인다(끌기 중 이름표가 제자리에 남으면 다른 도구 이름을 가리킨다 — 회귀 지적 3).
-    private func label(_ tool: ToolbarTool, width: CGFloat) -> some View {
-        Text(tool.displayName)
-            .font(.system(size: labelFontSize * Self.labelScale(cellWidth: width)))
-            .multilineTextAlignment(.center)
-            .lineLimit(2)
-            .foregroundStyle(isOn(tool) ? Color.primary : Color.secondary)
-            .frame(width: width, height: labelBoxHeight, alignment: .top)
+    /// 누른 자리가 몇 번째 페이지 점인가 — 점들은 가운데로 모여 있고 하나가 `dotHitSize` 폭
+    private func pageDotIndex(at point: CGPoint, width: CGFloat) -> Int? {
+        guard point.y >= dotsTop, point.y < dotsTop + Metrics.dotsHeight else { return nil }
+        let start = (width - CGFloat(Self.pageCount) * Metrics.dotHitSize) / 2
+        let offset = point.x - start
+        guard offset >= 0 else { return nil }
+        let index = Int(offset / Metrics.dotHitSize)
+        return index < Self.pageCount ? index : nil
+    }
+
+    private func spokenPage(_ index: Int) -> String {
+        "\(Self.pageCount)페이지 중 \(index + 1)페이지"
+    }
+
+    // MARK: 도구 목록
+
+    /// 목록 칸 — 아이콘 + 이름. 툴바에 있으면 흐리다(끄는 중이면 놓았을 때 기준 — 끌어내면 미리 진해진다)
+    private func paletteItem(_ tool: ToolbarTool, saved: Slots, shown: Slots, width: CGFloat) -> some View {
+        let columnWidth = width / CGFloat(Metrics.paletteColumns)
+        let onToolbar = shown.position(of: tool) != nil
+        let scale = CGFloat(ToolbarStripLabel.scale(cellWidth: Double(columnWidth)))
+        let slot = saved.position(of: tool)
+        return VStack(spacing: Metrics.paletteLabelGap) {
+            toolIcon(tool)
+            Text(tool.displayName)
+                .font(.system(size: labelFontSize * scale))
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .frame(width: max(columnWidth - 6, 1), height: labelBoxHeight, alignment: .top)
+        }
+        .foregroundStyle(Color(.label))
+        .opacity(onToolbar ? Metrics.dimmedOpacity : 1)
+        .animation(Self.shift, value: onToolbar)
+        .frame(width: columnWidth, height: paletteRowHeight - Metrics.paletteRowSpacing)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(tool.displayName)
+        .accessibilityValue(paletteAccessibilityValue(tool, saved: saved))
+        .accessibilityActions {
+            if slot == nil || slot?.page == 1 {
+                Button("1페이지에 넣기") { place(tool, onPage: 0) }
+            }
+            if slot == nil || slot?.page == 0 {
+                Button("2페이지에 넣기") { place(tool, onPage: 1) }
+            }
+        }
+    }
+
+    /// 끌고 있는 칸 — 손가락을 따른다. 구조를 바꾸지 않으려고 늘 그려 두고 투명도로만 켠다.
+    /// 줄 밖으로 내서 놓으면 빠지는 때는 오른쪽 위에 빼기 표시가 뜬다
+    private var ghost: some View {
+        toolIcon(lift?.tool ?? .emoji)
+            .foregroundStyle(Color(.label))
+            .frame(width: Metrics.ghostSize.width, height: Metrics.ghostSize.height)
+            .background(
+                RoundedRectangle(cornerRadius: Metrics.ghostCorner, style: .continuous)
+                    .fill(Color(.secondarySystemGroupedBackground))
+            )
+            .overlay {
+                Image(systemName: "minus")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: Metrics.ghostRemoveDiameter, height: Metrics.ghostRemoveDiameter)
+                    .background(Circle().fill(Color.red))
+                    .offset(Metrics.ghostRemoveOffset)
+                    .opacity(drop == .remove ? 1 : 0)
+            }
+            .scaleEffect(1.1)
+            .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
+            .position(dragCenter)
+            .opacity(lift == nil ? 0 : 1)
+            .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
 
-    // MARK: 조작
+    // MARK: 공용 모양
 
-    /// 이름표 글자 축소 비율 — 칸이 기준 폭(SE 6칸)보다 좁으면 같은 비율로 줄인다(한 줄에 7칸이 될 수 있다).
-    /// 비율은 TadakDomain `ToolbarStripLabel` 한 곳이 낸다 — 시험(`KeyboardSettingsTests`의 7칸 시험)이 같은 함수를 부른다.
-    static func labelScale(cellWidth: CGFloat) -> CGFloat {
-        CGFloat(ToolbarStripLabel.scale(cellWidth: Double(cellWidth)))
+    /// 아이콘 상자. 클립보드의 전체 접근 자물쇠 배지는 없다(2026-12-08 사장님 결정 — 전체 접근 안내는 툴바 탭의 글(도구 절 푸터·클립보드 절)이 한다)
+    private func toolIcon(_ tool: ToolbarTool) -> some View {
+        Image(systemName: tool.symbolName)
+            .font(.system(size: Metrics.iconSize, weight: .medium))
+            .frame(width: Metrics.iconBox, height: Metrics.iconBox)
     }
 
-    /// 이 도구가 지금 **툴바에 나오는 상태**인가. 구절 찾기만 `disabledTools`를 보지 않는다(채움글 > 성경이 정한다).
-    private func isOn(_ tool: ToolbarTool) -> Bool {
-        tool.isToggleableInSettings
-            ? !settings.disabledTools.contains(tool)
-            : settings.bibleSearchEnabled
+    // MARK: 터치
+
+    private func touchHandlers(width: CGFloat) -> ToolbarEditorTouchHandlers {
+        ToolbarEditorTouchHandlers(
+            canLift: { liftTarget(at: $0, width: width) != nil },
+            lifted: { beginLift(at: $0, width: width) },
+            dragged: { dragLift(to: $0, width: width) },
+            dropped: { location in
+                if let location { dragLift(to: location, width: width) }
+                finishLift(commit: location != nil)
+            },
+            canSwipe: { $0.y >= 0 && $0.y <= Metrics.stripHeight },
+            swiped: { swipe.x = $0 },
+            swipeEnded: { endSwipe(translation: $0, velocity: $1, width: width) },
+            canTap: { pageDotIndex(at: $0, width: width) != nil },
+            tapped: { location in
+                if let index = pageDotIndex(at: location, width: width) { turn(to: index) }
+            })
     }
 
-    /// 탭으로 켜고 끄기. ★ 구절 찾기는 아무 일도 하지 않고 조립 지점이 이유를 토스트로 알린다(2026-09-22) —
-    /// 이 가드가 없으면 탭이 `disabledTools`에 값을 써 넣어 **화면만 꺼지고 실제로는 안 꺼지는** 스위치가 된다.
-    private func toggle(_ tool: ToolbarTool) {
+    /// 누른 자리의 도구 — 지금 페이지의 툴바 아이콘이거나 목록 칸. 그 칸의 가운데도 함께
+    private func liftTarget(at point: CGPoint, width: CGFloat) -> (tool: ToolbarTool, source: ToolbarEditorDragSource, center: CGPoint)? {
+        if point.y >= 0, point.y <= Metrics.stripHeight {
+            guard let index = Layout.cellIndex(atX: Double(point.x), stripWidth: Double(width)),
+                  let tool = savedSlots[Position(page: page, index: index)] else { return nil }
+            let x = Layout.cellCenterX(index: index, cellWidth: Layout.cellWidth(stripWidth: Double(width)),
+                                       stripWidth: Double(width))
+            return (tool, .toolbar, CGPoint(x: x, y: Metrics.stripHeight / 2))
+        }
+        guard let index = Layout.paletteIndex(
+            x: Double(point.x), y: Double(point.y), top: Double(paletteTop), rowHeight: Double(paletteRowHeight),
+            columns: Metrics.paletteColumns, width: Double(width), count: palette.count) else { return nil }
+        return (palette[index], .palette, paletteCenter(index: index, width: width))
+    }
+
+    /// 꾹 눌러 집었다 — 끄는 칸을 그 칸 자리에 띄우고 진동
+    private func beginLift(at point: CGPoint, width: CGFloat) {
+        guard let target = liftTarget(at: point, width: width) else { return }
+        swipe.x = 0
+        lift = Lift(tool: target.tool, source: target.source,
+                    grabOffset: CGSize(width: point.x - target.center.x, height: point.y - target.center.y))
+        drop = .none
+        dragLift(to: point, width: width)
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+    }
+
+    /// 끄는 중 — 칸이 손가락을 따르고(편집 영역 안으로 자름), 놓을 자리·끝 넘김을 다시 판정한다
+    private func dragLift(to point: CGPoint, width: CGFloat) {
+        guard let lift else { return }
+        dragCenter = CGPoint(x: min(max(point.x - lift.grabOffset.width, 0), width),
+                             y: min(max(point.y - lift.grabOffset.height, 0), totalHeight))
+        refreshDrop(width: width)
+    }
+
+    /// 지금 끄는 칸 자리에서 놓으면 일어날 일 — 바뀌면 칸이 비켜 준다. 줄 끝이면 넘김을 예약한다
+    private func refreshDrop(width: CGFloat) {
+        guard let lift else { return }
+        let next = Layout.drop(source: lift.source, tool: lift.tool, x: Double(dragCenter.x), y: Double(dragCenter.y),
+                               page: page, in: savedSlots,
+                               stripWidth: Double(width), stripHeight: Double(Metrics.stripHeight))
+        if next != drop {
+            withAnimation(Self.shift) { drop = next }
+        }
+        scheduleEdgeFlip(width: width)
+    }
+
+    /// 끄는 칸이 줄 끝에 `edgeFlipDelay`초 머물면 그쪽 페이지로 넘긴다. 끝에서 벗어나면 취소
+    private func scheduleEdgeFlip(width: CGFloat) {
+        let target = Layout.edgeFlipPage(x: Double(dragCenter.x), y: Double(dragCenter.y), stripWidth: Double(width),
+                                         stripHeight: Double(Metrics.stripHeight), page: page, pageCount: Self.pageCount)
+        guard target != edgeFlipTarget else { return }
+        edgeFlipTask?.cancel()
+        edgeFlipTarget = target
+        guard let target else {
+            edgeFlipTask = nil
+            return
+        }
+        edgeFlipTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(Layout.edgeFlipDelay))
+            guard !Task.isCancelled, lift != nil else { return }
+            edgeFlipTarget = nil
+            withAnimation(Self.settle) { page = target }
+            UISelectionFeedbackGenerator().selectionChanged()
+            refreshDrop(width: width)   // 손가락은 그대로 — 새 페이지에서 놓을 자리를 다시
+        }
+    }
+
+    /// 손 뗌(`commit`) 또는 취소 — **단 하나의 정리 지점**, 멱등하다.
+    /// 놓을 칸은 **지금 저장 배치에 다시 적용**한다 — 끄는 도중 「기본 순서로 되돌리기」·VoiceOver 동작이 배치를 바꿨어도 같은 칸에 놓인다
+    /// (그 사이 칸이 차서 못 놓게 됐으면 그대로)
+    private func finishLift(commit: Bool) {
+        edgeFlipTask?.cancel()
+        edgeFlipTask = nil
+        edgeFlipTarget = nil
+        guard let lift else { return }
+        let final = commit ? drop : .none
+        var changed = false
+        withAnimation(Self.shift) {
+            if commit { changed = persist(savedSlots.applying(final, to: lift.tool)) }
+            self.lift = nil
+            drop = .none
+        }
+        if final == .blocked { onBlockedToggle(lift.tool) }
+        if final == .noRoom { onNoRoom() }
+        if changed { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+    }
+
+    /// 밀기 끝 — 키보드와 같은 넘김 판정. 손 뗀 뒤 더 갈 거리는 시스템 스크롤 뷰의 기본 감속률로 낸다(가볍게 튕겨도 넘어가게). 취소면 제자리
+    private func endSwipe(translation: CGFloat, velocity: CGFloat?, width: CGFloat) {
+        var target = page
+        if let velocity {
+            let predicted = ToolbarPageTurn.predictedTranslation(
+                translation: Double(translation), velocity: Double(velocity),
+                decelerationRate: Double(UIScrollView.DecelerationRate.normal.rawValue))
+            target = ToolbarPageTurn.targetPage(current: page, pageCount: Self.pageCount, translation: Double(translation),
+                                                predicted: predicted, width: Double(width))
+        }
+        withAnimation(Self.settle) {
+            page = target
+            swipe.x = 0
+        }
+    }
+
+    // MARK: 조작 (VoiceOver·점)
+
+    private func turn(to index: Int) {
+        let target = ToolbarPageTurn.clamped(index, pageCount: Self.pageCount)
+        guard target != page else { return }
+        withAnimation(Self.settle) { page = target }
+        AccessibilityNotification.PageScrolled(spokenPage(target)).post()
+    }
+
+    /// 빼기(VoiceOver) — 툴바에서 빠지고(`disabledTools`) 목록에서 진해진다
+    private func remove(_ tool: ToolbarTool) {
         guard tool.isToggleableInSettings else {
             onBlockedToggle(tool)
             return
         }
-        if settings.disabledTools.contains(tool) {
-            settings.disabledTools.removeAll { $0 == tool }
-        } else {
-            settings.disabledTools.append(tool)
+        applyWithFeedback(savedSlots.removing(tool))
+    }
+
+    /// 넣기(VoiceOver) — 그 페이지의 **첫 빈칸**에. 이미 다른 페이지에 있으면 옮긴다. 빈칸이 없으면 알린다
+    private func place(_ tool: ToolbarTool, onPage target: Int) {
+        guard let placed = savedSlots.placingAtFirstBlank(tool, onPage: target) else {
+            onNoRoom()
+            return
         }
+        applyWithFeedback(placed)
     }
 
-    /// 끌기 — 같은 줄 안 자리 바꾸기와 다른 줄로 옮기기를 한 제스처로.
-    ///
-    /// **롱프레스를 앞에 두지 않는다.** 편집 모드는 오른쪽 위 버튼으로 이미 들어와 있다(홈 화면 흔들림 모드처럼 바로 끌린다).
-    /// **끌기 중에는 저장도 `ForEach` 순서도 바꾸지 않는다** — 놓을 자리(`dropSlot`)만 바꾸고 칸은 `.position`으로 옮긴다.
-    /// 확정은 손을 뗄 때 한 번이라 App Group 쓰기·Darwin 알림도 끌기당 1회다.
-    private func reorderGesture(_ tool: ToolbarTool, stripWidth: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 4, coordinateSpace: .named(Self.containerSpace))
-            .updating($isDragActive) { _, active, _ in active = true }
-            .onChanged { value in
-                // 소유권 검사 — 한 번에 한 도구만 끈다(두 번째 손가락이 다른 칸을 잡으면 무시)
-                if let owner = draggingTool, owner != tool { return }
-                if draggingTool != tool {
-                    let saved = savedArrangement
-                    guard let start = saved.slot(of: tool) else { return }
-                    let startCenter = slotCenter(start, in: saved, stripWidth: stripWidth)
-                    grabOffset = CGSize(width: value.startLocation.x - startCenter.x,
-                                        height: value.startLocation.y - startCenter.y)
-                    draggingTool = tool
-                    dropSlot = start
-                }
-                // 칸은 편집 영역(두 줄) 밖으로 따라가지 않는다 — 내비게이션 바·아래 행 위로 나가 잘려 보이지 않게
-                dragCenter = CGPoint(x: min(max(value.location.x - grabOffset.width, 0), stripWidth),
-                                     y: min(max(value.location.y - grabOffset.height, 0), totalHeight))
-                let next = targetSlot(for: dragCenter, current: dropSlot, tool: tool, stripWidth: stripWidth)
-                if next != dropSlot {
-                    withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) { dropSlot = next }
-                }
-            }
-            .onEnded { _ in
-                guard draggingTool == tool else { return }   // 소유권 검사
-                // 놓을 자리는 **지금 저장 배치에 다시 넣어** 낸다 — 끌기 도중 「기본 순서로 되돌리기」·VoiceOver 이동이
-                // 순서를 바꿨어도 손가락이 가리키는 그 자리에 놓인다.
-                withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) {
-                    if let dropSlot { persist(savedArrangement.moving(tool, to: dropSlot)) }
-                    draggingTool = nil
-                    dropSlot = nil
-                }
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            }
-    }
-
-    /// 손가락 아래 칸 가운데로 놓을 자리를 고른다 — 판정(줄 경계 이력 8pt, 칸 경계 이력 0.6칸)은 TadakDomain
-    /// `ToolbarPageEditorLayout.targetSlot` 하나다. 칸을 그리는 `slotCenter`와 같은 칸 폭 식을 쓴다.
-    private func targetSlot(for center: CGPoint, current: Slot?, tool: ToolbarTool, stripWidth: CGFloat) -> Slot {
-        Layout.targetSlot(x: Double(center.x), y: Double(center.y), current: current, tool: tool,
-                          in: savedArrangement, stripWidth: Double(stripWidth), pageBoundaryY: Double(pageBoundaryY))
-    }
-
-    /// **취소·성공을 가리지 않는 단 하나의 리셋 지점** — 멱등하다.
-    private func resetDragState() {
-        guard draggingTool != nil || dropSlot != nil else { return }
-        withAnimation(.spring(response: 0.18, dampingFraction: 0.9)) {
-            draggingTool = nil
-            dropSlot = nil
-        }
-    }
-
-    /// VoiceOver 커스텀 액션 — 같은 줄에서 한 칸씩 옮긴다.
+    /// VoiceOver 동작 — 같은 페이지에서 옆 칸과 자리를 바꾼다(빈칸이면 그 칸으로). 페이지 끝이면 아무 일 없음
     private func move(_ tool: ToolbarTool, by delta: Int) {
-        let saved = savedArrangement
-        guard let slot = saved.slot(of: tool) else { return }
-        let count = saved.tools(onSecondPage: slot.onSecondPage).count
-        let target = min(max(slot.index + delta, 0), count - 1)
-        guard target != slot.index else { return }
-        withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
-            persist(saved.moving(tool, to: Slot(onSecondPage: slot.onSecondPage, index: target)))
-        }
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        guard let swapped = savedSlots.swapping(tool, by: delta) else { return }
+        applyWithFeedback(swapped)
     }
 
-    /// VoiceOver 커스텀 액션 — 다른 페이지 줄의 **맨 끝**으로 옮긴다.
-    private func moveToOtherPage(_ tool: ToolbarTool) {
-        let saved = savedArrangement
-        guard let slot = saved.slot(of: tool) else { return }
-        let otherCount = saved.tools(onSecondPage: !slot.onSecondPage).count
-        withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
-            persist(saved.moving(tool, to: Slot(onSecondPage: !slot.onSecondPage, index: otherCount)))
-        }
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    private func applyWithFeedback(_ slots: Slots) {
+        let changed = withAnimation(Self.shift) { persist(slots) }
+        if changed { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
     }
 
-    /// ★★ 저장은 **반드시 여기를 거친다** — 보이는 배치를 TadakDomain이 저장분으로 바꾼다
-    /// (꺼져 숨은 구절 찾기를 원래 자리 번호·페이지에 되꽂는다). 값이 같으면 쓰지 않는다.
-    ///
-    /// **보이는 배치가 그대로면 아예 부르지 않는다** — 새 설치·「기본 순서로 되돌리기」 직후의 한 줄 순서(`allCases`)는 한 손 키보드가
-    /// 1페이지 도구 사이에 끼어 있어, 제자리에 놓기만 해도 정규화로 값이 바뀌어 App Group 쓰기·키보드 재로드가 한 번 일어났다(리뷰 지적).
-    private func persist(_ arrangement: Arrangement) {
-        guard arrangement != savedArrangement else { return }
-        let next = settings.withEditedToolPages(first: arrangement.first, second: arrangement.second)
-        if next != settings { settings = next }
+    /// ★★ 저장은 **반드시 여기를 거친다** — 보이는 칸 배치를 TadakDomain이 저장분으로 바꾼다
+    /// (넣고 뺀 도구의 켜고 끄기, 꺼져 접힌 구절 찾기의 칸). **배치가 그대로면 아예 쓰지 않는다**(App Group 쓰기·키보드 재로드 없음).
+    /// - Returns: 저장했는가
+    @discardableResult
+    private func persist(_ slots: Slots) -> Bool {
+        guard slots != savedSlots else { return false }
+        let next = settings.withToolbarEditorSlots(slots)
+        guard next != settings else { return false }
+        settings = next
+        return true
     }
 
-    /// 켜진 도구 중 몇 번째인가 — 그 도구가 있는 페이지 안에서
-    private func enabledRank(_ tool: ToolbarTool, in saved: Arrangement) -> Int? {
-        guard let slot = saved.slot(of: tool) else { return nil }
-        let enabled = saved.tools(onSecondPage: slot.onSecondPage).filter(isOn)
-        return enabled.firstIndex(of: tool).map { $0 + 1 }
-    }
+    // MARK: VoiceOver 문구
 
-    private func accessibilityValue(_ tool: ToolbarTool, onSecondPage: Bool, rank: Int?, enabled: Bool) -> String {
-        var parts = [onSecondPage ? "2페이지" : "1페이지"]
-        if enabled, let rank {
-            parts.append("켜짐, \(rank)번째")
-        } else {
-            parts.append("꺼짐")
-        }
-        // 토글 라벨과 **같은 문구**(사용자 지시 2026-09-15: "전체 접근 권한 필요")
-        if tool == .clipboard { parts.append("전체 접근 권한 필요") }
-        // 이 칸만 이중 탭으로 안 꺼진다 — 왜인지 들리지 않으면 고장으로 읽힌다(토스트와 같은 말)
+    private func stripAccessibilityValue(_ tool: ToolbarTool, slot: Position) -> String {
+        // 클립보드의 「전체 접근 권한 필요」는 자물쇠 배지를 소리로 옮긴 것이라 배지와 함께 뺐다(2026-12-08 사장님 결정)
+        var parts = ["\(slot.page + 1)페이지, \(slot.index + 1)번째 칸"]
+        // 이 칸만 뺄 수 없다 — 왜인지 들리지 않으면 고장으로 읽힌다(토스트와 같은 말)
         if !tool.isToggleableInSettings { parts.append(Self.bibleSwitchHintSpoken) }
         return parts.joined(separator: ", ")
+    }
+
+    private func paletteAccessibilityValue(_ tool: ToolbarTool, saved: Slots) -> String {
+        guard let slot = saved.position(of: tool) else { return "툴바에 없음" }
+        return "툴바 \(slot.page + 1)페이지에 있음"
+    }
+}
+
+/// 도구 줄을 미는 중인 가로 거리(pt).
+///
+/// **왜 `@State` 값이 아니라 관찰 객체인가** (2026-12-07 사장님 실기 「뚝뚝 끊긴다」): 손가락이 움직일 때마다 바뀌는 값을
+/// 편집 화면(`ToolbarOrderPreview`)의 상태로 두면 화면 전체 — 배치 계산·목록 칸·페이지 점·터치 층 — 가 매번 다시 그려진다.
+/// 이 객체의 `x`는 `StripPagesOffset`의 본문만 읽으므로(Observation은 읽은 곳만 다시 그린다) 미는 동안 줄의 위치만 바뀐다.
+/// 편집 화면 본문에서 `x`를 읽지 않는다 — 읽는 순간 다시 화면 전체가 따라 그려진다.
+@Observable
+@MainActor
+final class ToolbarStripSwipe {
+    var x: CGFloat = 0
+}
+
+/// 두 페이지를 이은 줄을 지금 페이지 + 미는 거리만큼 옮긴다 — `ToolbarStripSwipe.x`를 읽는 **유일한** 본문
+private struct StripPagesOffset<Content: View>: View {
+    let swipe: ToolbarStripSwipe
+    let page: Int
+    let pageCount: Int
+    let width: CGFloat
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        let drag = ToolbarPageTurn.visibleOffset(translation: Double(swipe.x), current: page, pageCount: pageCount)
+        content.offset(x: -CGFloat(page) * width + CGFloat(drag))
     }
 }

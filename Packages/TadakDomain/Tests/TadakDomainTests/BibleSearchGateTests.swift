@@ -171,41 +171,35 @@ struct BibleSearchToolSlotTests {
         return s
     }
 
-    @Test("★ 켠 채 0건이면 칸이 없고, 1건 이상이면 생긴다")
-    func slotFollowsBadge() {
-        let zero = on.visibleTools(hasFullAccess: true, isSecureTextEntry: false, hasBibleBadge: false, keypadPositionAvailable: false)
-        let some = on.visibleTools(hasFullAccess: true, isSecureTextEntry: false, hasBibleBadge: true, keypadPositionAvailable: false)
-        #expect(!zero.contains(.bibleSearch))
-        #expect(some.contains(.bibleSearch))
-        // 자리 예약이 아니다 — 0건이면 도구가 **다섯**이고 칸을 나눠 갖는다
-        #expect(zero.count == 5 && some.count == 6)
+    @Test("★ 켜 두면 단어가 없어도 칸이 늘 있다 — 개수는 그 칸을 배지로 그릴지만 정한다")
+    func slotAlwaysShownWhenOn() {
+        // 2026-12-07 사장님 결정 — 예전에는 0건이면 칸을 없앴다(도구 자리가 입력마다 움직였다)
+        let tools = on.visibleTools(hasFullAccess: true, isSecureTextEntry: false, keypadPositionAvailable: false)
         // 기본 자리 = 이모지와 키보드 내리기 사이
-        #expect(some == [.cursorLeft, .cursorRight, .clipboard, .emoji, .bibleSearch, .dismiss])
+        #expect(tools == [.cursorLeft, .cursorRight, .clipboard, .emoji, .bibleSearch, .dismiss])
     }
 
-    @Test("★ 꺼져 있으면 건수가 있어도 칸이 없다")
+    @Test("★ 꺼져 있으면 칸이 없다")
     func offNeverShowsSlot() {
         let off = KeyboardSettings()   // bibleSearchEnabled 기본 꺼짐
         #expect(off.bibleSearchEnabled == false)
-        for badge in [true, false] {
-            let tools = off.visibleTools(hasFullAccess: true, isSecureTextEntry: false, hasBibleBadge: badge, keypadPositionAvailable: false)
-            #expect(!tools.contains(.bibleSearch))
-            #expect(tools.count == 5, "나머지 다섯은 그대로다 — 꺼진 사용자의 툴바는 예전과 같다")
-        }
+        let tools = off.visibleTools(hasFullAccess: true, isSecureTextEntry: false, keypadPositionAvailable: false)
+        #expect(!tools.contains(.bibleSearch))
+        #expect(tools.count == 5, "나머지 다섯은 그대로다 — 꺼진 사용자의 툴바는 예전과 같다")
     }
 
     @Test("★ 합성 게이트가 닫히면 칸도 닫힌다 — 채움글·팩·secure")
     func compositeGateClosesSlot() {
         var noSnippets = on; noSnippets.snippetsEnabled = false
         var noPack = on; noPack.disabledSnippetPacks = [SnippetPack.bible]
-        #expect(!noSnippets.visibleTools(hasFullAccess: true, isSecureTextEntry: false, hasBibleBadge: true, keypadPositionAvailable: false)
+        #expect(!noSnippets.visibleTools(hasFullAccess: true, isSecureTextEntry: false, keypadPositionAvailable: false)
             .contains(.bibleSearch))
-        #expect(!noPack.visibleTools(hasFullAccess: true, isSecureTextEntry: false, hasBibleBadge: true, keypadPositionAvailable: false)
+        #expect(!noPack.visibleTools(hasFullAccess: true, isSecureTextEntry: false, keypadPositionAvailable: false)
             .contains(.bibleSearch))
-        #expect(!on.visibleTools(hasFullAccess: true, isSecureTextEntry: true, hasBibleBadge: true, keypadPositionAvailable: false)
+        #expect(!on.visibleTools(hasFullAccess: true, isSecureTextEntry: true, keypadPositionAvailable: false)
             .contains(.bibleSearch))
         // nil은 「secure 아님」이다 — 모르면 막지 않는다
-        #expect(on.visibleTools(hasFullAccess: true, isSecureTextEntry: nil, hasBibleBadge: true, keypadPositionAvailable: false)
+        #expect(on.visibleTools(hasFullAccess: true, isSecureTextEntry: nil, keypadPositionAvailable: false)
             .contains(.bibleSearch))
     }
 
@@ -213,7 +207,7 @@ struct BibleSearchToolSlotTests {
     func mismatchedSaveIsHarmless() {
         var odd = on
         odd.disabledTools = [.bibleSearch]
-        let tools = odd.visibleTools(hasFullAccess: true, isSecureTextEntry: false, hasBibleBadge: true, keypadPositionAvailable: false)
+        let tools = odd.visibleTools(hasFullAccess: true, isSecureTextEntry: false, keypadPositionAvailable: false)
         #expect(tools.contains(.bibleSearch), "옵트아웃 목록을 타지 않는다")
         // 값 자체는 **지우지 않는다** — 조용히 사용자 데이터를 지우면 복구할 근거가 사라진다
         #expect(odd.disabledTools == [.bibleSearch])
@@ -221,7 +215,7 @@ struct BibleSearchToolSlotTests {
 
     @Test("★ 전체 접근이 꺼져도 📖 칸은 남는다 — 사라지는 것은 클립보드뿐")
     func slotSurvivesWithoutFullAccess() {
-        let tools = on.visibleTools(hasFullAccess: false, isSecureTextEntry: false, hasBibleBadge: true, keypadPositionAvailable: false)
+        let tools = on.visibleTools(hasFullAccess: false, isSecureTextEntry: false, keypadPositionAvailable: false)
         #expect(tools == [.cursorLeft, .cursorRight, .emoji, .bibleSearch, .dismiss])
     }
 
@@ -229,7 +223,7 @@ struct BibleSearchToolSlotTests {
     func honoursUserOrder() {
         var moved = on
         moved.toolOrder = [.bibleSearch, .dismiss, .emoji, .clipboard, .cursorLeft, .cursorRight]
-        let tools = moved.visibleTools(hasFullAccess: true, isSecureTextEntry: false, hasBibleBadge: true, keypadPositionAvailable: false)
+        let tools = moved.visibleTools(hasFullAccess: true, isSecureTextEntry: false, keypadPositionAvailable: false)
         #expect(tools.first == .bibleSearch)
         #expect(tools == moved.toolOrder)
     }
@@ -238,7 +232,7 @@ struct BibleSearchToolSlotTests {
     func disabledToolsStillApply() {
         var s = on
         s.disabledTools = [.clipboard, .emoji]
-        let tools = s.visibleTools(hasFullAccess: true, isSecureTextEntry: false, hasBibleBadge: true, keypadPositionAvailable: false)
+        let tools = s.visibleTools(hasFullAccess: true, isSecureTextEntry: false, keypadPositionAvailable: false)
         #expect(tools == [.cursorLeft, .cursorRight, .bibleSearch, .dismiss])
     }
 }
@@ -287,65 +281,10 @@ struct OrderEditorVisibilityTests {
     }
 
     // MARK: - ★★ 핵심 함정 — 안 보이는 도구가 저장에서 사라지면 자리를 잃는다
-
-    @Test("★★ OFF인 동안 다른 도구를 재배열해 저장해도 bibleSearch가 빠지지 않는다")
-    func hiddenToolSurvivesReorder() {
-        var off = KeyboardSettings()
-        off.toolOrder = [.cursorLeft, .cursorRight, .clipboard, .emoji, .bibleSearch, .oneHanded, .dismiss]
-
-        // 스트립이 보여 준 여섯을 사용자가 재배열했다(내리기를 맨 앞으로)
-        var visible = off.toolsShownInOrderEditor()
-        #expect(visible == [.cursorLeft, .cursorRight, .clipboard, .emoji, .oneHanded, .dismiss])
-        let moved = visible.remove(at: 5)
-        visible.insert(moved, at: 0)
-
-        let saved = off.mergingHiddenTools(into: visible)
-        // ★ 숨은 📖이 **원래 자리 번호(5번째 = index 4)** 에 되꽂힌다
-        #expect(saved == [.dismiss, .cursorLeft, .cursorRight, .clipboard, .bibleSearch, .emoji, .oneHanded])
-        #expect(saved.contains(.bibleSearch), "이 단언이 깨지면 사용자가 끌어 둔 자리를 잃는다")
-        #expect(saved.count == 7)
-    }
-
-    @Test("★★ 켰다 껐다 켜도 옮겨 둔 자리가 그대로다")
-    func positionSurvivesOnOffOn() {
-        // 켠 채로 📖을 맨 앞으로 끌었다
-        var s = on
-        var visible = s.toolsShownInOrderEditor()
-        let badge = visible.remove(at: 4)
-        visible.insert(badge, at: 0)
-        s.toolOrder = s.mergingHiddenTools(into: visible)
-        #expect(s.toolOrder.first == .bibleSearch)
-
-        // 껐다 — 화면에서 사라지지만 저장은 그대로다
-        s.bibleSearchEnabled = false
-        #expect(!s.toolsShownInOrderEditor().contains(.bibleSearch))
-        #expect(s.toolOrder.first == .bibleSearch)
-
-        // 끈 동안 아무것도 안 건드리고 저장만 한 번 더 일어나도 살아남는다
-        s.toolOrder = s.mergingHiddenTools(into: s.toolsShownInOrderEditor())
-        #expect(s.toolOrder.first == .bibleSearch)
-
-        // 다시 켰다 — 끌어 둔 맨 앞 자리 그대로
-        s.bibleSearchEnabled = true
-        #expect(s.toolsShownInOrderEditor().first == .bibleSearch)
-    }
-
-    @Test("숨은 것이 없으면 merging은 그대로 돌려준다")
-    func mergingIsIdentityWhenNothingHidden() {
-        let order: [ToolbarTool] = [.dismiss, .emoji, .bibleSearch, .clipboard, .cursorLeft, .cursorRight]
-        var s = on
-        s.toolOrder = order
-        #expect(s.mergingHiddenTools(into: order) == order)
-    }
-
-    @Test("자리 번호가 남은 길이를 넘으면 맨 뒤에 붙인다 — 도구가 줄어든 경우 방어")
-    func mergingClampsIndex() {
-        var off = KeyboardSettings()
-        off.toolOrder = [.cursorLeft, .cursorRight, .clipboard, .emoji, .dismiss, .bibleSearch]
-        // 보이는 목록에서 둘을 빼고 넘긴다(있을 수 없는 입력이지만 터지지 않아야 한다)
-        let saved = off.mergingHiddenTools(into: [.cursorLeft, .cursorRight])
-        #expect(saved == [.cursorLeft, .cursorRight, .bibleSearch])
-    }
+    //
+    // 1.5.0 고정 칸(2026-12-07)부터 이 계약은 칸 배치가 지킨다 — 꺼져 접힌 구절 찾기를 편집 저장이 원래 칸 번호에 되꽂는다
+    // (`ToolbarEditorTests`의 「꺼져 접힌 구절 찾기는 편집해도 원래 칸을 지킨다」·「다른 페이지 끝 칸으로」). 옛 한 줄 순서용
+    // `mergingHiddenTools`는 쓰는 곳이 없어져 시험과 함께 지웠다.
 
     // MARK: - 이름
 

@@ -306,7 +306,8 @@ struct KeyboardSettingsTests {
         let decoded = try JSONDecoder().decode(KeyboardSettings.self, from: saved)
         #expect(decoded.toolOrder
                 == [.cursorLeft, .cursorRight, .clipboard, .emoji, .bibleSearch, .oneHanded, .dismiss])
-        #expect(decoded.disabledTools == [.emoji], "끔 상태는 그대로")
+        // 1.4.x 저장분이라 한 손 키보드는 꺼짐으로 뒤에 붙는다(2026-12-08 사장님 결정)
+        #expect(decoded.disabledTools == [.emoji, .oneHanded], "끔 상태는 그대로")
     }
 
     @Test("📖 저장분 5 — v1.0.0(단일 cursor + 구 기본 순서)은 v1.0.1 전환을 거친 뒤 끼워진다")
@@ -419,22 +420,20 @@ struct KeyboardSettingsTests {
 
     @Test("★ 한 손 키보드 도구는 이 화면이 한쪽 위치를 쓸 수 있을 때만 보인다")
     func oneHandedVisibleOnlyWhenPlacementAvailable() {
-        let settings = KeyboardSettings.default
-        #expect(settings.visibleTools(hasFullAccess: true, isSecureTextEntry: false, hasBibleBadge: false,
-                                      keypadPositionAvailable: true).contains(.oneHanded))
-        #expect(!settings.visibleTools(hasFullAccess: true, isSecureTextEntry: false, hasBibleBadge: false,
-                                       keypadPositionAvailable: false).contains(.oneHanded))
+        // 기본은 꺼짐(2026-12-08 사장님 결정) — 편집기에서 켠 사용자 기준으로 본다
+        var settings = KeyboardSettings.default
+        #expect(!settings.visibleTools(hasFullAccess: true, isSecureTextEntry: false, keypadPositionAvailable: true).contains(.oneHanded))
+        settings.disabledTools = []
+        #expect(settings.visibleTools(hasFullAccess: true, isSecureTextEntry: false, keypadPositionAvailable: true).contains(.oneHanded))
+        #expect(!settings.visibleTools(hasFullAccess: true, isSecureTextEntry: false, keypadPositionAvailable: false).contains(.oneHanded))
         // 전체 접근 없이도 보인다
-        #expect(settings.visibleTools(hasFullAccess: false, isSecureTextEntry: false, hasBibleBadge: false,
-                                      keypadPositionAvailable: true).contains(.oneHanded))
+        #expect(settings.visibleTools(hasFullAccess: false, isSecureTextEntry: false, keypadPositionAvailable: true).contains(.oneHanded))
         // 끄면 안 보인다
         var off = settings
         off.disabledTools = [.oneHanded]
-        #expect(!off.visibleTools(hasFullAccess: true, isSecureTextEntry: false, hasBibleBadge: false,
-                                  keypadPositionAvailable: true).contains(.oneHanded))
+        #expect(!off.visibleTools(hasFullAccess: true, isSecureTextEntry: false, keypadPositionAvailable: true).contains(.oneHanded))
         // 다른 도구는 이 값과 무관하다
-        let without = settings.visibleTools(hasFullAccess: true, isSecureTextEntry: false, hasBibleBadge: false,
-                                            keypadPositionAvailable: false)
+        let without = settings.visibleTools(hasFullAccess: true, isSecureTextEntry: false, keypadPositionAvailable: false)
         #expect(without == [.cursorLeft, .cursorRight, .clipboard, .emoji, .dismiss])
     }
 
@@ -537,7 +536,8 @@ struct KeyboardSettingsTests {
         let json = #"{"disabledTools":["cursor","futureTool"],"toolOrder":["emoji","futureTool","dismiss"],"numberRowEnabled":true}"#
             .data(using: .utf8)!
         let decoded = try JSONDecoder().decode(KeyboardSettings.self, from: json)
-        #expect(decoded.disabledTools == [.cursorLeft, .cursorRight])
+        // 1.4.x 저장분이라 한 손 키보드가 꺼짐으로 뒤에 붙는다(2026-12-08 사장님 결정)
+        #expect(decoded.disabledTools == [.cursorLeft, .cursorRight, .oneHanded])
         #expect(decoded.orderedTools == [.emoji, .bibleSearch, .oneHanded, .dismiss, .cursorLeft, .cursorRight, .clipboard])
         #expect(decoded.numberRowEnabled == true, "한 원소가 이상해도 다른 필드는 정상 디코딩")
     }
@@ -571,7 +571,8 @@ struct KeyboardSettingsTests {
     func decodesLegacyToolsAsAllEnabled() throws {
         let legacy = #"{"enabledTools":["cursor","clipboard","emoji"]}"#.data(using: .utf8)!
         let decoded = try JSONDecoder().decode(KeyboardSettings.self, from: legacy)
-        #expect(decoded.disabledTools.isEmpty, "옵트아웃 기본 = 전부 켬 (dismiss 포함)")
+        // 한 손 키보드만 예외 — 1.4.x 저장분에서는 꺼짐(2026-12-08 사장님 결정)
+        #expect(decoded.disabledTools == [.oneHanded], "옵트아웃 기본 = 전부 켬 (dismiss 포함)")
         #expect(decoded.numberRowEnabled == false, "숫자 줄 기본 끔")
     }
 }

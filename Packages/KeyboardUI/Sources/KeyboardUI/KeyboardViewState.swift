@@ -36,10 +36,11 @@ public final class KeyboardViewState {
     /// 일반 칩은 보이는 것(잘린 미리보기)과 넣는 것(원문 전체)이 다르다. 그 둘을 문자열 하나로는
     /// 표현할 수 없어 값 타입으로 올렸다 (`KeyboardCore.PasteSuggestion`).
     public var pasteSuggestion: PasteSuggestion?
-    /// 툴바 도구 행의 **페이지들** — 조립 지점이 `KeyboardSettings.toolPages`(설정·권한 필터 + 페이지 나누기)로 넣는다.
-    /// 보이는 도구가 있는 페이지만 담긴다(0·1·2개). 둘이면 옆으로 넘기는 행과 페이지 점을 그린다(v1.5.0, PDR `toolbar-pages.md`).
+    /// 툴바 도구 행의 **페이지들** — 조립 지점이 `KeyboardSettings.toolPages`(칸 배치 + 설정·권한 판정으로 접기)로 넣는다.
+    /// 페이지마다 **6칸 고정**(nil = 빈칸, 네이버식 고정 칸 — 2026-12-07 사장님 결정). 보이는 도구가 있는 페이지만 담긴다(0·1·2개).
+    /// 둘이면 옆으로 넘기는 행과 다른 페이지 쪽 가장자리 그림자를 그린다(v1.5.0, PDR `toolbar-pages.md`).
     /// 후보(칩·추천단어)가 하나라도 있으면 후보가 우선한다 (PDR toolbar-tools).
-    public var toolPages: [[ToolbarTool]]
+    public var toolPages: [[ToolbarTool?]]
     /// 툴바 도구 행이 두 페이지일 때 **지금 보이는 페이지**(0 = 1페이지). 넘김 행이 손을 뗄 때 고치고, 그리는 쪽은 이 번호만 본다
     /// (범위 밖이면 마지막 페이지로 본다 — `ToolPageSwipe.clamped`).
     ///
@@ -79,6 +80,10 @@ public final class KeyboardViewState {
     public var bibleMatchCount: Int?
     /// 자판 대신 성경 검색 패널을 보여줄지.
     public var showsBibleSearchPanel: Bool
+    /// 열린 구절 판이 **단어 없음 판**인가(2026-12-07 사장님 결정 — 단어 없이 구절 찾기 도구를 누르면 열린다).
+    /// `showsBibleSearchPanel`이 참일 때만 뜻이 있다. 참이면 판은 책 필터·결과 없이 가운데 `BibleSearchText.noWordNotice`와
+    /// '돌아가기'만 그린다. 조립 지점이 열 때 켜고 판을 닫을 때(`closeBibleSearchPanel`) 끈다 — 열린 동안은 바꾸지 않는다(얼림).
+    public var bibleSearchShowsNoWord: Bool = false
     /// 패널 머리 칩에 보이는 검색어 — 캐스케이드가 실제로 맞춘 구절이다.
     public var bibleSearchQuery: String
     /// 패널에 그릴 결과 행들 (랭킹 순). 조립 지점이 본문을 읽어 미리보기까지 만들어 넣는다.
@@ -118,7 +123,7 @@ public final class KeyboardViewState {
         snippetSuggestion: SnippetSuggestion? = nil,
         wordSuggestions: [WordSuggestionCandidate] = [],
         pasteSuggestion: PasteSuggestion? = nil,
-        toolPages: [[ToolbarTool]] = [],
+        toolPages: [[ToolbarTool?]] = [],
         toolPage: Int = 0,
         showsEmojiPanel: Bool = false,
         emojiBadgeCount: Int? = nil,
