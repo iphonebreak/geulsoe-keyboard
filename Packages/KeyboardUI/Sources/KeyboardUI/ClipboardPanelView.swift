@@ -4,8 +4,12 @@ import SwiftUI
 ///
 /// 항목은 최근순. 내용은 여기 표시·탭 삽입 외에 어디로도 나가지 않는다 (조립 지점이 App Group에만
 /// 저장). 백그라운드 감시는 불가능하므로 "키보드가 열려 있을 때 읽은 것"만 쌓인다 — 빈 상태 안내.
+///
+/// `kind`가 `.fullAccessRequired`면 **안내 판**이다(2026-12-09) — 항목·'모두 지우기' 없이 가운데 두 줄과 '돌아가기'만 그린다.
+/// 이때 조립 지점은 클립보드를 읽지 않아 `entries`가 무엇이든 그리지 않는다.
 struct ClipboardPanelView: View {
 
+    var kind: ClipboardPanelKind = .history
     let entries: [String]
     let historyEnabled: Bool
     let theme: ResolvedTheme
@@ -31,7 +35,11 @@ struct ClipboardPanelView: View {
 
     private func body(rowMinHeight: CGFloat) -> some View {
         VStack(spacing: 4) {
-            if entries.isEmpty {
+            if let lines = kind.messageLines {
+                Spacer()
+                PanelMessageLines(lines: lines, theme: theme)
+                Spacer()
+            } else if entries.isEmpty {
                 Spacer()
                 Text(emptyMessage)
                     .font(.system(size: 14))
@@ -54,7 +62,7 @@ struct ClipboardPanelView: View {
                     Text("돌아가기")
                         .font(.system(size: 14, weight: .medium))
                 }
-                if !entries.isEmpty {
+                if kind == .history, !entries.isEmpty {
                     PanelBarButton(theme: theme, label: "모두 지우기", width: .hug, action: onClearAll) {
                         Text("모두 지우기")
                             .font(.system(size: 14, weight: .medium))

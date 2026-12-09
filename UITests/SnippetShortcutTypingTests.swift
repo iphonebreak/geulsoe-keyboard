@@ -550,8 +550,9 @@ final class SnippetShortcutTypingTests: XCTestCase {
 
         // ★ 옛 판은 **둘 다 못 찾아도 통과**했다 — `continue`만 하고 끝났다(검증자 지적).
         //   이제 「몇 개를 실제로 확인했는가」를 세고, 이모지는 **반드시** 있어야 한다.
-        //   이모지는 전체 접근이 필요 없고(`worksWithoutFullAccess`) 기본으로 켜져 있다.
-        //   클립보드는 권한에 달렸으므로 없으면 **건너뛴다고 말한다.**
+        //   이모지는 전체 접근이 필요 없고 기본으로 켜져 있다.
+        //   클립보드도 2026-12-09부터 전체 접근과 무관하게 칸이 있고(없으면 누를 때 안내 판 — 같은 '자판으로 돌아가기' 막대),
+        //   사용자가 툴바에서 뺐을 수 있으므로 없으면 **건너뛴다고 말한다.**
         var exercised = 0
         for tool in [ToolbarTool.emoji, .clipboard] {
             let name = tool.displayName

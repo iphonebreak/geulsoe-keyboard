@@ -23,7 +23,7 @@ struct ToolbarEditorTests {
     }
 
     private func keyboardPages(_ settings: KeyboardSettings) -> [[ToolbarTool?]] {
-        settings.toolPages(hasFullAccess: true, isSecureTextEntry: false,
+        settings.toolPages(isSecureTextEntry: false,
                            keypadPositionAvailable: true)
     }
 
@@ -94,7 +94,7 @@ struct ToolbarEditorTests {
         #expect(decoded.disabledTools == edited.disabledTools)
         #expect(keyboardPages(decoded)[slot.page][slot.index] == .oneHanded)
         // 한 손 키보드를 못 쓰는 화면에서는 지금 규칙대로 접힌다
-        let narrow = decoded.toolPages(hasFullAccess: true, isSecureTextEntry: false, keypadPositionAvailable: false)
+        let narrow = decoded.toolPages(isSecureTextEntry: false, keypadPositionAvailable: false)
         #expect(!narrow.flatMap { $0 }.contains(.oneHanded))
     }
 

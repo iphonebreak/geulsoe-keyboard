@@ -20,9 +20,9 @@ struct ToolbarSlotsTests {
     }
 
     private func pages(
-        _ settings: KeyboardSettings, fullAccess: Bool = true, oneHandedAvailable: Bool = true
+        _ settings: KeyboardSettings, oneHandedAvailable: Bool = true
     ) -> [[ToolbarTool?]] {
-        settings.toolPages(hasFullAccess: fullAccess, isSecureTextEntry: false,
+        settings.toolPages(isSecureTextEntry: false,
                            keypadPositionAvailable: oneHandedAvailable)
     }
 
@@ -237,11 +237,11 @@ struct ToolbarSlotsTests {
         // 툴바에 두면 기능 스위치가 꺼져 있어도 제 칸에 보인다(2026-12-08 — 누르면 꺼짐 판)
         #expect(pages(bible)[0] == [.cursorLeft, .cursorRight, .clipboard, .emoji, .bibleSearch, .dismiss])
         // 비밀번호 칸에서는 접힌다
-        #expect(bible.toolPages(hasFullAccess: true, isSecureTextEntry: true, keypadPositionAvailable: true)[0]
+        #expect(bible.toolPages(isSecureTextEntry: true, keypadPositionAvailable: true)[0]
                 == [.cursorLeft, .cursorRight, .clipboard, .emoji, .dismiss, nil])
     }
 
-    @Test("★ 키보드 — 사용자가 비운 칸은 그대로, 전체 접근 없는 클립보드 칸은 접힌다")
+    @Test("★ 키보드 — 사용자가 비운 칸은 그대로")
     func keyboardKeepsUserGaps() {
         var settings = KeyboardSettings.default
         // 오른쪽 커서와 구절 찾기는 꺼 두었다 — 칸에 있어도 빈칸이 되고 키보드에 안 보인다
@@ -249,7 +249,7 @@ struct ToolbarSlotsTests {
         settings.disabledTools = [.cursorRight, .bibleSearch]
         #expect(pages(settings) == [[.cursorLeft, nil, .clipboard, nil, .emoji, .dismiss],
                                     [nil, nil, .oneHanded, nil, nil, nil]])
-        #expect(pages(settings, fullAccess: false)[0] == [.cursorLeft, nil, nil, .emoji, .dismiss, nil])
+        // 전체 접근이 없을 때 클립보드 칸을 접던 줄은 2026-12-09에 없앴다 — 클립보드도 늘 보인다(`ClipboardToolTapTests`)
     }
 
     @Test("★ 키보드 — 보이는 도구가 없는 페이지는 뺀다")
@@ -269,13 +269,11 @@ struct ToolbarSlotsTests {
         var settings = KeyboardSettings.default
         settings.disabledTools = [.bibleSearch]
         settings.toolSlots = slots([.dismiss, nil, .emoji], [.clipboard, .oneHanded])
-        for fullAccess in [true, false] {
-            for available in [true, false] {
-                let flat = settings.visibleTools(hasFullAccess: fullAccess, isSecureTextEntry: false,
-                                                 keypadPositionAvailable: available)
-                #expect(flat == pages(settings, fullAccess: fullAccess, oneHandedAvailable: available)
-                    .flatMap { $0 }.compactMap { $0 })
-            }
+        for available in [true, false] {
+            let flat = settings.visibleTools(isSecureTextEntry: false,
+                                             keypadPositionAvailable: available)
+            #expect(flat == pages(settings, oneHandedAvailable: available)
+                .flatMap { $0 }.compactMap { $0 })
         }
     }
 }

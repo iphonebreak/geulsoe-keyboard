@@ -281,6 +281,7 @@ public struct KeyboardRootView: View {
                 .frame(maxWidth: areaMaxWidth)
             } else if state.showsClipboardPanel, let onClipboardEntryTap, let onToolTap {
                 ClipboardPanelView(
+                    kind: state.clipboardPanelKind,
                     entries: state.clipboardEntries,
                     historyEnabled: state.clipboardHistoryEnabled,
                     theme: theme,

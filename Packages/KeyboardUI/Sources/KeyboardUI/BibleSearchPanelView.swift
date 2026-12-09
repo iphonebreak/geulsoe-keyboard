@@ -101,23 +101,12 @@ struct BibleSearchPanelView: View {
 
     // MARK: - 안내 판 — 단어 없음 (2026-12-07)·꺼짐 (2026-12-08)
 
-    /// 판 가운데 안내 — 클립보드 판의 빈 상태와 같은 모양이다(`ClipboardPanelView`). 줄마다 `Text` 하나, 줄 사이 4pt.
-    /// 줄을 `\n`으로 이은 `Text` 하나로 두지 않는 이유: 좁은 화면에서 긴 둘째 줄이 접혀도 「첫 줄 = 무엇이 꺼졌나, 둘째 줄 = 어디서 켜나」의
-    /// 경계가 흐려지지 않게. 접근성 트리에 그대로 둔다 — 판이 열릴 때 조립 지점이 같은 문장을 알림으로 읽어 주고
-    /// (`BibleSearchPanelContent.announcement`), 그 뒤에도 손가락으로 짚어 다시 들을 수 있다(두 줄은 한 요소로 묶어 이어 읽힌다).
+    /// 판 가운데 안내 — 클립보드 판의 빈 상태와 같은 모양이다(`ClipboardPanelView`). 줄 그리기는 클립보드 안내 판과 공용(`PanelMessageLines`, 2026-12-09).
+    /// 판이 열릴 때 조립 지점이 같은 문장을 알림으로 읽어 준다(`BibleSearchPanelContent.announcement`).
     @ViewBuilder
     private func message(_ lines: [String]) -> some View {
         Spacer()
-        VStack(spacing: 4) {
-            ForEach(lines, id: \.self) { line in
-                Text(line)
-                    .font(.system(size: 14))
-                    .multilineTextAlignment(.center)
-                    .foregroundStyle(theme.keyText.opacity(0.6))
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .combine)
+        PanelMessageLines(lines: lines, theme: theme)
         Spacer()
     }
 

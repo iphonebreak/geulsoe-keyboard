@@ -12,10 +12,9 @@ struct ToolbarPagesTests {
 
     private func pages(
         _ settings: KeyboardSettings,
-        fullAccess: Bool = true,
         oneHandedAvailable: Bool = true
     ) -> [[ToolbarTool?]] {
-        settings.toolPages(hasFullAccess: fullAccess, isSecureTextEntry: false,
+        settings.toolPages(isSecureTextEntry: false,
                            keypadPositionAvailable: oneHandedAvailable)
     }
 
@@ -144,14 +143,12 @@ struct ToolbarPagesTests {
         #expect(pages(settings).isEmpty)
     }
 
-    @Test("★ 전체 접근이 없으면 클립보드 칸이 접혀도 2페이지는 구절 찾기·한 손 키보드로 남는다")
-    func fullAccessFolds() {
+    @Test("★ 2페이지에 둔 클립보드도 제 칸에 있다 — 전체 접근과 무관(2026-12-09, 예전에는 전체 접근이 없으면 접혔다)")
+    func clipboardOnSecondPage() {
         var settings = oneHandedOn
         settings.secondPageTools = [.clipboard, .bibleSearch, .oneHanded]
         settings.disabledTools = []
-        #expect(pages(settings, fullAccess: false)
-                == [[.cursorLeft, .cursorRight, .emoji, .dismiss, nil, nil], [.bibleSearch, .oneHanded, nil, nil, nil, nil]])
-        #expect(pages(settings, fullAccess: true)
+        #expect(pages(settings)
                 == [[.cursorLeft, .cursorRight, .emoji, .dismiss, nil, nil], [.clipboard, .bibleSearch, .oneHanded, nil, nil, nil]])
     }
 
