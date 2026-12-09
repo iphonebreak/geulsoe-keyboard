@@ -170,18 +170,8 @@ struct KeyboardSettingsTests {
         #expect(HangulLayout.danmoeum.isGridLayout)
     }
 
-    @Test("클립보드만 Full Access를 요구한다")
-    func fullAccessRequirement() {
-        #expect(ToolbarTool.clipboard.worksWithoutFullAccess == false)
-        #expect(ToolbarTool.cursorLeft.worksWithoutFullAccess && ToolbarTool.cursorRight.worksWithoutFullAccess)
-        #expect(ToolbarTool.emoji.worksWithoutFullAccess)
-        #expect(ToolbarTool.dismiss.worksWithoutFullAccess)
-        // ★ 번들 bible.tdb를 mmap으로 읽을 뿐이라 권한이 필요 없다. 화이트리스트로 바꾸면서
-        //   빠뜨리면 **전체 접근을 끈 사용자에게서 📖 자리가 조용히 사라진다.**
-        #expect(ToolbarTool.bibleSearch.worksWithoutFullAccess)
-        // 전수 — 클립보드 하나만 거짓이다
-        #expect(ToolbarTool.allCases.filter { !$0.worksWithoutFullAccess } == [.clipboard])
-    }
+    // 「클립보드만 Full Access를 요구한다」(`worksWithoutFullAccess`)는 2026-12-09에 없앴다 — 클립보드도 전체 접근과 무관하게
+    // 툴바에 칸이 있고, 전체 접근이 없으면 누를 때 안내 판을 연다(`ClipboardToolTapTests`).
 
     /// 도구 순서 — 구 저장분에 없는 신규 도구는 뒤에 붙어야 사라지지 않는다.
     @Test("저장된 도구 순서에 없는 도구는 orderedTools가 뒤에 보정한다")
@@ -362,14 +352,13 @@ struct KeyboardSettingsTests {
 
     // MARK: - 한 손 키보드 도구 (v1.5.0, PDR `wide-screen-keypad.md` 14절 R1)
 
-    @Test("한 손 키보드 도구 — 기본 자리는 구절 찾기 뒤·내리기 앞, 이름·아이콘, 전체 접근 무관")
+    @Test("한 손 키보드 도구 — 기본 자리는 구절 찾기 뒤·내리기 앞, 이름·아이콘")
     func oneHandedToolBasics() {
         #expect(ToolbarTool.allCases
                 == [.cursorLeft, .cursorRight, .clipboard, .emoji, .bibleSearch, .oneHanded, .dismiss])
         #expect(ToolbarTool.oneHanded.rawValue == "oneHanded")
         #expect(ToolbarTool.oneHanded.displayName == "한 손 키보드")
         #expect(ToolbarTool.oneHanded.symbolName == "keyboard.onehanded.left")
-        #expect(ToolbarTool.oneHanded.worksWithoutFullAccess)
     }
 
     @Test("★ 한 손 키보드 끼우기 — 구절 찾기 바로 뒤, 없으면 이모지 뒤 → 내리기 앞 → 맨 뒤")
@@ -414,18 +403,16 @@ struct KeyboardSettingsTests {
     func oneHandedVisibleOnlyWhenPlacementAvailable() {
         // 기본은 꺼짐(2026-12-08 사장님 결정) — 편집기에서 켠 사용자 기준으로 본다
         var settings = KeyboardSettings.default
-        #expect(!settings.visibleTools(hasFullAccess: true, isSecureTextEntry: false, keypadPositionAvailable: true).contains(.oneHanded))
+        #expect(!settings.visibleTools(isSecureTextEntry: false, keypadPositionAvailable: true).contains(.oneHanded))
         settings.disabledTools = [.bibleSearch]
-        #expect(settings.visibleTools(hasFullAccess: true, isSecureTextEntry: false, keypadPositionAvailable: true).contains(.oneHanded))
-        #expect(!settings.visibleTools(hasFullAccess: true, isSecureTextEntry: false, keypadPositionAvailable: false).contains(.oneHanded))
-        // 전체 접근 없이도 보인다
-        #expect(settings.visibleTools(hasFullAccess: false, isSecureTextEntry: false, keypadPositionAvailable: true).contains(.oneHanded))
+        #expect(settings.visibleTools(isSecureTextEntry: false, keypadPositionAvailable: true).contains(.oneHanded))
+        #expect(!settings.visibleTools(isSecureTextEntry: false, keypadPositionAvailable: false).contains(.oneHanded))
         // 끄면 안 보인다
         var off = settings
         off.disabledTools = [.bibleSearch, .oneHanded]
-        #expect(!off.visibleTools(hasFullAccess: true, isSecureTextEntry: false, keypadPositionAvailable: true).contains(.oneHanded))
+        #expect(!off.visibleTools(isSecureTextEntry: false, keypadPositionAvailable: true).contains(.oneHanded))
         // 다른 도구는 이 값과 무관하다
-        let without = settings.visibleTools(hasFullAccess: true, isSecureTextEntry: false, keypadPositionAvailable: false)
+        let without = settings.visibleTools(isSecureTextEntry: false, keypadPositionAvailable: false)
         #expect(without == [.cursorLeft, .cursorRight, .clipboard, .emoji, .dismiss])
     }
 

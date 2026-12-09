@@ -1742,7 +1742,7 @@ final class KeyboardViewController: UIInputViewController {
 
     // MARK: - 툴바 도구 (PDR toolbar-tools)
 
-    /// 설정(disabledTools)과 권한(FA)으로 거른 도구 목록을 뷰에 반영한다.
+    /// 설정(disabledTools)과 입력란·화면 조건으로 거른 도구 목록을 뷰에 반영한다(전체 접근은 2026-12-09부터 보지 않는다).
     ///
     /// ## ★ `.bibleSearch`도 `disabledTools`로 넣고 뺀다 (2026-12-08 — 기본 꺼짐)
     ///
@@ -1755,8 +1755,8 @@ final class KeyboardViewController: UIInputViewController {
         //
         // 식은 `KeyboardSettings.toolPages`(= 고정 칸 `effectiveToolSlots`에서 숨은 도구 접기, 도구 없는 페이지 건너뜀)에 있다 —
         // 합성 게이트와 **같은 이유**로 도메인에 둔다(익스텐션 타깃은 `swift test`가 닿지 않는다).
+        // 전체 접근은 보지 않는다 — 클립보드도 툴바에 두면 늘 보이고, 없으면 누를 때 안내 판(2026-12-09, `handleToolTap`)
         let pages = settings.toolPages(
-            hasFullAccess: hasFullAccess,
             isSecureTextEntry: textDocumentProxy.isSecureTextEntry,
             // 구절 찾기는 툴바에 두면 개수·기능 켜짐과 무관하게 칸이 있다(2026-12-07·08) — 개수는 뷰가 배지냐 아이콘이냐로만 쓴다
             // 한 손 키보드 도구는 이 화면이 한쪽 위치를 쓸 수 있을 때만(v1.5.0 14절 R1 — 아이폰 가로·플로팅에서는 숨김)
@@ -1787,10 +1787,11 @@ final class KeyboardViewController: UIInputViewController {
             if viewState?.showsBibleSearchPanel == true { closeBibleSearchPanel() }
             closeSnippetCandidatesPanel()
             closeEmojiAlternativesPanel()
-            if viewState?.showsClipboardPanel == true {
-                viewState?.showsClipboardPanel = false
-            } else {
-                openClipboardPanel()
+            // 판정은 `ClipboardToolTap`(TadakDomain — 시험이 닿는다). 전체 접근이 없으면 기록 판 대신 안내 판(2026-12-09 사장님 결정)
+            switch ClipboardToolTap.action(isPanelOpen: viewState?.showsClipboardPanel == true, hasFullAccess: hasFullAccess) {
+            case .closePanel: viewState?.showsClipboardPanel = false
+            case .openHistoryPanel: openClipboardPanel()
+            case .openFullAccessPanel: openClipboardFullAccessPanel()
             }
             updateSuggestionBar()
         case .emoji:
@@ -1921,7 +1922,28 @@ final class KeyboardViewController: UIInputViewController {
         viewState.clipboardEntries = ClipboardPanelContent.entries(
             historyEnabled: historyEnabled, stored: stored)
         if viewState.showsEmojiPanel { viewState.showsEmojiPanel = false }
+        viewState.clipboardPanelKind = .history
         viewState.showsClipboardPanel = true
+    }
+
+    /// 전체 접근 안내 판 — 전체 접근이 없을 때 클립보드 도구를 누르면 기록 판 대신 연다(2026-12-09 사장님 결정:
+    /// 「클립보드 아이콘을 툴바에 뜨도록 하고 누르면 전체권한이 없다고 표시」). 가운데 두 줄과 '돌아가기'만 있다(구절 찾기 꺼짐 판과 같은 모양).
+    ///
+    /// ★ **보안 경로:** 이 함수는 `UIPasteboard`를 부르지 않고(`changeCount`·`hasStrings`도 아니다), 저장소(`clipboardHistoryRepository`)도,
+    /// 기록 번호(`recordedPasteboardChangeCount`)도 건드리지 않는다 — 클립보드 도구 경로의 읽기·기록은 `openClipboardPanel` 한 곳에만 있고(키보드 등장 때 1회 읽기는 별도 경로) 그 함수는
+    /// `hasFullAccess`가 거짓이면 첫 줄에서 돌아간다. 항목(`clipboardEntries`)은 비워 둔다 — 판이 그리지 않지만, 앞서 다른 경로로 남은
+    /// 목록이 안내 판 뒤에 남지 않게. 다른 판(이모지 판·구절 찾기 판·후보 패널·이모지 고르는 패널)은 부르는 쪽이 기록 판과 같은 규칙으로 닫고,
+    /// 여기서 이모지 판을 닫는 것도 `openClipboardPanel`과 같다. VoiceOver: 판이 자판을 대신해도 초점은 누른 도구에 남으므로 문구를 한 번 읽는다.
+    private func openClipboardFullAccessPanel() {
+        guard let viewState else { return }
+        let kind = ClipboardPanelKind.fullAccessRequired
+        viewState.clipboardEntries = []
+        if viewState.showsEmojiPanel { viewState.showsEmojiPanel = false }
+        viewState.clipboardPanelKind = kind
+        viewState.showsClipboardPanel = true
+        if let announcement = kind.announcement {
+            UIAccessibility.post(notification: .announcement, argument: announcement)
+        }
     }
 
     private func handleClipboardEntryTap(_ text: String) {

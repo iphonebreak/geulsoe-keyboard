@@ -65,7 +65,8 @@ struct KeypadSideRenderTests {
                         pages: [[ToolbarTool?]]? = nil, toolPage: Int = 0,
                         fills: Bool = false, layout: LayoutDefinition = .dubeolsik,
                         bibleMatchCount: Int? = nil, onBibleBadgeTap: (() -> Void)? = nil,
-                        biblePanel: BiblePanelProbe? = nil) throws -> Rendered {
+                        biblePanel: BiblePanelProbe? = nil,
+                        clipboardPanel: ClipboardPanelKind? = nil, clipboardEntries: [String] = []) throws -> Rendered {
         let state = KeyboardViewState(layout: layout, themeSpec: spec, appearance: .light,
                                       keyboardHeight: keyboardHeight, showsKeyPreview: false,
                                       fillsAvailableWidth: fills,
@@ -83,7 +84,16 @@ struct KeypadSideRenderTests {
                 state.bibleSearchRows = rows
             }
         }
-        let view = KeyboardRootView(state: state, onEvent: { _ in }, onBibleBadgeTap: onBibleBadgeTap,
+        if let clipboardPanel {
+            state.showsClipboardPanel = true
+            state.clipboardPanelKind = clipboardPanel
+            state.clipboardEntries = clipboardEntries
+            state.clipboardHistoryEnabled = true
+        }
+        let view = KeyboardRootView(state: state, onEvent: { _ in },
+                                    onToolTap: clipboardPanel == nil ? nil : { _ in },
+                                    onClipboardEntryTap: clipboardPanel == nil ? nil : { _ in },
+                                    onBibleBadgeTap: onBibleBadgeTap,
                                     onBibleRowTap: biblePanel == nil ? nil : { _ in },
                                     onKeypadSideButton: { _ in })
             .frame(width: width)
@@ -356,6 +366,51 @@ struct KeypadSideRenderTests {
         // 같은 자리에서 단어 없음 판은 한 줄이다 — 위 「두 줄」이 띠를 잘못 잡아 늘 둘로 세는 것이 아님을 보인다
         let noWord = try render(width: width, placement: placement, onBibleBadgeTap: {}, biblePanel: .noWord)
         #expect(panelTextLines(noWord, width: width).count == 1)
+    }
+
+    /// 판 아래 막대 띠(아래 40pt)에서 글자 색(파랑) 픽셀의 가장 왼쪽·오른쪽 x — 막대 글자('돌아가기'·'모두 지우기')의 폭
+    private func barTextSpan(_ image: Rendered, width: CGFloat) -> (min: CGFloat, max: CGFloat)? {
+        var minX: CGFloat?, maxX: CGFloat?
+        for y in stride(from: KeyboardRootView.toolbarHeight + keyboardHeight - 40,
+                        through: KeyboardRootView.toolbarHeight + keyboardHeight, by: 0.5) {
+            for x in stride(from: CGFloat(4), to: width - 4, by: 0.5) {
+                let c = image.rgb(x: x, y: y)
+                if c.b > 64 && c.r < 64 && c.g < 64 { minX = min(minX ?? x, x); maxX = max(maxX ?? x, x) }
+            }
+        }
+        guard let minX, let maxX else { return nil }
+        return (minX, maxX)
+    }
+
+    @Test("★ 클립보드 안내 판 — 가운데 두 줄과 아래 '돌아가기'만, '모두 지우기'는 없다(2026-12-09 사장님 결정, 기록 판과 비교)")
+    func clipboardFullAccessPanelDrawn() throws {
+        let width: CGFloat = 375
+        let placement = KeypadPlacement(position: .full, kind: .phonePortrait, keypadWidth: nil)
+        // 항목을 넣어도 안내 판은 목록을 그리지 않는다 — 조립 지점은 이 판에서 클립보드를 읽지 않지만, 판 자체도 목록을 보지 않음을 보인다.
+        // (항목 행은 `ScrollView` 안이라 macOS `ImageRenderer`가 그리지 않는다 — 그래서 '모두 지우기' 막대로 가른다)
+        let entries = ["첫째 항목", "둘째 항목"]
+        let notice = try render(width: width, placement: placement, clipboardPanel: .fullAccessRequired, clipboardEntries: entries)
+        let lines = panelTextLines(notice, width: width)
+        #expect(lines.count == 2, "안내 판 글줄이 \(lines.count)줄이다 \(lines)")
+        for line in lines {
+            #expect(abs((line.minX + line.maxX) / 2 - width / 2) <= 3, "가운데 정렬이 아니다 \(line)")
+        }
+        if lines.count == 2 {
+            let panelTop = KeyboardRootView.toolbarHeight, barTop = KeyboardRootView.toolbarHeight + keyboardHeight - 44
+            let middle = (lines[0].top + lines[1].bottom) / 2
+            #expect(abs(middle - (panelTop + barTop) / 2) <= 16, "세로 가운데가 아니다 \(middle)")
+        }
+        #expect(!notice.isKey(x: width / 2, y: firstRowY), "안내 판인데 자판 첫 행 키가 보인다")
+        // 아래 막대 — '돌아가기' 하나만, 판 가운데에 좁게(모두 지우기가 없다)
+        let noticeBar = try #require(barTextSpan(notice, width: width), "안내 판 아래에 '돌아가기'가 없다")
+        #expect(abs((noticeBar.min + noticeBar.max) / 2 - width / 2) <= 3, "'돌아가기'가 가운데가 아니다 \(noticeBar)")
+        #expect(noticeBar.max - noticeBar.min < 80, "막대 글자가 넓다 — '모두 지우기'가 그려졌나 \(noticeBar)")
+
+        // 같은 항목으로 기록 판은 '모두 지우기'를 함께 그려 막대 글자가 넓다 — 위 「좁다」가 띠를 잘못 잡아 늘 통과하는 것이 아님을 보인다
+        let history = try render(width: width, placement: placement, clipboardPanel: .history, clipboardEntries: entries)
+        let historyBar = try #require(barTextSpan(history, width: width), "기록 판 막대 글자가 없다 — 띠 위치를 다시 보라")
+        #expect(historyBar.max - historyBar.min > 120, "기록 판에 '모두 지우기'가 없다 \(historyBar)")
+        #expect(panelTextLines(history, width: width).isEmpty, "기록 판(항목 있음)에 안내 줄이 그려졌다")
     }
 
     /// 툴바 한가운데 띠(y 19~27)에서 잉크가 있는 가장 왼쪽·오른쪽 x

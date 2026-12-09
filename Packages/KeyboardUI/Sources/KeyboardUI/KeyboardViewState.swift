@@ -63,6 +63,10 @@ public final class KeyboardViewState {
     public var recentEmojisEnabled: Bool
     /// 자판 대신 클립보드 기록 패널을 보여줄지.
     public var showsClipboardPanel: Bool
+    /// 열린 클립보드 판에 **무엇을** 그리나 — 기록 판·전체 접근 안내 판(2026-12-09). `showsClipboardPanel`이 참일 때만 뜻이 있다.
+    /// 조립 지점이 열 때마다 정한다(기록 판을 여는 `openClipboardPanel`은 `.history`, 안내 판을 여는 쪽은 `.fullAccessRequired`).
+    /// 값 하나라 두 판이 동시에 켜질 수 없다(`bibleSearchPanelContent`와 같은 이유).
+    public var clipboardPanelKind: ClipboardPanelKind = .history
     /// 클립보드 기록 (최근순) — 조립 지점이 App Group에서 읽어 넣는다.
     public var clipboardEntries: [String]
     /// 기록 설정이 켜져 있는지 — 패널 빈 상태 안내 문구 분기용.

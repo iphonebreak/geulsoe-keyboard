@@ -172,8 +172,8 @@ struct BibleSearchToolSlotTests {
         return s
     }
 
-    private func tools(_ s: KeyboardSettings, fullAccess: Bool = true, secure: Bool? = false) -> [ToolbarTool] {
-        s.visibleTools(hasFullAccess: fullAccess, isSecureTextEntry: secure, keypadPositionAvailable: false)
+    private func tools(_ s: KeyboardSettings, secure: Bool? = false) -> [ToolbarTool] {
+        s.visibleTools(isSecureTextEntry: secure, keypadPositionAvailable: false)
     }
 
     @Test("★ 새 설치는 툴바에 없다 — 기본 꺼짐(defaultDisabledTools), 1페이지는 다섯과 빈칸 하나")
@@ -182,7 +182,7 @@ struct BibleSearchToolSlotTests {
         #expect(KeyboardSettings.defaultDisabledTools.contains(.bibleSearch))
         #expect(fresh.disabledTools.contains(.bibleSearch))
         #expect(!tools(fresh).contains(.bibleSearch))
-        #expect(fresh.toolPages(hasFullAccess: true, isSecureTextEntry: false, keypadPositionAvailable: true)
+        #expect(fresh.toolPages(isSecureTextEntry: false, keypadPositionAvailable: true)
                 == [[.cursorLeft, .cursorRight, .clipboard, .emoji, .dismiss, nil]])
         // 기능 스위치를 켜도 칸은 생기지 않는다 — 칸은 툴바 편집이 정한다
         var switchOn = fresh
@@ -210,7 +210,7 @@ struct BibleSearchToolSlotTests {
             #expect(!tools(s, secure: true).contains(.bibleSearch))
             #expect(tools(s, secure: nil).contains(.bibleSearch))
             // 접혀 당겨진다 — 내리기가 한 칸 앞으로, 끝에 빈칸
-            #expect(s.toolPages(hasFullAccess: true, isSecureTextEntry: true, keypadPositionAvailable: false)
+            #expect(s.toolPages(isSecureTextEntry: true, keypadPositionAvailable: false)
                     == [[.cursorLeft, .cursorRight, .clipboard, .emoji, .dismiss, nil]])
         }
     }
@@ -223,10 +223,8 @@ struct BibleSearchToolSlotTests {
         #expect(!tools(on).contains(.bibleSearch))
     }
 
-    @Test("★ 전체 접근이 꺼져도 구절 찾기 칸은 남는다 — 사라지는 것은 클립보드뿐")
-    func slotSurvivesWithoutFullAccess() {
-        #expect(tools(placed, fullAccess: false) == [.cursorLeft, .cursorRight, .emoji, .bibleSearch, .dismiss])
-    }
+    // 「전체 접근이 꺼져도 구절 찾기 칸은 남는다 — 사라지는 것은 클립보드뿐」은 2026-12-09에 없앴다 — 클립보드도 전체 접근과
+    // 무관하게 칸이 있어 툴바 판정이 전체 접근을 더는 받지 않는다(`ClipboardToolTapTests`).
 
     @Test("사용자가 옮긴 자리를 그대로 쓴다 — 필터는 순서를 바꾸지 않는다")
     func honoursUserOrder() {
@@ -256,7 +254,7 @@ struct BibleSearchToolMigrationTests {
     }
 
     private func pageOne(_ s: KeyboardSettings) -> [ToolbarTool?] {
-        s.toolPages(hasFullAccess: true, isSecureTextEntry: false, keypadPositionAvailable: true).first ?? []
+        s.toolPages(isSecureTextEntry: false, keypadPositionAvailable: true).first ?? []
     }
 
     @Test("★ 스위치가 켜져 있던 1.4.x 사용자 — 도구가 제 자리에 남는다", arguments: [
@@ -366,7 +364,7 @@ struct BibleSearchToolEditorTests {
         #expect(drop == .remove)
         let edited = s.withToolbarEditorSlots(saved.applying(drop, to: .bibleSearch))
         #expect(edited.disabledTools == [.oneHanded, .bibleSearch])
-        #expect(!edited.visibleTools(hasFullAccess: true, isSecureTextEntry: false, keypadPositionAvailable: true)
+        #expect(!edited.visibleTools(isSecureTextEntry: false, keypadPositionAvailable: true)
             .contains(.bibleSearch))
         #expect(edited.toolbarEditorSlots().pages[0] == [.cursorLeft, .cursorRight, .clipboard, .emoji, nil, .dismiss])
     }
@@ -383,7 +381,7 @@ struct BibleSearchToolEditorTests {
         let edited = s.withToolbarEditorSlots(saved.applying(drop, to: .bibleSearch))
         #expect(edited.disabledTools == [.oneHanded])
         #expect(edited.bibleSearchEnabled == false, "기능 스위치는 건드리지 않는다")
-        #expect(edited.toolPages(hasFullAccess: true, isSecureTextEntry: false, keypadPositionAvailable: true)[0]
+        #expect(edited.toolPages(isSecureTextEntry: false, keypadPositionAvailable: true)[0]
                 == [.cursorLeft, .cursorRight, .clipboard, .emoji, .dismiss, .bibleSearch])
     }
 

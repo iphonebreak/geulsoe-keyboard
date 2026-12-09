@@ -617,17 +617,9 @@ public enum ToolbarTool: String, Codable, CaseIterable, Sendable {
     /// 맨 끝 — v1.0.1에서 옮겼다 (사용자 요청: 자주 쓰는 도구를 앞으로).
     case dismiss
 
-    /// Full Access 없이 동작하는가.
-    ///
-    /// `clipboard`만 권한이 필요하다 (없으면 버튼 자체를 숨긴다). `emoji`는 입력 자체가
-    /// 권한 없이 되고, 최근 사용은 세션 메모리라 권한 무관 (PDR toolbar-tools).
-    ///
-    /// ★ **화이트리스트로 바꾸지 마라.** `bibleSearch`는 번들 `bible.tdb`를 mmap으로 읽을 뿐이라
-    /// 권한이 필요 없는데, 목록 방식으로 바꾸면서 빠뜨리면 **전체 접근을 끈 사용자에게서
-    /// 📖 자리가 조용히 사라진다.** `ToolbarToolTests`가 이것을 잠근다.
-    public var worksWithoutFullAccess: Bool {
-        self != .clipboard
-    }
+    // 「Full Access 없이 동작하는가」(`worksWithoutFullAccess` — 거짓은 클립보드 하나, 거짓이면 칸을 숨겼다)는 2026-12-09에 없앴다.
+    // 사장님 결정: 클립보드도 툴바에 두면 늘 보이고, 전체 접근이 없으면 누를 때 안내 판을 연다(`ClipboardToolTap`).
+    // 그래서 툴바 칸을 정하는 판정(`KeyboardSettings.showsOnKeyboard`)이 전체 접근을 더는 받지 않는다.
 
 
     /// 설정 앱 행·키보드 접근성 라벨 공용. **도구 이름의 출처다.**
@@ -807,13 +799,19 @@ public extension KeyboardSettings {
 
     /// ★ 툴바 도구 행에 **실제로 그릴 도구 목록** (v1.1.0) — 1.5.0부터 `toolPages`의 칸을 순서대로 편 것이다.
     ///
-    /// 칸 배치(`effectiveToolSlots`)에 세 가지 필터를 건다.
+    /// 칸 배치(`effectiveToolSlots`)에 필터를 건다.
     ///
     /// | 필터 | 적용 대상 |
     /// |---|---|
-    /// | 전체 접근 | `clipboard`만 권한이 필요하다 |
     /// | `disabledTools` | 모든 도구 (옵트아웃 — 2026-12-08부터 구절 찾기도) |
     /// | 비밀번호 칸 | `.bibleSearch` **전용** |
+    /// | 한쪽 위치를 쓸 수 있는 화면 | `.oneHanded` **전용** |
+    ///
+    /// ## ★ 전체 접근은 보지 않는다 — 클립보드도 늘 보인다 (2026-12-09 사장님 결정)
+    ///
+    /// 예전(v1.0.0~1.5.0 개발 중)에는 전체 접근이 없으면 클립보드 칸을 접었다. 이제 툴바에 두었으면 칸이 있고,
+    /// 누르면 전체 접근이 없을 때 안내 판이 열린다(`ClipboardToolTap`). 인자에서 `hasFullAccess`를 뺐다 —
+    /// 받기만 하고 안 쓰는 인자는 「전체 접근이 칸을 정한다」로 읽힌다. 설계 `docs/v1.5.0/design-reviews/clipboard-tool-always-visible.md`
     ///
     /// ## ★ 구절 찾기는 툴바에 두면 **칸이 늘 있다** — 기능이 꺼져 있어도 (2026-12-07·12-08 사장님 결정)
     ///
@@ -834,20 +832,15 @@ public extension KeyboardSettings {
     /// - Parameter keypadPositionAvailable: 이 화면이 한쪽 위치를 쓸 수 있는가(KeyboardCore `KeypadPlacement.kind != .full`).
     ///   거짓이면 「한 손 키보드」 도구를 뺀다 — 아이폰 가로·플로팅·Slide Over에서는 눌러도 그림이 바뀌지 않는다(14절 R1).
     func visibleTools(
-        hasFullAccess: Bool,
         isSecureTextEntry: Bool?,
         keypadPositionAvailable: Bool
     ) -> [ToolbarTool] {
-        toolPages(hasFullAccess: hasFullAccess, isSecureTextEntry: isSecureTextEntry,
-                  keypadPositionAvailable: keypadPositionAvailable)
+        toolPages(isSecureTextEntry: isSecureTextEntry, keypadPositionAvailable: keypadPositionAvailable)
             .flatMap { $0 }.compactMap { $0 }
     }
 
-    /// 이 도구를 지금 키보드 툴바에 그리는가 — `visibleTools`·`toolPages`의 판정 하나(위 표의 세 필터 + 한 손 키보드 판정)
-    private func showsOnKeyboard(
-        _ tool: ToolbarTool, hasFullAccess: Bool, isSecureTextEntry: Bool?, keypadPositionAvailable: Bool
-    ) -> Bool {
-        guard tool.worksWithoutFullAccess || hasFullAccess else { return false }
+    /// 이 도구를 지금 키보드 툴바에 그리는가 — `visibleTools`·`toolPages`의 판정 하나(위 표의 세 필터)
+    private func showsOnKeyboard(_ tool: ToolbarTool, isSecureTextEntry: Bool?, keypadPositionAvailable: Bool) -> Bool {
         guard tool != .oneHanded || keypadPositionAvailable else { return false }
         // 구절 찾기는 비밀번호 칸에서만 접는다 — 기능이 꺼져 있어도 칸은 있다(누르면 꺼짐 판, 2026-12-08)
         guard tool != .bibleSearch || isSecureTextEntry != true else { return false }
@@ -856,18 +849,16 @@ public extension KeyboardSettings {
 
     /// ★ 키보드 도구 행의 **페이지들** — 페이지마다 **6칸**(`ToolbarSlots.slotsPerPage`, 빈칸은 nil), 보이는 도구가 있는 페이지만(0·1·2개).
     ///
-    /// 칸 배치는 `effectiveToolSlots`(네이버식 고정 칸, 2026-12-07 사장님 결정). 지금 안 보이는 도구(`showsOnKeyboard` 거짓 — 전체 접근 없는 클립보드,
-    /// 한 손 키보드를 못 쓰는 화면, 비밀번호 칸의 구절 찾기)는 **칸을 접어 당긴다**(뒤 칸이 한 칸씩 당겨지고 끝에 빈칸 — 사장님 결정).
+    /// 칸 배치는 `effectiveToolSlots`(네이버식 고정 칸, 2026-12-07 사장님 결정). 지금 안 보이는 도구(`showsOnKeyboard` 거짓 —
+    /// 한 손 키보드를 못 쓰는 화면, 비밀번호 칸의 구절 찾기. 전체 접근 없는 클립보드는 2026-12-09부터 접지 않는다)는 **칸을 접어 당긴다**(뒤 칸이 한 칸씩 당겨지고 끝에 빈칸 — 사장님 결정).
     /// 사용자가 비운 칸은 그대로 빈칸이다. **빈 페이지는 건너뛴다** — 2페이지가 비면 넘김 없이 한 줄, 1페이지가 비면 2페이지가 한 줄로 보인다.
     func toolPages(
-        hasFullAccess: Bool,
         isSecureTextEntry: Bool?,
         keypadPositionAvailable: Bool
     ) -> [[ToolbarTool?]] {
         effectiveToolSlots
             .collapsing { tool in
-                !showsOnKeyboard(tool, hasFullAccess: hasFullAccess, isSecureTextEntry: isSecureTextEntry,
-                                 keypadPositionAvailable: keypadPositionAvailable)
+                !showsOnKeyboard(tool, isSecureTextEntry: isSecureTextEntry, keypadPositionAvailable: keypadPositionAvailable)
             }
             .pages
             .filter { page in page.contains { $0 != nil } }
