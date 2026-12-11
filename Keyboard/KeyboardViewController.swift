@@ -2268,6 +2268,8 @@ final class KeyboardViewController: UIInputViewController {
                 self.keypadPositionCoordinator.handle(
                     event, current: self.viewState?.keypadPlacement.position ?? .full, hasFullAccess: self.hasFullAccess)
             },
+            // 키가 닿을 때 동기로 — 바로 가는 빈자리 버튼으로 옮긴 직후 0.3초 안의 누름은 키캡이 통째로 버린다(PDR 14-8절)
+            acceptsKeyPress: { [weak self] in self?.keypadPositionCoordinator.acceptsKeyPress() ?? true },
             fillsContainer: Self.fillInputViewWithHost,   // 14차 H1 — 상자 전체 채움 + 하단 정렬
             transparentAbove: Self.transparentAboveContent  // 16차 — 자판 사각형 뒤에만 칠한다
         )

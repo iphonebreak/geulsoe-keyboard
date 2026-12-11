@@ -28,12 +28,17 @@ final class KeypadPositionCoordinator {
         model.reconcile(settings: settings, hasFullAccess: hasFullAccess)
     }
 
-    /// 빈자리 버튼 — `current`는 지금 그려진 유효 위치(한쪽일 때만 버튼이 있다)
+    /// 빈자리 버튼 — `current`는 지금 그려진 유효 위치(지금 버튼은 한쪽일 때만 있다)
     func handle(_ event: KeypadSideButtonEvent, current: KeypadPosition, hasFullAccess: Bool) {
         switch event {
         case .released:
             let now = Self.now
             follow(model.release(at: now, current: current, hasFullAccess: hasFullAccess),
+                   now: now, hasFullAccess: hasFullAccess)
+        case .releasedDirect(let destination):
+            // 바로 가는 버튼(가운데·왼쪽·오른쪽) — 기다리지 않는다. 걸린 한 번 누름 타이머는 `.acted`에서 버린다
+            let now = Self.now
+            follow(model.releaseDirect(to: destination, at: now, hasFullAccess: hasFullAccess),
                    now: now, hasFullAccess: hasFullAccess)
         case .action(let action):
             // VoiceOver 사용자 지정 동작 — 기다리지 않고 바로 한다
@@ -47,6 +52,12 @@ final class KeypadPositionCoordinator {
         cancelTimer()
         model.advance(hasFullAccess: hasFullAccess)
         onChange?()
+    }
+
+    /// 지금 닿은 키 누름을 받나 — 바로 가는 빈자리 버튼으로 옮긴 직후 0.3초면 거짓(판정은 모델, 여기는 시계만 댄다).
+    /// 키캡이 닿을 때 동기로 한 번 묻는다(PDR 14-8절 — 빠른 두 번 누름의 둘째가 옮겨 온 키패드의 키로 들어가지 않게)
+    func acceptsKeyPress() -> Bool {
+        model.acceptsKeyPress(at: Self.now)
     }
 
     /// 대기를 버린다 — 키를 눌렀거나 키보드가 내려갔다(아무 일 없음, PDR 4-3)

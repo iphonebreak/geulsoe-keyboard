@@ -5,7 +5,8 @@ import UIKit.UIGestureRecognizerSubclass
 
 /// 키캡 터치 알림 — `KeyCapView`가 자기 누름 처리(`KeyCapPressState`)로 잇는다
 struct KeyTouchHandlers {
-    var began: @MainActor () -> Void = {}
+    /// 닿음 — 키캡이 이 누름을 **받았는지** 돌려준다. 받지 않은 누름(바로 가는 버튼으로 옮긴 직후 0.3초)은 시스템 키보드 목록에도 넘기지 않는다
+    var began: @MainActor () -> Bool = { true }
     /// 닿은 자리부터의 가로 이동량(pt)
     var moved: @MainActor (CGFloat) -> Void = { _ in }
     /// 손 뗌 — `handledBySystem`이 참이면 이 누름은 시스템 키보드 목록이 판정했다(짧은 탭의 한영은 VC가 낸다). 키 이벤트를 내지 않는다
@@ -89,9 +90,11 @@ final class KeyTouchRecognizer: UIGestureRecognizer {
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
         for touch in touches {
-            if let note = tracker.began(ObjectIdentifier(touch), x: touch.location(in: nil).x) {
-                systemPress = handlers.inputModeList.flatMap { $0.claimPress() ? $0 : nil }
-                deliver(note)
+            if tracker.began(ObjectIdentifier(touch), x: touch.location(in: nil).x) != nil {
+                // 키캡에 먼저 알린다 — 받지 않은 누름(바로 가는 버튼 직후 0.3초)은 한영 키여도 시스템에 넘기지 않는다
+                // (넘기면 시스템이 짧은 탭을 한영 전환으로, 길게 누르기를 키보드 목록으로 판정한다). 넘기는 누름의 첫 이벤트는 이 뒤 `forward`가 보낸다
+                let accepted = handlers.began()
+                systemPress = accepted ? handlers.inputModeList.flatMap { $0.claimPress() ? $0 : nil } : nil
                 forward(touch, event)
             } else {
                 ignore(touch, for: event)   // 같은 키의 둘째 손가락 — 첫 누름을 건드리지 않는다
@@ -147,7 +150,7 @@ final class KeyTouchRecognizer: UIGestureRecognizer {
 
     private func deliver(_ note: KeyTouchTracker<ObjectIdentifier>.Event) {
         switch note {
-        case .began: handlers.began()
+        case .began: _ = handlers.began()   // 닿음은 `touchesBegan`이 직접 알린다 — 여기 오지 않는다
         case .moved(let translation): handlers.moved(translation)
         case .ended: handlers.ended(systemPress != nil)
         case .lost: handlers.lost()

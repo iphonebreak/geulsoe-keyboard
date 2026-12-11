@@ -159,6 +159,68 @@ struct KeypadPositionModelTests {
         #expect(model.expire(at: 1, hasFullAccess: false) == TapOutcome.none)
     }
 
+    @Test("★ 가운데 버튼 — 바로 가운데로, 기억에 쓰고 거울은 전체 접근일 때만", arguments: [false, true])
+    func middleButtonMovesAndSaves(hasFullAccess: Bool) {
+        let memory = CountingStore(), mirror = CountingStore()
+        let model = KeypadPositionModel(memoryStore: memory, mirrorStore: mirror)
+        model.reconcile(settings: settings(.right, revision: 4), hasFullAccess: hasFullAccess)
+        let mirrorWritesBefore = mirror.saves.count
+        #expect(model.releaseDirect(to: .middle, at: 10, hasFullAccess: hasFullAccess) == .acted(moved: true))
+        #expect(model.position == .middle)
+        #expect(memory.saves.last == KeypadPositionMemory(seenRevision: 4, position: .middle))
+        #expect(mirror.saves.count - mirrorWritesBefore == (hasFullAccess ? 1 : 0))
+    }
+
+    @Test("★ 지금 버튼 대기 중 가운데 버튼 — 가운데로 가고, 늦게 온 타이머는 끄지 않는다")
+    func middleButtonDuringPendingDoesNotTurnOffLater() {
+        let model = KeypadPositionModel(memoryStore: CountingStore(), mirrorStore: CountingStore())
+        model.reconcile(settings: settings(.left, revision: 1), hasFullAccess: false)
+        _ = model.release(at: 0, current: .left, hasFullAccess: false)
+        #expect(model.releaseDirect(to: .middle, at: 0.1, hasFullAccess: false) == .acted(moved: true))
+        #expect(model.pendingDeadline == nil)
+        #expect(model.expire(at: 0.31, hasFullAccess: false) == TapOutcome.none)
+        #expect(model.position == .middle)
+    }
+
+    @Test("★ 가운데에서 왼쪽·오른쪽 버튼 — 그쪽으로", arguments: [KeypadPosition.left, .right])
+    func sideButtonFromMiddle(side: KeypadPosition) {
+        let model = KeypadPositionModel(memoryStore: CountingStore(), mirrorStore: CountingStore())
+        model.reconcile(settings: settings(.middle, revision: 1), hasFullAccess: false)
+        #expect(model.releaseDirect(to: side, at: 0, hasFullAccess: false) == .acted(moved: true))
+        #expect(model.position == side)
+    }
+
+    @Test("★ 바로 가는 버튼으로 옮긴 뒤 0.3초 안 키 누름은 받지 않는다 — 0.3초 뒤는 받는다", arguments: [KeypadPosition.left, .right])
+    func directMoveIgnoresKeyPresses(side: KeypadPosition) {
+        let model = KeypadPositionModel(memoryStore: CountingStore(), mirrorStore: CountingStore())
+        model.reconcile(settings: settings(.middle, revision: 1), hasFullAccess: false)
+        #expect(model.acceptsKeyPress(at: 9.9))
+        #expect(model.releaseDirect(to: side, at: 10, hasFullAccess: false) == .acted(moved: true))
+        #expect(!model.acceptsKeyPress(at: 10.05))
+        #expect(!model.acceptsKeyPress(at: 10.29))
+        #expect(model.acceptsKeyPress(at: 10.31))
+    }
+
+    @Test("★ 지금 버튼·툴바 도구·VoiceOver 동작으로 옮긴 뒤에는 키 누름을 막지 않는다")
+    func otherMovesKeepKeyPresses() {
+        let model = KeypadPositionModel(memoryStore: CountingStore(), mirrorStore: CountingStore())
+        model.reconcile(settings: settings(.left, revision: 1), hasFullAccess: false)
+
+        _ = model.release(at: 0, current: .left, hasFullAccess: false)
+        #expect(model.release(at: 0.1, current: .left, hasFullAccess: false) == .acted(moved: true), "두 번 = 반대쪽")
+        #expect(model.acceptsKeyPress(at: 0.11))
+
+        _ = model.release(at: 1, current: .right, hasFullAccess: false)
+        #expect(model.expire(at: 1.31, hasFullAccess: false) == .acted(moved: true), "한 번 = 끄기")
+        #expect(model.acceptsKeyPress(at: 1.32))
+
+        #expect(model.advance(hasFullAccess: false) == .left, "툴바 도구")
+        #expect(model.acceptsKeyPress(at: 2))
+
+        #expect(model.perform(.moveToOpposite, current: .left, hasFullAccess: false), "VoiceOver 사용자 지정 동작")
+        #expect(model.acceptsKeyPress(at: 3))
+    }
+
     @Test("이미 그 자리면 아무것도 쓰지 않는다")
     func sameDestinationWritesNothing() {
         let memory = CountingStore(), mirror = CountingStore()
