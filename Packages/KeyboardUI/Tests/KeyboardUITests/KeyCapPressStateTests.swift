@@ -21,6 +21,8 @@ struct KeyCapPressStateTests {
     enum Step {
         /// 손가락이 닿음 / 누른 채 움직임 — `onChanged`
         case down
+        /// 손가락이 닿음 — 그런데 조립 지점이 이 누름을 받지 않는다(바로 가는 버튼으로 옮긴 직후 0.3초, PDR `wide-screen-keypad.md` 14-8절)
+        case downRefused
         /// ⌫ 반복 한 번(500ms 뒤 80ms마다) — 반복 Task의 루프 조건
         case repeatTick
         /// 450ms 대체 입력 타이머
@@ -52,8 +54,8 @@ struct KeyCapPressStateTests {
         var result = Run()
         for step in steps {
             switch step {
-            case .down:
-                if state.touchDown() {
+            case .down, .downRefused:
+                if state.touchDown(accepted: step == .down) {
                     result.feedback += 1
                     if kind == .backspace {
                         result.deletes += 1
@@ -200,6 +202,47 @@ struct KeyCapPressStateTests {
 
     /// 두 엄지로 칠 때 — 글자 키를 누른 채 다른 엄지로 「123」·한영을 **먼저** 떼면 자판이 바뀌어 글자 키캡이 사라진다(`onDisappear` → `reset`).
     /// 그 뒤 UIKit이 떨어져 나간 뷰의 인식기에 손 뗌을 보내도 **사라진 자판의 글자가 새 자판에 들어가지 않는다**(리뷰 M1, 2026-11-11)
+    // MARK: - 옮긴 직후 0.3초 키 무시 (v1.5.0 바로 가는 버튼, 2026-12-11 사장님 결정)
+
+    @Test("★ 받지 않는 누름은 끝까지 없던 일 — 피드백·입력·⌫·길게 누르기·트랙패드 없음, 누름 도중 받을 때가 돼도 그대로",
+          arguments: [Kind.letter, .backspace, .space, .alternate])
+    func refusedPressDoesNothingToTheEnd(kind: Kind) {
+        for ending in [Step.release, .touchRelease, .touchLost, .disappear] {
+            // 닿은 뒤 0.3초가 지나 `.down`(받는 때)이 다시 와도 — macOS 경로의 `onChanged` — 새 누름으로 시작하지 않는다
+            let result = run(kind, [.downRefused, .down, .repeatTick, .alternateTimer, .cursorTimer, .down, ending])
+            #expect(result.feedback == 0, "\(kind) \(ending)")
+            #expect(result.primary == 0 && result.alternate == 0 && result.deletes == 0, "\(kind) \(ending)")
+            #expect(result.final == KeyCapPressState(), "끝나면 처음으로 — \(kind) \(ending)")
+        }
+    }
+
+    @Test("★ 받지 않는 누름은 눌림 표시·확대 미리보기도 없다(눌림이 켜지지 않는다)")
+    func refusedPressIsNotPressed() {
+        var state = KeyCapPressState()
+        let refused = state.touchDown(accepted: false)
+        #expect(!refused)
+        #expect(!state.isPressed)
+        let again = state.touchDown(accepted: true)
+        #expect(!again, "같은 누름 안에서는 다시 묻지 않는다")
+        #expect(!state.isPressed)
+        state.startRepeating(hold: 1)
+        #expect(!state.repeatTickAllowed && state.backspaceHold == nil)
+    }
+
+    @Test("★ 받지 않는 누름이 끝난 다음 누름은 평소대로", arguments: [Step.release, .touchRelease, .touchLost])
+    func nextPressAfterRefusedIsNormal(ending: Step) {
+        let letter = run(.letter, [.downRefused, ending, .down, .touchRelease])
+        #expect(letter.primary == 1 && letter.feedback == 1)
+        let backspace = run(.backspace, [.downRefused, ending, .down, .repeatTick, .touchRelease])
+        #expect(backspace.deletes == 2)
+    }
+
+    @Test("이미 받은 누름은 도중에 다시 묻지 않는다 — 누르는 동안 바로 가는 버튼이 눌려도 그 키 입력은 그대로")
+    func acceptedPressIsNotRevoked() {
+        #expect(run(.letter, [.down, .downRefused, .release]).primary == 1)
+        #expect(run(.alternate, [.down, .downRefused, .alternateTimer, .touchRelease]).alternate == 1)
+    }
+
     @Test("★ iOS 손 뗌 — 키가 사라진 뒤 늦게 온 손 뗌은 아무것도 넣지 않는다")
     func touchReleaseAfterDisappearInsertsNothing() {
         let letter = run(.letter, [.down, .disappear, .touchRelease])

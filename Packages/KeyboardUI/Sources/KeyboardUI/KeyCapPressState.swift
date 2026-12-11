@@ -32,10 +32,19 @@ struct KeyCapPressState: Equatable {
     /// ⌫ 누름 세대 H — 이 터치의 반복 박자에 붙는다. 손 뗌·터치 잃음·사라짐에서 뷰가 **이 값으로** 누름을 끝내고(동기),
     /// 상태가 처음으로 돌아가며 지워진다(PDR `backspace-word-acceleration.md` 3-4)
     private(set) var backspaceHold: UInt64?
+    /// 이 터치는 **받지 않은 누름**이다 — 바로 가는 버튼으로 키패드를 옮긴 직후 0.3초 안에 닿았다(v1.5.0, PDR `wide-screen-keypad.md` 14-8절).
+    /// 끝날 때까지(손 뗌·터치 잃음·사라짐) 눌림·피드백·입력·⌫ 반복·무장·트랙패드 어느 것도 일으키지 않는다
+    private(set) var isRefused = false
 
-    /// 손이 닿았다(`onChanged`) — **지금 막 눌렸으면 true**: 뷰가 터치다운 일(클릭음·⌫ 1회·타이머)을 한다. 누른 채 움직이면 false
-    mutating func touchDown() -> Bool {
-        guard !isPressed else { return false }
+    /// 손이 닿았다(`onChanged`) — **지금 막 눌렸으면 true**: 뷰가 터치다운 일(클릭음·⌫ 1회·타이머)을 한다. 누른 채 움직이면 false.
+    /// `accepted`(조립 지점이 이 누름을 받는가)는 **새 누름이 시작될 때만** 계산한다 — 받지 않으면 이 터치를 끝까지 버리고(false),
+    /// 이미 받은 누름·이미 버린 누름 도중에는 다시 묻지 않는다(누르는 도중 0.3초가 지나도 버린 누름은 버린 채로)
+    mutating func touchDown(accepted: @autoclosure () -> Bool = true) -> Bool {
+        guard !isPressed, !isRefused else { return false }
+        guard accepted() else {
+            isRefused = true
+            return false
+        }
         isPressed = true
         return true
     }
@@ -72,7 +81,7 @@ struct KeyCapPressState: Equatable {
     /// `onEnded`는 손가락이 실제로 떨어졌다는 뜻이라 탭으로 넣는다. 시스템 취소에는 `onEnded`가 오지 않는다)
     mutating func release(isBackspace: Bool) -> Release {
         let result: Release
-        if cursorMode || isBackspace {
+        if isRefused || cursorMode || isBackspace {
             result = .none
         } else {
             result = alternateArmed ? .alternate : .primary

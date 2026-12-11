@@ -29,6 +29,9 @@ struct KeyCapView: View {
     var onBackspaceTick: ((UInt64, BackspaceRepeatPhase) -> Void)? = nil
     /// 시스템 키보드 목록 통로 — 목록을 여는 키(한영에 지구본을 합친 키)에만 주입한다(`InputModeListRule`)
     var inputModeList: InputModeListHandler? = nil
+    /// 이 누름을 받나 — 닿을 때 **한 번** 동기로 묻는다. 거짓이면 그 누름 전체를 없던 일로 한다(피드백·입력·길게 누르기·트랙패드·미리보기 없음).
+    /// 바로 가는 버튼으로 키패드를 옮긴 직후 0.3초(`KeypadPositionTapGate.acceptsKeyPress`, v1.5.0). nil이면 늘 받는다
+    var acceptsPress: (() -> Bool)? = nil
 
     /// 누름 상태 — 눌림·⌫ 반복·대체 입력 무장·트랙패드(`KeyCapPressState`). 시스템 터치 취소 때도 정리된다(`touchLost`)
     @State private var press = KeyCapPressState()
@@ -267,9 +270,12 @@ struct KeyCapView: View {
     /// 손가락이 닿았다 — 눌림 즉시 반응한다. 백스페이스는 누르는 순간 1회 + 길게 누르면 반복. 스페이스는 400ms 누르고 있으면
     /// 트랙패드 모드 — 그 전에 움직여도 취소하지 않는다(진입 시점까지의 이동은 버린다). 400ms 전에 떼면 그냥 스페이스.
     /// 판정(눌림·반복·무장·트랙패드·손 뗌·터치 잃음)은 `KeyCapPressState`가 한다 — 여기는 결과대로 부르기만 한다.
-    /// 이미 눌려 있으면 아무것도 하지 않는다(DragGesture는 움직일 때마다 부른다)
-    private func handleTouchDown() {
-        guard press.touchDown() else { return }
+    /// 이미 눌려 있으면 아무것도 하지 않는다(DragGesture는 움직일 때마다 부른다).
+    /// 받지 않는 누름(`acceptsPress` 거짓)은 상태에 「버린 누름」으로만 남고 아무 일도 하지 않는다 — 뷰 구조는 그대로(눌림 표시도 켜지 않는다).
+    /// - Returns: 이 누름이 살아 있나(받았나) — iOS 터치 층이 한영 키 누름을 시스템에 넘길지 정한다
+    @discardableResult
+    private func handleTouchDown() -> Bool {
+        guard press.touchDown(accepted: acceptsPress?() ?? true) else { return press.isPressed }
         #if !os(iOS)
         touchGeneration &+= 1
         #endif
@@ -286,6 +292,7 @@ struct KeyCapView: View {
         } else if key.alternate != nil {
             startAlternateTimer()
         }
+        return true
     }
 
     /// 누른 채 움직였다 — `translation`은 닿은 자리부터의 가로 이동량. 트랙패드 모드면 8pt마다 문자 1개 —
@@ -341,8 +348,9 @@ struct KeyCapView: View {
             // 이동량 0도 함께 — DragGesture는 닿는 순간의 `onChanged`로 `latestTranslation`을 매 누름 새로 잡았다.
             // 빠뜨리면 앞 누름의 이동량이 남아 트랙패드 진입 기준(`consumedTranslation`)이 어긋난다
             began: {
-                handleTouchDown()
+                let live = handleTouchDown()
                 handleTouchMove(translation: 0)
+                return live
             },
             moved: { handleTouchMove(translation: $0) },
             ended: { handleTouchUp(handledBySystem: $0) },

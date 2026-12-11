@@ -64,6 +64,23 @@ public final class KeypadPositionModel {
         return .none
     }
 
+    /// 바로 가는 버튼(넓은 화면의 가운데 버튼, 가운데일 때 양쪽 왼쪽·오른쪽 버튼)에서 손을 뗐다 — 기다리지 않고 바로 옮긴다.
+    /// 지금 버튼의 대기는 버린다. 행동 직후 무시 구간이면 `.none`(대기도 없다).
+    public func releaseDirect(to destination: KeypadPosition, at time: TimeInterval, hasFullAccess: Bool) -> TapOutcome {
+        if let action = gate.releaseDirect(to: destination, at: time) {
+            // 바로 가는 행동은 지금 위치와 무관하다 — `current`가 결과를 바꾸지 않는다
+            return .acted(moved: apply(action, current: position, hasFullAccess: hasFullAccess))
+        }
+        if let deadline = gate.pendingDeadline { return .waiting(deadline: deadline) }
+        return .none
+    }
+
+    /// `time`에 시작한 키 누름을 받나 — 바로 가는 버튼으로 옮긴 직후 0.3초 안이면 거짓(`KeypadPositionTapGate.acceptsKeyPress`).
+    /// 키캡이 닿을 때 한 번 묻는다. 지금 버튼·툴바 도구·VoiceOver 동작으로 옮긴 뒤에는 늘 참
+    public func acceptsKeyPress(at time: TimeInterval) -> Bool {
+        gate.acceptsKeyPress(at: time)
+    }
+
     /// 마감 타이머가 울렸다. **마감 전에 울렸으면**(타이머가 이르다) 대기를 그대로 두고 다시 걸 시각을 돌려준다(리뷰 L2 —
     /// 예전에는 대기가 남은 채 타이머가 없어 다음 누름이 「두 번째」로 읽혔다).
     public func expire(at time: TimeInterval, hasFullAccess: Bool) -> TapOutcome {

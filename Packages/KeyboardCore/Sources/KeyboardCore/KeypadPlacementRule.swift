@@ -50,7 +50,7 @@ public struct KeypadPlacement: Equatable, Sendable {
 /// ```
 /// - 화면 짧은 변은 방향과 무관하다(`windowScene.screen.bounds`의 min). 창이 붙기 전(nil)이면 판정하지 않고 넓게.
 /// - 뷰 폭 ≥ 600이 플로팅·Slide Over·좁은 창을 거른다. 뷰 폭 ≤ 짧은 변 + 1이 아이폰 가로를 거른다.
-/// - 빈자리 버튼 44pt를 늘 남긴다 — 가운데(버튼 없음)도 같은 식이라 툴바로 순환할 때 폭이 튀지 않는다.
+/// - 빈자리 버튼 44pt를 늘 남긴다 — 가운데도 같은 식이라 툴바로 순환할 때 폭이 튀지 않는다(가운데는 빈자리가 둘로 나뉘어 한쪽이 44pt보다 좁을 수 있다 — 그때 버튼은 `KeypadSideButtonLayout`이 뺀다).
 public enum KeypadPlacementRule {
 
     /// 넓은 화면 기준 — 화면 짧은 변·키보드 뷰 폭 모두 이 값 이상(안드로이드 `smallestScreenWidthDp ≥ 600`과 같은 뜻)

@@ -107,6 +107,108 @@ struct KeypadPositionTapGateTests {
         #expect(KeypadPositionTapGate.Action.moveToOpposite.destination(from: .right) == .left)
     }
 
+    // MARK: 바로 가는 버튼 — 넓은 화면의 가운데 버튼, 가운데일 때 양쪽 왼쪽·오른쪽 버튼(2026-12-11 사장님 결정)
+
+    @Test("★ 한쪽에서 가운데 버튼 → 기다리지 않고 바로 가운데")
+    func middleButtonActsImmediately() {
+        var gate = KeypadPositionTapGate()
+        #expect(gate.releaseDirect(to: .middle, at: 0) == .moveTo(.middle))
+        #expect(gate.pendingDeadline == nil, "두 번 누름 대기를 열지 않는다")
+        #expect(gate.expire(at: 0.3) == nil)
+    }
+
+    @Test("★ 지금 버튼 한 번 누름 대기 중 가운데 버튼 → 대기를 버리고 가운데만, 끄기는 뒤늦게 돌지 않는다")
+    func middleButtonDropsPendingTurnOff() {
+        var gate = KeypadPositionTapGate()
+        #expect(gate.release(at: 0) == nil)
+        #expect(gate.pendingDeadline != nil)
+        #expect(gate.releaseDirect(to: .middle, at: 0.1) == .moveTo(.middle))
+        #expect(gate.pendingDeadline == nil)
+        #expect(gate.expire(at: 0.3) == nil, "늦게 온 타이머가 끄기를 내면 안 된다")
+        #expect(gate.expire(at: 1) == nil)
+    }
+
+    @Test("★ 가운데에서 왼쪽 버튼 → 왼쪽, 오른쪽 버튼 → 오른쪽", arguments: [KeypadPosition.left, .right])
+    func sideButtonsMoveToThatSide(side: KeypadPosition) {
+        var gate = KeypadPositionTapGate()
+        #expect(gate.releaseDirect(to: side, at: 0) == .moveTo(side))
+        #expect(KeypadPositionTapGate.Action.moveTo(side).destination(from: .middle) == side)
+    }
+
+    @Test("★ 바로 가는 버튼도 행동 뒤 0.3초 안 누름은 무시 — 어느 버튼이든 연달아 옮기지 않는다")
+    func directButtonsShareIgnoreWindow() {
+        var gate = KeypadPositionTapGate()
+        #expect(gate.releaseDirect(to: .middle, at: 0) == .moveTo(.middle))
+        #expect(gate.releaseDirect(to: .left, at: 0.2) == nil, "가운데로 옮긴 뒤 0.3초 안 왼쪽 버튼은 무시")
+        #expect(gate.release(at: 0.25) == nil, "지금 버튼도 무시하고 대기를 열지 않는다")
+        #expect(gate.pendingDeadline == nil)
+        #expect(gate.releaseDirect(to: .left, at: 0.31) == .moveTo(.left), "0.3초가 지나면 받는다")
+    }
+
+    @Test("지금 버튼으로 옮긴 직후 0.3초 안 가운데 버튼은 무시")
+    func middleButtonIgnoredRightAfterDoubleTap() {
+        var gate = KeypadPositionTapGate()
+        _ = gate.release(at: 0)
+        #expect(gate.release(at: 0.1) == .moveToOpposite)
+        #expect(gate.releaseDirect(to: .middle, at: 0.3) == nil)
+        #expect(gate.releaseDirect(to: .middle, at: 0.41) == .moveTo(.middle))
+    }
+
+    @Test("바로 가는 행동의 옮길 위치는 지금 위치와 무관하다")
+    func directDestinationIgnoresCurrent() {
+        for current in KeypadPosition.allCases {
+            #expect(KeypadPositionTapGate.Action.moveTo(.middle).destination(from: current) == .middle)
+        }
+    }
+
+    // MARK: 옮긴 뒤 0.3초 키 무시 — 바로 가는 버튼만(2026-12-11 사장님 결정, PDR 14-8절)
+
+    @Test("아무 행동도 없으면 키 누름을 받는다")
+    func keyPressAcceptedByDefault() {
+        let gate = KeypadPositionTapGate()
+        #expect(gate.acceptsKeyPress(at: 0))
+        #expect(gate.acceptsKeyPress(at: 100))
+    }
+
+    @Test("★ 바로 가는 버튼으로 옮긴 뒤 0.3초 안에 시작한 키 누름은 받지 않고, 0.3초 뒤 시작한 누름은 받는다",
+          arguments: [KeypadPosition.middle, .left, .right])
+    func keyPressIgnoredRightAfterDirectMove(destination: KeypadPosition) {
+        var gate = KeypadPositionTapGate()
+        #expect(gate.releaseDirect(to: destination, at: 10) == .moveTo(destination))
+        #expect(!gate.acceptsKeyPress(at: 10))
+        #expect(!gate.acceptsKeyPress(at: 10.15))
+        #expect(!gate.acceptsKeyPress(at: 10.3), "마감 시각까지는 무시(빈자리 버튼 무시 구간과 같은 경계)")
+        #expect(gate.acceptsKeyPress(at: 10.31))
+        #expect(gate.acceptsKeyPress(at: 20))
+    }
+
+    @Test("★ 지금 버튼(한 번 = 끄기, 두 번 = 반대쪽)으로 옮긴 뒤에는 키 누름을 막지 않는다")
+    func keyPressAcceptedAfterCurrentButton() {
+        var gate = KeypadPositionTapGate()
+        _ = gate.release(at: 0)
+        #expect(gate.release(at: 0.1) == .moveToOpposite)
+        #expect(gate.acceptsKeyPress(at: 0.11), "두 번 누름(반대쪽) 직후")
+
+        var single = KeypadPositionTapGate()
+        _ = single.release(at: 5)
+        #expect(single.expire(at: 5.3) == .turnOff)
+        #expect(single.acceptsKeyPress(at: 5.31), "한 번 누름(끄기) 직후")
+        #expect(single.acceptsKeyPress(at: 5.1), "대기 중에도")
+    }
+
+    @Test("무시 구간에 걸려 버려진 바로 가는 누름은 키 무시 구간을 늘리지 않는다")
+    func ignoredDirectReleaseDoesNotExtendKeyWindow() {
+        var gate = KeypadPositionTapGate()
+        #expect(gate.releaseDirect(to: .middle, at: 0) == .moveTo(.middle))
+        #expect(gate.releaseDirect(to: .left, at: 0.2) == nil)
+        #expect(gate.acceptsKeyPress(at: 0.31), "버려진 둘째 누름으로 0.5초까지 늘어나지 않는다")
+    }
+
+    @Test("키 무시 구간은 0.3초")
+    func keyPressIgnoreWindow() {
+        #expect(KeypadPositionTapGate.keyPressIgnoreWindow == 0.3)
+    }
+
     @Test("두 번 누름 대기 0.3초")
     func window() {
         #expect(KeypadPositionTapGate.doubleTapWindow == 0.3)

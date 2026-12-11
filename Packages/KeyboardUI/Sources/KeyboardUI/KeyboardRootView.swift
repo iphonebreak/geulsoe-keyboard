@@ -57,6 +57,7 @@ public struct KeyboardRootView: View {
     private let onBackspaceHoldEnded: ((UInt64) -> Void)?
     private let onBackspaceTick: ((UInt64, BackspaceRepeatPhase) -> Void)?
     private let onKeypadSideButton: ((KeypadSideButtonEvent) -> Void)?
+    private let acceptsKeyPress: (() -> Bool)?
     private let inputModeSwitchButton: AnyView?
     /// 한영 키에 지구본을 합친 배열에서 한영 키의 터치를 시스템 키보드 목록으로 넘기는 통로 — iOS 조립 지점만 만든다
     private let inputModeListHandler: InputModeListHandler?
@@ -113,6 +114,7 @@ public struct KeyboardRootView: View {
     ///   - onBackspaceHoldEnded: ⌫ 누름 끝(동기) — 손 뗌·터치 잃음·사라짐.
     ///   - onBackspaceTick: ⌫ 반복 박자(글자·닻·단어). nil이면 현행 글자 반복만.
     ///   - onKeypadSideButton: 한쪽 키패드 옆 빈자리 버튼(v1.5.0 W6) — 손 뗌·VoiceOver 동작. 판정·저장은 조립 지점이 한다.
+    ///   - acceptsKeyPress: 자판 키가 닿을 때(동기) 그 누름을 받는지 — 거짓이면 그 누름 전체를 버린다(바로 가는 빈자리 버튼으로 옮긴 직후 0.3초, v1.5.0). nil이면 늘 받는다.
     ///   - fillsContainer: 상자를 전부 채우고 내용을 **하단 정렬**한다 (14차 H1). 기본 `false` = 기존 동작.
     ///   - transparentAbove: 배경을 **내용 뒤에만** 칠하고 그 위는 투명하게 둔다 (16차). 기본 `false` = 기존 동작.
     public init(
@@ -146,6 +148,7 @@ public struct KeyboardRootView: View {
         onBackspaceHoldEnded: ((UInt64) -> Void)? = nil,
         onBackspaceTick: ((UInt64, BackspaceRepeatPhase) -> Void)? = nil,
         onKeypadSideButton: ((KeypadSideButtonEvent) -> Void)? = nil,
+        acceptsKeyPress: (() -> Bool)? = nil,
         fillsContainer: Bool = false,
         transparentAbove: Bool = false
     ) {
@@ -179,6 +182,7 @@ public struct KeyboardRootView: View {
         self.onBackspaceHoldEnded = onBackspaceHoldEnded
         self.onBackspaceTick = onBackspaceTick
         self.onKeypadSideButton = onKeypadSideButton
+        self.acceptsKeyPress = acceptsKeyPress
         self.fillsContainer = fillsContainer
         self.transparentAbove = transparentAbove
     }
@@ -317,19 +321,22 @@ public struct KeyboardRootView: View {
         .modifier(ScrollEdgeEffectSuppression())
     }
 
-    /// 자판 한 줄 — 넓게면 지금 모습, 한쪽이면 키패드만 `keypadWidth`로 붙이고 빈자리에 버튼 하나(v1.5.0 W·P),
-    /// 가운데(넓은 화면)면 키패드만 `keypadWidth`로 가운데에 두고 빈자리 버튼은 없다(14절 R2·R3 — 바깥 `frame`이 가운데로 모은다).
+    /// 자판 한 줄 — 넓게면 지금 모습, 한쪽이면 키패드만 `keypadWidth`로 붙이고 반대쪽에 빈자리(v1.5.0 W·P),
+    /// 가운데(넓은 화면)면 키패드만 `keypadWidth`로 가운데에 두고 양쪽에 빈자리(14절 R2, 2026-12-11 개정 — 양쪽 빈자리가 같은 폭으로 나눠 가운데로 모은다).
+    /// 어느 쪽에 빈자리가 생기고 버튼이 무엇인지는 KeyboardCore `KeypadSideButtonLayout`이 정한다(14-8절).
     ///
     /// **키패드는 언제나 가운데 자식이다** — 빈자리는 앞뒤의 `if`로만 생기고 사라진다. 그래서 위치가 바뀌어도
     /// `KeyboardLayoutView`의 구조적 정체성이 그대로이고(폭만 바뀐다) 키캡 서브트리를 갈아끼우지 않는다(CLAUDE.md 하드 룰).
+    /// 빈자리 안의 버튼 수가 바뀌는 것(넓은 화면 한쪽 둘·가운데 하나·좁으면 없음)은 형제인 `KeypadSideArea` 안의 일이라 키패드와 무관하다.
     @ViewBuilder
     private func keypadRow(theme: ResolvedTheme) -> some View {
         let placement = state.keypadPlacement
         let keypadWidth = placement.keypadWidth.map { CGFloat($0) }
+        let areas = KeypadSideButtonLayout.areas(for: placement)
         let sideHeight = state.keyboardHeight + KeyboardMetrics.bottomPadding
         HStack(spacing: 0) {
-            if keypadWidth != nil, placement.position == .right {
-                KeypadSideArea(keypadPosition: .right, height: sideHeight, theme: theme,
+            if areas.contains(.left) {
+                KeypadSideArea(placement: placement, area: .left, height: sideHeight, theme: theme,
                                onEvent: { onKeypadSideButton?($0) })
             }
             KeyboardLayoutView(
@@ -342,14 +349,15 @@ public struct KeyboardRootView: View {
                 onBackspaceHoldBegan: onBackspaceHoldBegan,
                 onBackspaceHoldEnded: onBackspaceHoldEnded,
                 onBackspaceTick: onBackspaceTick,
-                inputModeList: inputModeListHandler
+                inputModeList: inputModeListHandler,
+                acceptsKeyPress: acceptsKeyPress
             )
             .frame(height: state.keyboardHeight)
             .padding(.horizontal, 3)
             .padding(.bottom, KeyboardMetrics.bottomPadding)
             .frame(width: keypadWidth)
-            if keypadWidth != nil, placement.position == .left {
-                KeypadSideArea(keypadPosition: .left, height: sideHeight, theme: theme,
+            if areas.contains(.right) {
+                KeypadSideArea(placement: placement, area: .right, height: sideHeight, theme: theme,
                                onEvent: { onKeypadSideButton?($0) })
             }
         }
@@ -893,7 +901,7 @@ struct SuggestionToolbar: View {
         // 배경 없이 아이콘만 (애플 툴바와 같은 감각 — 2026-09-02 사용자 요청). 터치 영역은
         // contentShape로 셀 전체를 잡는다 (.plain은 라벨의 불투명 픽셀만 히트 테스트한다).
         Button(action: action) {
-            toolGlyph(glyph)
+            ToolGlyphImage(glyph: glyph, symbolSize: 20)
                 .foregroundStyle(theme.keyText.opacity(0.85))
                 .frame(maxWidth: .infinity, minHeight: 38)
                 .contentShape(Rectangle())
@@ -902,26 +910,6 @@ struct SuggestionToolbar: View {
         .accessibilityLabel(label)
         .accessibilityValue(value ?? "")
         .accessibilityHint(hint ?? "")
-    }
-
-    /// 도구 버튼 모양 — 기호 하나는 20pt medium, 한 손 키보드 가운데는 안쪽 삼각형 둘 사이에 키보드(`OneHandedToolIcon.MiddleGlyph`)
-    @ViewBuilder
-    private func toolGlyph(_ glyph: ToolGlyph) -> some View {
-        switch glyph {
-        case .symbol(let name):
-            Image(systemName: name)
-                .font(.system(size: 20, weight: .medium))
-        case .keyboardBetweenInwardArrows:
-            let metrics = OneHandedToolIcon.MiddleGlyph.self
-            HStack(spacing: metrics.spacing) {
-                Image(systemName: metrics.leadingArrow)
-                    .font(.system(size: metrics.arrowSize, weight: .medium))
-                Image(systemName: metrics.keyboard)
-                    .font(.system(size: metrics.keyboardSize, weight: .medium))
-                Image(systemName: metrics.trailingArrow)
-                    .font(.system(size: metrics.arrowSize, weight: .medium))
-            }
-        }
     }
 }
 
@@ -1017,6 +1005,8 @@ struct KeyboardLayoutView: View {
     var onBackspaceTick: ((UInt64, BackspaceRepeatPhase) -> Void)? = nil
     /// 시스템 키보드 목록 통로 — 목록을 여는 키(`opensInputModeList`)의 키캡에만 넘긴다
     var inputModeList: InputModeListHandler? = nil
+    /// 키가 닿을 때 그 누름을 받는지 — 모든 키캡에 넘긴다(바로 가는 빈자리 버튼으로 옮긴 직후 0.3초 무시, v1.5.0)
+    var acceptsKeyPress: (() -> Bool)? = nil
 
     var body: some View {
         GeometryReader { geometry in
@@ -1074,7 +1064,8 @@ struct KeyboardLayoutView: View {
                 onBackspaceHoldBegan: key.event == .backspace ? onBackspaceHoldBegan : nil,
                 onBackspaceHoldEnded: key.event == .backspace ? onBackspaceHoldEnded : nil,
                 onBackspaceTick: key.event == .backspace ? onBackspaceTick : nil,
-                inputModeList: key.opensInputModeList ? inputModeList : nil
+                inputModeList: key.opensInputModeList ? inputModeList : nil,
+                acceptsPress: acceptsKeyPress
             )
         }
     }
