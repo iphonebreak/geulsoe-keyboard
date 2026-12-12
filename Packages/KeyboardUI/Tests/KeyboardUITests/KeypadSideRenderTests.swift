@@ -4,12 +4,13 @@ import TadakDomain
 import KeyboardCore
 @testable import KeyboardUI
 
-/// 자판 위치(v1.5.0 W·P, PDR `wide-screen-keypad.md` 4-2·4-2-1·4-3) — 루트 뷰를 **실제로 그려** 키패드 상자와 빈자리 버튼 자리를 픽셀로 본다.
+/// 자판 위치(v1.5.0 W·P, PDR `wide-screen-keypad.md` 4-2·4-2-1·15절) — 루트 뷰를 **실제로 그려** 키패드 상자와 빈자리를 픽셀로 본다.
+/// 빈자리에는 아무것도 그리지 않는다(2026-12-12 빈자리 버튼 삭제) — 키패드 폭·위치는 버튼이 있던 때와 같은 숫자다.
 ///
-/// 배경 검정 · 문자 키 빨강 · 기능 키 초록 · 글자(빈자리 버튼 아이콘 포함) 파랑. 키 경계는 「빨강·초록 픽셀이 있는가」로만 읽는다.
+/// 배경 검정 · 문자 키 빨강 · 기능 키 초록 · 글자 파랑. 키 경계는 「빨강·초록 픽셀이 있는가」로만 읽는다.
 /// **한계**: macOS SwiftUI 렌더다(`KeyboardRowRenderTests`와 같은 한계) — 기기 픽셀·터치 영역은 시뮬레이터·실기 몫이다.
 @MainActor
-@Suite("자판 위치 — 그린 화면의 키패드 상자와 빈자리 버튼")
+@Suite("자판 위치 — 그린 화면의 키패드 상자와 빈 빈자리")
 struct KeypadSideRenderTests {
 
     private let spec = ThemeSpec(
@@ -94,8 +95,7 @@ struct KeypadSideRenderTests {
                                     onToolTap: clipboardPanel == nil ? nil : { _ in },
                                     onClipboardEntryTap: clipboardPanel == nil ? nil : { _ in },
                                     onBibleBadgeTap: onBibleBadgeTap,
-                                    onBibleRowTap: biblePanel == nil ? nil : { _ in },
-                                    onKeypadSideButton: { _ in })
+                                    onBibleRowTap: biblePanel == nil ? nil : { _ in })
             .frame(width: width)
             .background(Color.black)
             .environment(\.colorScheme, .light)
@@ -116,8 +116,6 @@ struct KeypadSideRenderTests {
         let rowHeight = (keyboardHeight - KeyboardMetrics.rowSpacing * 3) / 4
         return KeyboardRootView.toolbarHeight + rowHeight / 2
     }
-    /// 자판 영역 세로 가운데(빈자리 버튼 높이)
-    private var areaMiddleY: CGFloat { KeyboardRootView.toolbarHeight + (keyboardHeight + KeyboardMetrics.bottomPadding) / 2 }
     /// 자판 영역 세로 줄들(툴바 아래부터 아래 여백까지)
     private var keypadAreaYs: [CGFloat] {
         Array(stride(from: KeyboardRootView.toolbarHeight + 1, to: KeyboardRootView.toolbarHeight + keyboardHeight + KeyboardMetrics.bottomPadding, by: 0.5))
@@ -150,29 +148,22 @@ struct KeypadSideRenderTests {
         #expect(abs(span.max - (width - 3)) <= 1, "오른쪽 \(span.max)")
     }
 
-    @Test("아이폰 세로 왼쪽 — 키패드 320pt 안에만 키, 빈자리 버튼은 키패드 쪽 가장자리", arguments: [CGFloat(375), 402, 440])
+    @Test("★ 아이폰 세로 왼쪽 — 키패드 320pt 안에만 키, 오른쪽 빈자리는 비어 있다(버튼 없음, 2026-12-12)", arguments: [CGFloat(375), 402, 440])
     func phoneLeft(width: CGFloat) throws {
         let image = try render(width: width, placement: KeypadPlacement(position: .left, kind: .phonePortrait, keypadWidth: 320))
         let span = try #require(keySpan(image, y: firstRowY, width: width))
         #expect(abs(span.min - 3) <= 1, "왼쪽 \(span.min)")
         #expect(abs(span.max - 317) <= 1, "오른쪽 \(span.max) — 키패드 320 - 여백 3")
-        // 버튼 아이콘은 빈자리의 키패드 쪽 44pt 안에, 먼 쪽 끝에는 없다
-        let near = stride(from: CGFloat(320), to: 364, by: 0.5).contains { image.isInk(x: $0, y: areaMiddleY) }
-        #expect(near, "빈자리 버튼이 키패드 옆에 없다")
-        if width - 320 > 60 {
-            let far = stride(from: CGFloat(366), to: width, by: 0.5).contains { image.isInk(x: $0, y: areaMiddleY) }
-            #expect(!far, "빈자리 먼 쪽에 무언가 그려졌다")
-        }
+        #expect(inkBox(image, x: 320.5, width, y: keypadAreaYs) == nil, "빈자리에 무언가 그려졌다")
     }
 
-    @Test("아이폰 세로 오른쪽 — 키패드가 오른쪽 끝 320pt, 빈자리 버튼은 그 왼쪽 가장자리", arguments: [CGFloat(375), 440])
+    @Test("★ 아이폰 세로 오른쪽 — 키패드가 오른쪽 끝 320pt, 왼쪽 빈자리는 비어 있다(버튼 없음, 2026-12-12)", arguments: [CGFloat(375), 440])
     func phoneRight(width: CGFloat) throws {
         let image = try render(width: width, placement: KeypadPlacement(position: .right, kind: .phonePortrait, keypadWidth: 320))
         let span = try #require(keySpan(image, y: firstRowY, width: width))
         #expect(abs(span.min - (width - 317)) <= 1, "왼쪽 \(span.min)")
         #expect(abs(span.max - (width - 3)) <= 1, "오른쪽 \(span.max)")
-        let near = stride(from: width - 364, to: width - 320, by: 0.5).contains { image.isInk(x: $0, y: areaMiddleY) }
-        #expect(near, "빈자리 버튼이 키패드 옆에 없다")
+        #expect(inkBox(image, x: 0, width - 320.5, y: keypadAreaYs) == nil, "빈자리에 무언가 그려졌다")
     }
 
     @Test("넓은 화면 오른쪽 — 키패드 393pt, 툴바는 화면 폭 그대로(도구 아이콘이 키패드 밖에도 있다)")
@@ -239,7 +230,7 @@ struct KeypadSideRenderTests {
 
     // MARK: 가운데·폭 단계 (14절 R2·R5)
 
-    @Test("★ 넓은 화면 가운데 — 키패드가 화면 가운데에, 양쪽 빈자리의 키패드 쪽 가장자리에 버튼 하나씩(2026-12-11 개정 — 예전엔 버튼 없음)",
+    @Test("★ 넓은 화면 가운데 — 키패드가 화면 가운데에, 양쪽 빈자리는 비어 있다(2026-12-12 — 버튼 삭제)",
           arguments: [CGFloat(393), 320, 560])
     func wideMiddle(keypadWidth: CGFloat) throws {
         let width: CGFloat = 1180
@@ -250,61 +241,28 @@ struct KeypadSideRenderTests {
         let left = (width - keypadWidth) / 2
         #expect(abs(span.min - (left + 3)) <= 1, "왼쪽 \(span.min) — 기대 \(left + 3)")
         #expect(abs(span.max - (left + keypadWidth - 3)) <= 1, "오른쪽 \(span.max)")
-        // 왼쪽 빈자리 버튼은 그 오른쪽 끝 44pt(키패드 쪽), 오른쪽 빈자리 버튼은 그 왼쪽 끝 44pt — 세로 가운데
-        let leftButton = try #require(inkBox(image, x: left - 44, left, y: keypadAreaYs), "왼쪽 빈자리에 버튼이 없다")
-        let rightButton = try #require(inkBox(image, x: left + keypadWidth, left + keypadWidth + 44, y: keypadAreaYs),
-                                       "오른쪽 빈자리에 버튼이 없다")
-        #expect(abs((leftButton.minY + leftButton.maxY) / 2 - areaMiddleY) <= 3, "왼쪽 버튼이 세로 가운데가 아니다 \(leftButton)")
-        #expect(abs((rightButton.minY + rightButton.maxY) / 2 - areaMiddleY) <= 3, "오른쪽 버튼이 세로 가운데가 아니다 \(rightButton)")
-        // 버튼 하나씩 — 먼 쪽에는 아무것도 없다
-        #expect(inkBox(image, x: 0, left - 46, y: keypadAreaYs) == nil, "왼쪽 빈자리 먼 쪽에 무언가 그려졌다")
-        #expect(inkBox(image, x: left + keypadWidth + 46, width, y: keypadAreaYs) == nil, "오른쪽 빈자리 먼 쪽에 무언가 그려졌다")
-        // 왼쪽 빈자리 = 왼쪽 한 손 기호, 오른쪽 빈자리 = 오른쪽 한 손 기호 — 두 그림은 좌우 거울이라 같은 폭, 다른 모양
-        #expect(abs((leftButton.maxX - leftButton.minX) - (rightButton.maxX - rightButton.minX)) <= 1.5)
+        #expect(inkBox(image, x: 0, left - 0.5, y: keypadAreaYs) == nil, "왼쪽 빈자리에 무언가 그려졌다")
+        #expect(inkBox(image, x: left + keypadWidth + 0.5, width, y: keypadAreaYs) == nil, "오른쪽 빈자리에 무언가 그려졌다")
     }
 
-    @Test("★ 넓은 화면 한쪽 — 빈자리의 키패드 쪽 가장자리에 버튼 둘: 위 = 가운데 아이콘(넓다), 아래 = 지금 버튼(2026-12-11)",
+    @Test("★ 넓은 화면 한쪽 — 키패드 393pt가 그쪽 끝에, 반대쪽 빈자리는 비어 있다(2026-12-12 — 가운데·지금 버튼 삭제)",
           arguments: [KeypadPosition.left, .right])
-    func wideSideHasMiddleAndCurrentButtons(position: KeypadPosition) throws {
+    func wideSideAreaIsEmpty(position: KeypadPosition) throws {
         let width: CGFloat = 1180, keypadWidth: CGFloat = 393
         let image = try render(width: width, placement: KeypadPlacement(position: position, kind: .wideScreen,
                                                                         keypadWidth: Double(keypadWidth)),
                                fills: true)
-        // 버튼 열 — 키패드 바로 옆 44pt
-        let column: (CGFloat, CGFloat) = position == .left ? (keypadWidth, keypadWidth + 44)
-                                                           : (width - keypadWidth - 44, width - keypadWidth)
-        let upper = try #require(inkBox(image, x: column.0, column.1, y: Array(stride(from: areaMiddleY - 44, to: areaMiddleY, by: 0.5))),
-                                 "위 버튼(가운데)이 없다")
-        let lower = try #require(inkBox(image, x: column.0, column.1, y: Array(stride(from: areaMiddleY, to: areaMiddleY + 44, by: 0.5))),
-                                 "아래 버튼(지금 버튼)이 없다")
-        #expect(abs((upper.minY + upper.maxY) / 2 - (areaMiddleY - 22)) <= 3, "위 버튼 세로 자리 \(upper)")
-        #expect(abs((lower.minY + lower.maxY) / 2 - (areaMiddleY + 22)) <= 3, "아래 버튼 세로 자리 \(lower)")
-        // 가운데 아이콘(삼각형 + 키보드 + 삼각형)은 한 손 기호보다 넓다 — 툴바 가운데 아이콘과 같은 그리기
-        #expect(upper.maxX - upper.minX > lower.maxX - lower.minX + 6, "위 \(upper) / 아래 \(lower)")
-        // 두 버튼 모두 빈자리 안 — 키패드로 넘치지 않는다
-        #expect(upper.minX >= column.0 && upper.maxX <= column.1)
-        #expect(lower.minX >= column.0 && lower.maxX <= column.1)
-        // 빈자리 먼 쪽에는 아무것도 없다
-        let far: (CGFloat, CGFloat) = position == .left ? (keypadWidth + 46, width) : (0, width - keypadWidth - 46)
-        #expect(inkBox(image, x: far.0, far.1, y: keypadAreaYs) == nil)
+        let span = try #require(keySpan(image, y: firstRowY, width: width))
+        let keypadLeft: CGFloat = position == .left ? 0 : width - keypadWidth
+        #expect(abs(span.min - (keypadLeft + 3)) <= 1, "왼쪽 \(span.min)")
+        #expect(abs(span.max - (keypadLeft + keypadWidth - 3)) <= 1, "오른쪽 \(span.max)")
+        let empty: (CGFloat, CGFloat) = position == .left ? (keypadWidth + 0.5, width) : (0, width - keypadWidth - 0.5)
+        #expect(inkBox(image, x: empty.0, empty.1, y: keypadAreaYs) == nil, "빈자리에 무언가 그려졌다")
     }
 
-    @Test("★ 아이폰 세로 한쪽 — 버튼은 지금 버튼 하나뿐, 세로 가운데(가운데 버튼 없음 — 1.5.0 처음 그대로)",
-          arguments: [KeypadPosition.left, .right])
-    func phoneSideKeepsSingleButton(position: KeypadPosition) throws {
-        let width: CGFloat = 402, keypadWidth: CGFloat = 320
-        let image = try render(width: width, placement: KeypadPlacement(position: position, kind: .phonePortrait,
-                                                                        keypadWidth: Double(keypadWidth)))
-        let column: (CGFloat, CGFloat) = position == .left ? (keypadWidth, keypadWidth + 44)
-                                                           : (width - keypadWidth - 44, width - keypadWidth)
-        let button = try #require(inkBox(image, x: column.0, column.1, y: keypadAreaYs), "빈자리 버튼이 없다")
-        #expect(abs((button.minY + button.maxY) / 2 - areaMiddleY) <= 3, "세로 가운데가 아니다 \(button)")
-        #expect(button.maxY - button.minY < 30, "버튼이 하나보다 크게 그려졌다 \(button)")
-    }
-
-    @Test("★ 좁은 빈자리 — 넓은 화면 넓게(560) 가운데, 뷰 폭 639면 양쪽 39.5pt라 버튼을 그리지 않는다. 648(44pt)이면 그린다")
-    func narrowMiddleAreaDrawsNoButton() throws {
-        for (width, expectsButtons) in [(CGFloat(639), false), (648, true)] {
+    @Test("★ 좁은 빈자리 — 넓은 화면 넓게(560) 가운데, 뷰 폭 639(양쪽 39.5pt)·648(44pt) 모두 키패드는 가운데, 빈자리는 비어 있다")
+    func narrowMiddleAreaStaysEmpty() throws {
+        for width in [CGFloat(639), 648] {
             let placement = KeypadPlacementRule.placement(stored: .middle, widthLevel: .wide,
                                                           screenShortSide: 1024, viewWidth: Double(width))
             let keypadWidth = CGFloat(try #require(placement.keypadWidth))
@@ -313,12 +271,9 @@ struct KeypadSideRenderTests {
             let side = (width - keypadWidth) / 2
             let span = try #require(keySpan(image, y: firstRowY, width: width))
             #expect(abs(span.min - (side + 3)) <= 1, "키패드는 그대로 가운데 \(span)")
-            let leftInk = inkBox(image, x: 0, side - 0.5, y: keypadAreaYs)
-            let rightInk = inkBox(image, x: width - side + 0.5, width, y: keypadAreaYs)
-            #expect((leftInk != nil) == expectsButtons, "폭 \(width) 왼쪽 \(String(describing: leftInk))")
-            #expect((rightInk != nil) == expectsButtons, "폭 \(width) 오른쪽 \(String(describing: rightInk))")
-            if let leftInk { #expect(leftInk.minX >= 0 && leftInk.maxX <= side, "버튼이 빈자리 밖으로 넘쳤다") }
-            if let rightInk { #expect(rightInk.minX >= width - side && rightInk.maxX <= width) }
+            #expect(abs(span.max - (side + keypadWidth - 3)) <= 1, "키패드는 그대로 가운데 \(span)")
+            #expect(inkBox(image, x: 0, side - 0.5, y: keypadAreaYs) == nil, "폭 \(width) 왼쪽 빈자리")
+            #expect(inkBox(image, x: width - side + 0.5, width, y: keypadAreaYs) == nil, "폭 \(width) 오른쪽 빈자리")
         }
     }
 
@@ -330,7 +285,7 @@ struct KeypadSideRenderTests {
         #expect(abs(span.max - (width - 3)) <= 1, "오른쪽 \(span.max)")
     }
 
-    @Test("넓은 화면 넓게(560) 오른쪽 — 키패드 560pt가 오른쪽 끝에, 빈자리 버튼은 그 왼쪽 가장자리")
+    @Test("넓은 화면 넓게(560) 오른쪽 — 키패드 560pt가 오른쪽 끝에, 왼쪽 빈자리는 비어 있다")
     func wideRightWideLevel() throws {
         let width: CGFloat = 1180
         let image = try render(width: width, placement: KeypadPlacement(position: .right, kind: .wideScreen, keypadWidth: 560),
@@ -338,8 +293,7 @@ struct KeypadSideRenderTests {
         let span = try #require(keySpan(image, y: firstRowY, width: width))
         #expect(abs(span.min - (width - 557)) <= 1, "왼쪽 \(span.min)")
         #expect(abs(span.max - (width - 3)) <= 1, "오른쪽 \(span.max)")
-        // 넓은 화면은 버튼이 둘(가운데 위·지금 아래, 2026-12-11) — 세로 가운데 한 줄이 아니라 키패드 쪽 44pt 열 전체를 본다
-        #expect(inkBox(image, x: width - 604, width - 560, y: keypadAreaYs) != nil, "빈자리 버튼이 키패드 옆에 없다")
+        #expect(inkBox(image, x: 0, width - 560.5, y: keypadAreaYs) == nil, "빈자리에 무언가 그려졌다")
     }
 
     @Test("툴바 「한 손 키보드」 도구가 그려진다 — 도구 하나만 두면 툴바에 아이콘이 있다")
@@ -648,8 +602,8 @@ struct OneHandedToolIconTests {
         #expect(OneHandedToolIcon.accessibilityHint(current: .full) == "누르면 왼쪽으로 옮겨요")
     }
 
-    @Test("★ 빈자리의 바로 가는 버튼(가운데·왼쪽·오른쪽) VoiceOver 힌트 — 갈 위치를 말하고, 화면 문구 금지 문자가 없다(2026-12-11)")
-    func directButtonHints() {
+    @Test("VoiceOver 힌트 문장 — 값마다 갈 위치를 말하고, 화면 문구 금지 문자가 없다")
+    func moveHintsHaveNoForbiddenCharacters() {
         #expect(OneHandedToolIcon.moveHint(to: .middle) == "누르면 가운데로 옮겨요")
         #expect(OneHandedToolIcon.moveHint(to: .left) == "누르면 왼쪽으로 옮겨요")
         #expect(OneHandedToolIcon.moveHint(to: .right) == "누르면 오른쪽으로 옮겨요")
@@ -657,19 +611,6 @@ struct OneHandedToolIconTests {
         for position in KeypadPosition.allCases {
             #expect(!OneHandedToolIcon.moveHint(to: position).contains { forbidden.contains($0) })
         }
-    }
-
-    @Test("★ 빈자리 버튼 VoiceOver 이름 — 바로 가는 버튼은 갈 곳을 붙이고, 지금 버튼은 '한 손 키보드' 그대로(2026-12-11 사장님 결정)")
-    func sideButtonNames() {
-        #expect(OneHandedToolIcon.sideButtonName == "한 손 키보드")
-        #expect(OneHandedToolIcon.moveButtonName(to: .middle) == "한 손 키보드 가운데로")
-        #expect(OneHandedToolIcon.moveButtonName(to: .left) == "한 손 키보드 왼쪽으로")
-        #expect(OneHandedToolIcon.moveButtonName(to: .right) == "한 손 키보드 오른쪽으로")
-        let forbidden = Set("「」『』“”‘’·・—–…•※×▶◀⌫⏎⇧〜～")
-        for position in KeypadPosition.allCases {
-            #expect(!OneHandedToolIcon.moveButtonName(to: position).contains { forbidden.contains($0) })
-        }
-        #expect(!OneHandedToolIcon.sideButtonName.contains { forbidden.contains($0) })
     }
 
     @Test("VoiceOver 값은 설정 앱 목록과 같은 낱말")

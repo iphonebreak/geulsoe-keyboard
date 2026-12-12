@@ -8,14 +8,6 @@ import Testing
 @Suite("자판 위치 — 값")
 struct KeypadPositionValueTests {
 
-    @Test("반대쪽 — 왼쪽↔오른쪽, 끔·가운데는 제자리")
-    func opposite() {
-        #expect(KeypadPosition.left.opposite == .right)
-        #expect(KeypadPosition.right.opposite == .left)
-        #expect(KeypadPosition.full.opposite == .full)
-        #expect(KeypadPosition.middle.opposite == .middle)
-    }
-
     @Test("★ 저장 값(raw value)은 고정이다 — 끔은 옛 원시값 center 그대로, 가운데는 middle (14-2절)")
     func rawValuesAreStable() {
         #expect(KeypadPosition.full.rawValue == "center")
@@ -175,10 +167,10 @@ struct KeypadPositionResolverTests {
         #expect(!result.changed)
     }
 
-    @Test("버튼으로 옮긴 뒤 앱에서 다시 고르면 앱 값이 이긴다")
-    func appChoiceAfterButtonWins() {
+    @Test("툴바 도구로 옮긴 뒤 앱에서 다시 고르면 앱 값이 이긴다")
+    func appChoiceAfterKeyboardMoveWins() {
         var settings = KeyboardSettings(keypadPosition: .left, keypadPositionRevision: 1)
-        // 키보드가 앱 값을 받아들이고, 빈자리 버튼으로 오른쪽으로 옮겼다
+        // 키보드가 앱 값을 받아들이고, 툴바 도구로 오른쪽으로 옮겼다
         let adopted = KeypadPositionResolver.resolve(appPosition: settings.keypadPosition,
                                                      appRevision: settings.keypadPositionRevision, stored: nil).memory
         let moved = KeypadPositionResolver.choose(.right, appRevision: settings.keypadPositionRevision)
@@ -194,7 +186,7 @@ struct KeypadPositionResolverTests {
         #expect(result.changed)
     }
 
-    @Test("빈자리 버튼 기억 = (지금 앱 번호, 새 값)")
+    @Test("키보드에서 고른 기억 = (지금 앱 번호, 새 값)")
     func chooseRecordsAppRevision() {
         #expect(KeypadPositionResolver.choose(.full, appRevision: 8)
                 == KeypadPositionMemory(seenRevision: 8, position: .full))

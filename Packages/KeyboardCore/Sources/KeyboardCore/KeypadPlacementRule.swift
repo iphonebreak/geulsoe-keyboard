@@ -50,7 +50,8 @@ public struct KeypadPlacement: Equatable, Sendable {
 /// ```
 /// - 화면 짧은 변은 방향과 무관하다(`windowScene.screen.bounds`의 min). 창이 붙기 전(nil)이면 판정하지 않고 넓게.
 /// - 뷰 폭 ≥ 600이 플로팅·Slide Over·좁은 창을 거른다. 뷰 폭 ≤ 짧은 변 + 1이 아이폰 가로를 거른다.
-/// - 빈자리 버튼 44pt를 늘 남긴다 — 가운데도 같은 식이라 툴바로 순환할 때 폭이 튀지 않는다(가운데는 빈자리가 둘로 나뉘어 한쪽이 44pt보다 좁을 수 있다 — 그때 버튼은 `KeypadSideButtonLayout`이 뺀다).
+/// - 빈자리 44pt를 늘 남긴다 — 가운데도 같은 식이라 툴바로 순환할 때 폭이 튀지 않는다. 처음엔 빈자리 버튼 터치 영역이었고,
+///   버튼을 없앤 뒤(2026-12-12, PDR 15절)에도 키패드 폭이 바뀌지 않게 식을 그대로 둔다.
 public enum KeypadPlacementRule {
 
     /// 넓은 화면 기준 — 화면 짧은 변·키보드 뷰 폭 모두 이 값 이상(안드로이드 `smallestScreenWidthDp ≥ 600`과 같은 뜻)
@@ -61,7 +62,7 @@ public enum KeypadPlacementRule {
     public static let phonePortraitKeypadWidth: Double = 320
     /// 폰 세로 판정 여유 — 뷰 폭이 짧은 변보다 이만큼 넓어도 세로로 본다(반올림 오차)
     public static let phonePortraitTolerance: Double = 1
-    /// 빈자리 최소 폭 — 빈자리 버튼 터치 영역 44pt가 늘 남도록 키패드 폭을 줄인다
+    /// 빈자리 최소 폭 — 44pt가 늘 남도록 키패드 폭을 줄인다(옛 빈자리 버튼 터치 영역. 버튼은 없앴지만 폭을 바꾸지 않으려고 둔다 — PDR 15절)
     public static let minimumEmptyWidth: Double = 44
     /// 넓은 화면 작은 키패드가 보통 폭(393)일 때의 자판 기준 높이 — 아이폰 216 규칙(VC `phoneBaseHeight`와 같은 수)
     public static let wideScreenReferenceHeight: Double = 216

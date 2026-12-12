@@ -28,7 +28,7 @@ public enum KeypadPositionResolver {
         return (appPosition, memory, memory != stored)
     }
 
-    /// 키보드 빈자리 버튼이 고를 때의 기억 — 지금 앱 번호를 함께 적어야 다음 설정 읽기에서 이 값이 이긴다
+    /// 키보드가(툴바 「한 손 키보드」 도구) 고를 때의 기억 — 지금 앱 번호를 함께 적어야 다음 설정 읽기에서 이 값이 이긴다
     public static func choose(_ position: KeypadPosition, appRevision: Int) -> KeypadPositionMemory {
         KeypadPositionMemory(seenRevision: appRevision, position: position)
     }

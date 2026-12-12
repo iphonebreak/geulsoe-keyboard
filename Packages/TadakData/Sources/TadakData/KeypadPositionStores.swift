@@ -3,7 +3,7 @@ import TadakDomain
 
 /// 자판 위치 — **키보드 자신의 기억**(`UserDefaults.standard`, App Group 아님. PDR `wide-screen-keypad.md` 5절).
 ///
-/// 빈자리 버튼으로 옮긴 위치와 그때 본 설정 번호를 둔다. `KeyboardOwnEmojiHistoryRepository`·
+/// 툴바 「한 손 키보드」 도구로 옮긴 위치와 그때 본 설정 번호를 둔다. `KeyboardOwnEmojiHistoryRepository`·
 /// `KeyboardOwnPasteboardConsumptionStore`와 같은 자리·같은 패턴이라 **전체 접근과 무관하게** 쓰이고,
 /// 매니페스트 사유도 같다(`CA92.1`). 담는 것은 정수 하나와 위치 하나뿐이다 — 입력 내용이 아니다.
 ///
