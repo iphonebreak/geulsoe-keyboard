@@ -7,7 +7,7 @@ import TadakDomain
 /// | 필드 | 뜻 | VC가 쓰는 곳 |
 /// |---|---|---|
 /// | `kind` | **이 화면이 한쪽 위치를 쓸 수 있는가**(화면 판정 그대로 — 고른 값과 무관) | 높이 규칙 갈래 · 툴바 「한 손 키보드」 도구 보이기 |
-/// | `position` | 유효 위치 — 쓸 수 없는 화면이면 `.full`. 아이폰 세로의 가운데는 `.middle` 그대로(그림은 넓게) | 키패드를 어느 쪽에 붙일지 · 툴바 아이콘 |
+/// | `position` | 보이는 위치 — 쓸 수 없는 화면이면 `.full`. 가운데를 고를 수 없는 화면(아이폰 세로)의 저장된 가운데도 `.full`(16절) | 키패드를 어느 쪽에 붙일지 · 툴바 아이콘·VoiceOver 값 |
 /// | `keypadWidth` | 작은 키패드 폭. **작은 키패드를 그릴 때만** 있다(한쪽, 또는 넓은 화면 가운데) | 키패드 상자 폭 · 빈자리 폭 |
 ///
 /// `kind`를 고른 값과 섞지 않는 이유: 끔을 골라도 「이 화면은 한쪽을 쓸 수 있다」는 사실은 그대로다 — 회전·Split View로
@@ -21,8 +21,17 @@ public struct KeypadPlacement: Equatable, Sendable {
         case full
         /// 넓은 화면(아이패드·펼친 듀오) — 작은 키패드 320/393/560pt, 높이는 폭에 비례(14절 R6)
         case wideScreen
-        /// 아이폰 세로(접은 듀오 포함) — 작은 키패드 280/320/360pt, 높이 그대로. 가운데는 넓게(14절 R2)
+        /// 아이폰 세로(접은 듀오 포함) — 작은 키패드 280/320/360pt, 높이 그대로. 가운데는 없다(16절 — 예전엔 넓게, 14절 R2)
         case phonePortrait
+
+        /// ★ **가운데를 고를 수 있는 화면인가 — 판정 한 곳**(PDR 16절, 사장님 결정 2026-12-13).
+        ///
+        /// 가운데를 작은 키패드로 그리는 화면(넓은 화면)만 참이다. 아이폰 세로의 가운데는 끔과 같은 꽉 찬 자판이라
+        /// 고를 까닭이 없다 — 배치(`KeypadPlacementRule.placement`의 보이는 위치)·툴바 순환(`KeypadPlacement.toolDestination`,
+        /// `KeypadPositionModel.advance`)이 모두 이 값 하나를 본다. `.full`(도구가 보이지 않는 화면)은 거짓.
+        /// 설정 앱은 키보드 뷰 폭을 몰라 화면 짧은 변만 보는 짝 판정 TadakDomain `KeypadPosition.offersMiddle(screenShortSide:)`를 쓴다
+        /// — 이 값이 참인 화면이면 그 판정도 참이다(시험 `KeypadPlacementRuleTests` 「설정 앱 판정은 키보드 판정의 필요조건」).
+        public var offersMiddle: Bool { self == .wideScreen }
     }
 
     public let position: KeypadPosition
@@ -38,6 +47,13 @@ public struct KeypadPlacement: Equatable, Sendable {
 
     /// 작은 키패드를 그리는가(한쪽, 또는 넓은 화면 가운데) — `keypadWidth != nil`과 같다
     public var isCompact: Bool { keypadWidth != nil }
+
+    /// 툴바 「한 손 키보드」 도구를 누르면 갈 위치 — 아이콘·VoiceOver 힌트가 그린다(16절).
+    /// 넓은 화면은 왼쪽 → 오른쪽 → 가운데 → 왼쪽, 아이폰 세로는 왼쪽 ↔ 오른쪽(끔·저장된 가운데는 왼쪽).
+    /// 실제로 옮기는 `KeypadPositionModel.advance(kind:)`와 같은 식(`cycled(includesMiddle: kind.offersMiddle)`)이다.
+    public var toolDestination: KeypadPosition {
+        position.cycled(includesMiddle: kind.offersMiddle)
+    }
 }
 
 /// 한쪽 위치를 쓰는 화면 판정 — **한 함수**(PDR 3절·14-3절). idiom은 보지 않는다 — 듀오(아이폰 idiom)를 넣고 아이폰 가로를 빼는 것을 이 식이 한다.
@@ -54,8 +70,10 @@ public struct KeypadPlacement: Equatable, Sendable {
 ///   버튼을 없앤 뒤(2026-12-12, PDR 15절)에도 키패드 폭이 바뀌지 않게 식을 그대로 둔다.
 public enum KeypadPlacementRule {
 
-    /// 넓은 화면 기준 — 화면 짧은 변·키보드 뷰 폭 모두 이 값 이상(안드로이드 `smallestScreenWidthDp ≥ 600`과 같은 뜻)
-    public static let wideScreenMinimumWidth: Double = 600
+    /// 넓은 화면 기준 — 화면 짧은 변·키보드 뷰 폭 모두 이 값 이상(안드로이드 `smallestScreenWidthDp ≥ 600`과 같은 뜻).
+    /// 수는 TadakDomain `KeypadPosition.wideScreenMinimumWidth` 하나에서 온다 — 설정 앱의 가운데 판정
+    /// (`KeypadPosition.offersMiddle(screenShortSide:)`, 화면 짧은 변만)과 같은 기준이다(PDR 16-4절)
+    public static let wideScreenMinimumWidth: Double = KeypadPosition.wideScreenMinimumWidth
     /// 넓은 화면 작은 키패드 **보통** 폭 — 아이폰 16 폭(KeyboardUI `KeyboardMetrics.phoneReferenceWidth`와 같은 수)
     public static let wideScreenKeypadWidth: Double = 393
     /// 아이폰 세로 작은 키패드 **보통** 폭 — 애플 한 손 키보드 실측과 같다(PDR 13-2)
@@ -74,14 +92,13 @@ public enum KeypadPlacementRule {
         guard let side = sideKeypad(widthLevel: widthLevel, screenShortSide: screenShortSide, viewWidth: viewWidth) else {
             return full
         }
-        switch stored {
+        // 가운데를 고를 수 없는 화면(아이폰 세로)의 저장된 가운데 = 끔(넓게) — 보이는 값도 끔이다(16절, 저장값은 그대로)
+        let shown = stored.shown(includesMiddle: side.kind.offersMiddle)
+        switch shown {
         case .full:
             return KeypadPlacement(position: .full, kind: side.kind, keypadWidth: nil)
-        case .middle where side.kind == .phonePortrait:
-            // 아이폰 세로의 가운데 = 끔과 같이 넓게(14절 R2). 고른 값은 남겨 툴바 아이콘·VoiceOver 값이 본다
-            return KeypadPlacement(position: .middle, kind: side.kind, keypadWidth: nil)
         case .left, .right, .middle:
-            return KeypadPlacement(position: stored, kind: side.kind, keypadWidth: side.width)
+            return KeypadPlacement(position: shown, kind: side.kind, keypadWidth: side.width)
         }
     }
 

@@ -277,9 +277,12 @@ struct KeypadSideRenderTests {
         }
     }
 
-    @Test("★ 아이폰 세로 가운데 — 끔과 같이 넓게 그린다", arguments: [CGFloat(375), 440])
+    @Test("★ 아이폰 세로에 저장된 가운데 — 끔으로 보이고 끔과 같이 넓게 그린다(16절)", arguments: [CGFloat(375), 440])
     func phoneMiddleFillsWidth(width: CGFloat) throws {
-        let image = try render(width: width, placement: KeypadPlacement(position: .middle, kind: .phonePortrait, keypadWidth: nil))
+        let placement = KeypadPlacementRule.placement(stored: .middle, widthLevel: .standard,
+                                                      screenShortSide: Double(width), viewWidth: Double(width))
+        #expect(placement == KeypadPlacement(position: .full, kind: .phonePortrait, keypadWidth: nil))
+        let image = try render(width: width, placement: placement)
         let span = try #require(keySpan(image, y: firstRowY, width: width))
         #expect(abs(span.min - 3) <= 1, "왼쪽 \(span.min)")
         #expect(abs(span.max - (width - 3)) <= 1, "오른쪽 \(span.max)")
@@ -463,20 +466,33 @@ struct KeypadSideRenderTests {
         return (minX, maxX)
     }
 
-    @Test("★ 가운데 아이콘은 키보드 양옆에 안쪽 삼각형 — 지금 오른쪽(다음 = 가운데)이면 그려지고, 한 손 기호보다 넓다")
+    @Test("★ 가운데 아이콘은 키보드 양옆에 안쪽 삼각형 — 넓은 화면에서 지금 오른쪽(다음 = 가운데)이면 그려지고, 한 손 기호보다 넓다")
     func middleIconHasInwardArrows() throws {
-        let width: CGFloat = 402
-        // 버튼은 다음 위치를 그린다 — 오른쪽이면 가운데 아이콘, 가운데면 왼쪽 한 손 기호
-        let nextMiddle = try render(width: width, placement: KeypadPlacement(position: .right, kind: .phonePortrait, keypadWidth: 320),
-                                    tools: [.oneHanded])
-        let nextLeft = try render(width: width, placement: KeypadPlacement(position: .middle, kind: .phonePortrait, keypadWidth: nil),
-                                  tools: [.oneHanded])
+        let width: CGFloat = 820
+        // 버튼은 다음 위치를 그린다 — 넓은 화면 오른쪽이면 가운데 아이콘, 가운데면 왼쪽 한 손 기호
+        let nextMiddle = try render(width: width, placement: KeypadPlacement(position: .right, kind: .wideScreen, keypadWidth: 393),
+                                    tools: [.oneHanded], fills: true)
+        let nextLeft = try render(width: width, placement: KeypadPlacement(position: .middle, kind: .wideScreen, keypadWidth: 393),
+                                  tools: [.oneHanded], fills: true)
         let middleSpan = try #require(toolbarInkSpan(nextMiddle, width: width))
         let leftSpan = try #require(toolbarInkSpan(nextLeft, width: width))
         #expect(middleSpan.max - middleSpan.min > leftSpan.max - leftSpan.min + 8,
                 "가운데 \(middleSpan) / 왼쪽 \(leftSpan)")
         // 가운데 정렬은 그대로 — 두 아이콘의 가운데가 같은 자리
         #expect(abs((middleSpan.min + middleSpan.max) - (leftSpan.min + leftSpan.max)) / 2 <= 1.5)
+    }
+
+    @Test("★ 아이폰 세로 오른쪽이면 아이콘은 왼쪽 한 손 기호 — 가운데 아이콘이 그려지지 않는다(16절)")
+    func phoneRightIconIsLeft() throws {
+        let width: CGFloat = 402
+        let phoneRight = try render(width: width, placement: KeypadPlacement(position: .right, kind: .phonePortrait, keypadWidth: 320),
+                                    tools: [.oneHanded])
+        let phoneLeftOfFull = try render(width: width, placement: KeypadPlacement(position: .full, kind: .phonePortrait, keypadWidth: nil),
+                                         tools: [.oneHanded])
+        let rightSpan = try #require(toolbarInkSpan(phoneRight, width: width))
+        let fullSpan = try #require(toolbarInkSpan(phoneLeftOfFull, width: width))
+        #expect(abs((rightSpan.max - rightSpan.min) - (fullSpan.max - fullSpan.min)) <= 1,
+                "둘 다 왼쪽 한 손 기호 — 오른쪽 \(rightSpan) / 끔 \(fullSpan)")
     }
 
     /// 툴바 아래쪽 가운데(예전 페이지 점 자리 — 2026-12-07 그림자로 바꾸며 뺐다)에 잉크가 있는가
@@ -583,23 +599,59 @@ struct OneHandedToolIconTests {
         #expect(OneHandedToolIcon.glyph(for: .full) == .symbol("keyboard"))
     }
 
-    @Test("★ 버튼은 누르면 갈 **다음 위치**를 그린다 — 왼쪽이면 오른쪽, 오른쪽이면 가운데, 가운데·끔이면 왼쪽(사장님 결정 2026-12-07)")
-    func buttonShowsNextPosition() {
-        #expect(OneHandedToolIcon.buttonGlyph(current: .left) == .symbol("keyboard.onehanded.right"))
-        #expect(OneHandedToolIcon.buttonGlyph(current: .right) == .keyboardBetweenInwardArrows)
-        #expect(OneHandedToolIcon.buttonGlyph(current: .middle) == .symbol("keyboard.onehanded.left"))
-        #expect(OneHandedToolIcon.buttonGlyph(current: .full) == .symbol("keyboard.onehanded.left"))
+    @Test("★ 넓은 화면 — 버튼은 누르면 갈 **다음 위치**를 그린다: 왼쪽이면 오른쪽, 오른쪽이면 가운데, 가운데·끔이면 왼쪽(사장님 결정 2026-12-07)")
+    func wideButtonShowsNextPosition() {
+        func glyph(_ position: KeypadPosition) -> ToolGlyph {
+            OneHandedToolIcon.buttonGlyph(for: KeypadPlacement(position: position, kind: .wideScreen, keypadWidth: 393))
+        }
+        #expect(glyph(.left) == .symbol("keyboard.onehanded.right"))
+        #expect(glyph(.right) == .keyboardBetweenInwardArrows)
+        #expect(glyph(.middle) == .symbol("keyboard.onehanded.left"))
+        #expect(glyph(.full) == .symbol("keyboard.onehanded.left"))
+    }
+
+    @Test("★ 아이폰 세로 — 왼쪽이면 오른쪽, 오른쪽·끔이면 왼쪽. 가운데 아이콘은 나오지 않는다(16절, 2026-12-13)")
+    func phoneButtonShowsNextPosition() {
+        func glyph(_ position: KeypadPosition) -> ToolGlyph {
+            OneHandedToolIcon.buttonGlyph(for: KeypadPlacement(position: position, kind: .phonePortrait, keypadWidth: 320))
+        }
+        #expect(glyph(.left) == .symbol("keyboard.onehanded.right"))
+        #expect(glyph(.right) == .symbol("keyboard.onehanded.left"))
+        #expect(glyph(.full) == .symbol("keyboard.onehanded.left"))
         for position in KeypadPosition.allCases {
-            #expect(OneHandedToolIcon.buttonGlyph(current: position) == OneHandedToolIcon.glyph(for: position.cycled))
+            #expect(glyph(position) != .keyboardBetweenInwardArrows)
         }
     }
 
-    @Test("VoiceOver 힌트는 누르면 갈 위치를 말한다")
+    @Test("아이콘·힌트는 배치가 갈 위치(`toolDestination`) 하나를 그린다 — 화면 셋 × 위치 넷",
+          arguments: [KeypadPlacement.Kind.wideScreen, .phonePortrait, .full], KeypadPosition.allCases)
+    func iconAndHintFollowDestination(kind: KeypadPlacement.Kind, position: KeypadPosition) {
+        let placement = KeypadPlacement(position: position, kind: kind, keypadWidth: nil)
+        #expect(OneHandedToolIcon.buttonGlyph(for: placement) == OneHandedToolIcon.glyph(for: placement.toolDestination))
+        #expect(OneHandedToolIcon.accessibilityHint(for: placement) == OneHandedToolIcon.moveHint(to: placement.toolDestination))
+    }
+
+    @Test("VoiceOver 힌트는 누르면 갈 위치를 말한다 — 넓은 화면·아이폰 세로")
     func hintsNameNextPosition() {
-        #expect(OneHandedToolIcon.accessibilityHint(current: .left) == "누르면 오른쪽으로 옮겨요")
-        #expect(OneHandedToolIcon.accessibilityHint(current: .right) == "누르면 가운데로 옮겨요")
-        #expect(OneHandedToolIcon.accessibilityHint(current: .middle) == "누르면 왼쪽으로 옮겨요")
-        #expect(OneHandedToolIcon.accessibilityHint(current: .full) == "누르면 왼쪽으로 옮겨요")
+        func hint(_ position: KeypadPosition, _ kind: KeypadPlacement.Kind) -> String {
+            OneHandedToolIcon.accessibilityHint(for: KeypadPlacement(position: position, kind: kind, keypadWidth: nil))
+        }
+        #expect(hint(.left, .wideScreen) == "누르면 오른쪽으로 옮겨요")
+        #expect(hint(.right, .wideScreen) == "누르면 가운데로 옮겨요")
+        #expect(hint(.middle, .wideScreen) == "누르면 왼쪽으로 옮겨요")
+        #expect(hint(.full, .wideScreen) == "누르면 왼쪽으로 옮겨요")
+        #expect(hint(.left, .phonePortrait) == "누르면 오른쪽으로 옮겨요")
+        #expect(hint(.right, .phonePortrait) == "누르면 왼쪽으로 옮겨요")
+        #expect(hint(.full, .phonePortrait) == "누르면 왼쪽으로 옮겨요")
+    }
+
+    @Test("★ 아이폰 세로에 저장된 가운데 — VoiceOver 값은 끔, 힌트는 왼쪽(배치 규칙을 거친 값)")
+    func phoneStoredMiddleReadsAsOff() {
+        let placement = KeypadPlacementRule.placement(stored: .middle, widthLevel: .standard,
+                                                      screenShortSide: 402, viewWidth: 402)
+        #expect(OneHandedToolIcon.accessibilityValue(for: placement) == "끔")
+        #expect(OneHandedToolIcon.accessibilityHint(for: placement) == "누르면 왼쪽으로 옮겨요")
+        #expect(OneHandedToolIcon.buttonGlyph(for: placement) == .symbol("keyboard.onehanded.left"))
     }
 
     @Test("VoiceOver 힌트 문장 — 값마다 갈 위치를 말하고, 화면 문구 금지 문자가 없다")
@@ -613,14 +665,17 @@ struct OneHandedToolIconTests {
         }
     }
 
-    @Test("VoiceOver 값은 설정 앱 목록과 같은 낱말")
+    @Test("VoiceOver 값은 설정 앱 목록과 같은 낱말 — 배치의 위치")
     func accessibilityValues() {
-        #expect(OneHandedToolIcon.accessibilityValue(for: .full) == "끔")
-        #expect(OneHandedToolIcon.accessibilityValue(for: .left) == "왼쪽")
-        #expect(OneHandedToolIcon.accessibilityValue(for: .middle) == "가운데")
-        #expect(OneHandedToolIcon.accessibilityValue(for: .right) == "오른쪽")
+        func value(_ position: KeypadPosition) -> String {
+            OneHandedToolIcon.accessibilityValue(for: KeypadPlacement(position: position, kind: .wideScreen, keypadWidth: nil))
+        }
+        #expect(value(.full) == "끔")
+        #expect(value(.left) == "왼쪽")
+        #expect(value(.middle) == "가운데")
+        #expect(value(.right) == "오른쪽")
         for position in KeypadPosition.allCases {
-            #expect(OneHandedToolIcon.accessibilityValue(for: position) == position.displayName)
+            #expect(value(position) == position.displayName)
         }
     }
 }

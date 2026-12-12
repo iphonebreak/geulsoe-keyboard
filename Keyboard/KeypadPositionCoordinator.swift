@@ -27,9 +27,10 @@ final class KeypadPositionCoordinator {
         model.reconcile(settings: settings, hasFullAccess: hasFullAccess)
     }
 
-    /// 툴바 「한 손 키보드」 도구 — 다음 위치로(왼쪽 → 오른쪽 → 가운데, 14절 R1)
-    func advance(hasFullAccess: Bool) {
-        model.advance(hasFullAccess: hasFullAccess)
+    /// 툴바 「한 손 키보드」 도구 — 다음 위치로(넓은 화면은 왼쪽 → 오른쪽 → 가운데, 아이폰 세로는 왼쪽 ↔ 오른쪽 — 14절 R1·16절)
+    /// - Parameter kind: 지금 화면 판정 — 가운데를 넣을지는 KeyboardCore `kind.offersMiddle`이 정한다
+    func advance(kind: KeypadPlacement.Kind, hasFullAccess: Bool) {
+        model.advance(kind: kind, hasFullAccess: hasFullAccess)
         onChange?()
     }
 }
