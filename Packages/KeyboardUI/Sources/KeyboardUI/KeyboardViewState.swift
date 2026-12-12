@@ -110,7 +110,7 @@ public final class KeyboardViewState {
     // MARK: - 자판 위치 (v1.5.0 W·P)
 
     /// 키패드를 어디에 그릴지 — 조립 지점이 `KeypadPlacementRule`(화면 판정)과 기억한 위치로 정해 넣는다.
-    /// `keypadWidth`가 있으면 키패드만 그 폭으로 한쪽에 붙이고 빈자리에 버튼 하나를 둔다(가운데면 버튼 없이 가운데에 — 14절 R2).
+    /// `keypadWidth`가 있으면 키패드만 그 폭으로 한쪽에 붙이고 반대쪽을 비워 둔다(가운데면 양쪽을 비워 가운데에 — 14절 R2. 빈자리에 버튼은 없다 — PDR 15절).
     /// 툴바·패널은 화면 폭 그대로다. 툴바 「한 손 키보드」 도구 아이콘도 이 값의 `position`을 그린다.
     /// 높이(`keyboardHeight`)는 조립 지점이 **같은 값**으로 다시 건다 — 넓은 화면 작은 키패드면 216 × 폭 / 393(PDR 4-2·14절 R6).
     public var keypadPlacement: KeypadPlacement

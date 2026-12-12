@@ -79,157 +79,16 @@ struct KeypadPositionModelTests {
         #expect(memory.saves == [KeypadPositionMemory(seenRevision: 4, position: .right)])
     }
 
-    @Test("★ 전체 접근을 꺼 둔 동안 버튼으로 옮긴 값은 켜진 뒤 첫 설정 읽기에서 거울로 간다")
+    @Test("★ 전체 접근을 꺼 둔 동안 툴바 도구로 옮긴 값은 켜진 뒤 첫 설정 읽기에서 거울로 간다")
     func movedWithoutFullAccessReachesMirrorLater() {
         let memory = CountingStore(), mirror = CountingStore()
         let model = KeypadPositionModel(memoryStore: memory, mirrorStore: mirror)
         model.reconcile(settings: settings(.left, revision: 1), hasFullAccess: false)
-        _ = model.release(at: 0, current: .left, hasFullAccess: false)
-        #expect(model.release(at: 0.1, current: .left, hasFullAccess: false) == .acted(moved: true))
+        #expect(model.advance(hasFullAccess: false) == .right)
         #expect(mirror.saves.isEmpty, "전체 접근 없음 — 거울에 쓰지 않는다")
         model.reconcile(settings: settings(.left, revision: 1), hasFullAccess: true)
         #expect(model.position == .right, "앱 번호가 그대로라 키보드 값이 남는다")
         #expect(mirror.saves == [KeypadPositionMemory(seenRevision: 1, position: .right)])
-    }
-
-    // MARK: 빈자리 버튼
-
-    @Test("★ 두 번 누름 — 기억에 쓰고, 거울은 전체 접근일 때만", arguments: [false, true])
-    func doubleTapWritesMirrorOnlyWithFullAccess(hasFullAccess: Bool) {
-        let memory = CountingStore(), mirror = CountingStore()
-        let model = KeypadPositionModel(memoryStore: memory, mirrorStore: mirror)
-        model.reconcile(settings: settings(.left, revision: 5), hasFullAccess: hasFullAccess)
-        let mirrorWritesBefore = mirror.saves.count
-        #expect(model.release(at: 10, current: .left, hasFullAccess: hasFullAccess)
-                == .waiting(deadline: 10 + KeypadPositionTapGate.doubleTapWindow))
-        #expect(model.release(at: 10.2, current: .left, hasFullAccess: hasFullAccess) == .acted(moved: true))
-        #expect(model.position == .right)
-        let chosen = KeypadPositionMemory(seenRevision: 5, position: .right)
-        #expect(memory.saves.last == chosen, "기억에는 지금 앱 번호와 함께 적는다")
-        #expect(mirror.saves.count - mirrorWritesBefore == (hasFullAccess ? 1 : 0))
-    }
-
-    @Test("한 번 누름 — 마감 타이머가 울리면 끔(꽉 채움)으로")
-    func singleTapExpiresToTurnOff() {
-        let memory = CountingStore()
-        let model = KeypadPositionModel(memoryStore: memory, mirrorStore: CountingStore())
-        model.reconcile(settings: settings(.right, revision: 1), hasFullAccess: false)
-        guard case .waiting(let deadline) = model.release(at: 0, current: .right, hasFullAccess: false) else {
-            Issue.record("대기를 열어야 한다"); return
-        }
-        #expect(model.expire(at: deadline, hasFullAccess: false) == .acted(moved: true))
-        #expect(model.position == .full)
-        #expect(memory.saves.last == KeypadPositionMemory(seenRevision: 1, position: .full))
-    }
-
-    @Test("★ 타이머가 마감 전에 울리면 대기를 남기고 같은 마감을 다시 알려 준다(리뷰 L2)")
-    func earlyTimerRearms() {
-        let model = KeypadPositionModel(memoryStore: CountingStore(), mirrorStore: CountingStore())
-        model.reconcile(settings: settings(.left, revision: 1), hasFullAccess: false)
-        let deadline = KeypadPositionTapGate.doubleTapWindow
-        #expect(model.release(at: 0, current: .left, hasFullAccess: false) == .waiting(deadline: deadline))
-        #expect(model.expire(at: deadline - 0.01, hasFullAccess: false) == .waiting(deadline: deadline))
-        #expect(model.position == .left)
-        #expect(model.expire(at: deadline, hasFullAccess: false) == .acted(moved: true))
-        #expect(model.position == .full)
-    }
-
-    @Test("대기를 버린 뒤 늦게 온 타이머는 아무 일 없음")
-    func cancelledPendingIgnoresTimer() {
-        let memory = CountingStore()
-        let model = KeypadPositionModel(memoryStore: memory, mirrorStore: CountingStore())
-        model.reconcile(settings: settings(.left, revision: 1), hasFullAccess: false)
-        let writes = memory.saves.count
-        _ = model.release(at: 0, current: .left, hasFullAccess: false)
-        model.cancelPending()
-        #expect(model.pendingDeadline == nil)
-        #expect(model.expire(at: 1, hasFullAccess: false) == TapOutcome.none)
-        #expect(model.position == .left)
-        #expect(memory.saves.count == writes)
-    }
-
-    @Test("VoiceOver 동작은 기다리지 않고 바로 옮기고, 열려 있던 대기는 버린다")
-    func accessibilityActionActsImmediately() {
-        let model = KeypadPositionModel(memoryStore: CountingStore(), mirrorStore: CountingStore())
-        model.reconcile(settings: settings(.left, revision: 1), hasFullAccess: false)
-        _ = model.release(at: 0, current: .left, hasFullAccess: false)
-        #expect(model.perform(.moveToOpposite, current: .left, hasFullAccess: false))
-        #expect(model.position == .right)
-        #expect(model.pendingDeadline == nil)
-        #expect(model.expire(at: 1, hasFullAccess: false) == TapOutcome.none)
-    }
-
-    @Test("★ 가운데 버튼 — 바로 가운데로, 기억에 쓰고 거울은 전체 접근일 때만", arguments: [false, true])
-    func middleButtonMovesAndSaves(hasFullAccess: Bool) {
-        let memory = CountingStore(), mirror = CountingStore()
-        let model = KeypadPositionModel(memoryStore: memory, mirrorStore: mirror)
-        model.reconcile(settings: settings(.right, revision: 4), hasFullAccess: hasFullAccess)
-        let mirrorWritesBefore = mirror.saves.count
-        #expect(model.releaseDirect(to: .middle, at: 10, hasFullAccess: hasFullAccess) == .acted(moved: true))
-        #expect(model.position == .middle)
-        #expect(memory.saves.last == KeypadPositionMemory(seenRevision: 4, position: .middle))
-        #expect(mirror.saves.count - mirrorWritesBefore == (hasFullAccess ? 1 : 0))
-    }
-
-    @Test("★ 지금 버튼 대기 중 가운데 버튼 — 가운데로 가고, 늦게 온 타이머는 끄지 않는다")
-    func middleButtonDuringPendingDoesNotTurnOffLater() {
-        let model = KeypadPositionModel(memoryStore: CountingStore(), mirrorStore: CountingStore())
-        model.reconcile(settings: settings(.left, revision: 1), hasFullAccess: false)
-        _ = model.release(at: 0, current: .left, hasFullAccess: false)
-        #expect(model.releaseDirect(to: .middle, at: 0.1, hasFullAccess: false) == .acted(moved: true))
-        #expect(model.pendingDeadline == nil)
-        #expect(model.expire(at: 0.31, hasFullAccess: false) == TapOutcome.none)
-        #expect(model.position == .middle)
-    }
-
-    @Test("★ 가운데에서 왼쪽·오른쪽 버튼 — 그쪽으로", arguments: [KeypadPosition.left, .right])
-    func sideButtonFromMiddle(side: KeypadPosition) {
-        let model = KeypadPositionModel(memoryStore: CountingStore(), mirrorStore: CountingStore())
-        model.reconcile(settings: settings(.middle, revision: 1), hasFullAccess: false)
-        #expect(model.releaseDirect(to: side, at: 0, hasFullAccess: false) == .acted(moved: true))
-        #expect(model.position == side)
-    }
-
-    @Test("★ 바로 가는 버튼으로 옮긴 뒤 0.3초 안 키 누름은 받지 않는다 — 0.3초 뒤는 받는다", arguments: [KeypadPosition.left, .right])
-    func directMoveIgnoresKeyPresses(side: KeypadPosition) {
-        let model = KeypadPositionModel(memoryStore: CountingStore(), mirrorStore: CountingStore())
-        model.reconcile(settings: settings(.middle, revision: 1), hasFullAccess: false)
-        #expect(model.acceptsKeyPress(at: 9.9))
-        #expect(model.releaseDirect(to: side, at: 10, hasFullAccess: false) == .acted(moved: true))
-        #expect(!model.acceptsKeyPress(at: 10.05))
-        #expect(!model.acceptsKeyPress(at: 10.29))
-        #expect(model.acceptsKeyPress(at: 10.31))
-    }
-
-    @Test("★ 지금 버튼·툴바 도구·VoiceOver 동작으로 옮긴 뒤에는 키 누름을 막지 않는다")
-    func otherMovesKeepKeyPresses() {
-        let model = KeypadPositionModel(memoryStore: CountingStore(), mirrorStore: CountingStore())
-        model.reconcile(settings: settings(.left, revision: 1), hasFullAccess: false)
-
-        _ = model.release(at: 0, current: .left, hasFullAccess: false)
-        #expect(model.release(at: 0.1, current: .left, hasFullAccess: false) == .acted(moved: true), "두 번 = 반대쪽")
-        #expect(model.acceptsKeyPress(at: 0.11))
-
-        _ = model.release(at: 1, current: .right, hasFullAccess: false)
-        #expect(model.expire(at: 1.31, hasFullAccess: false) == .acted(moved: true), "한 번 = 끄기")
-        #expect(model.acceptsKeyPress(at: 1.32))
-
-        #expect(model.advance(hasFullAccess: false) == .left, "툴바 도구")
-        #expect(model.acceptsKeyPress(at: 2))
-
-        #expect(model.perform(.moveToOpposite, current: .left, hasFullAccess: false), "VoiceOver 사용자 지정 동작")
-        #expect(model.acceptsKeyPress(at: 3))
-    }
-
-    @Test("이미 그 자리면 아무것도 쓰지 않는다")
-    func sameDestinationWritesNothing() {
-        let memory = CountingStore(), mirror = CountingStore()
-        let model = KeypadPositionModel(memoryStore: memory, mirrorStore: mirror)
-        model.reconcile(settings: settings(.full, revision: 1), hasFullAccess: true)
-        let (memoryWrites, mirrorWrites) = (memory.saves.count, mirror.saves.count)
-        #expect(!model.perform(.turnOff, current: .full, hasFullAccess: true))
-        #expect(memory.saves.count == memoryWrites)
-        #expect(mirror.saves.count == mirrorWrites)
     }
 }
 
@@ -266,18 +125,6 @@ struct KeypadPositionCycleTests {
         #expect(mirror.loads == 0)
     }
 
-    @Test("순환은 빈자리 버튼 대기를 버린다 — 늦게 울린 타이머가 끔으로 되돌리지 않게")
-    func cycleCancelsPendingTap() {
-        let model = KeypadPositionModel(memoryStore: CountingStore(), mirrorStore: CountingStore())
-        model.reconcile(settings: settings(.left, revision: 1), hasFullAccess: false)
-        _ = model.release(at: 0, current: .left, hasFullAccess: false)
-        #expect(model.pendingDeadline != nil)
-        #expect(model.advance(hasFullAccess: false) == .right)
-        #expect(model.pendingDeadline == nil)
-        #expect(model.expire(at: 1, hasFullAccess: false) == TapOutcome.none)
-        #expect(model.position == .right)
-    }
-
     @Test("앱에서 새로 고르면 앱 값이 이긴다 — 순환으로 옮긴 값보다")
     func appChoiceAfterCycleWins() {
         let model = KeypadPositionModel(memoryStore: CountingStore(), mirrorStore: CountingStore())
@@ -288,5 +135,3 @@ struct KeypadPositionCycleTests {
         #expect(model.position == .left)
     }
 }
-
-private typealias TapOutcome = KeypadPositionModel.TapOutcome

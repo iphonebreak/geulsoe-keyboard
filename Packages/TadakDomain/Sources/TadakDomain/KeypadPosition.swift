@@ -21,15 +21,6 @@ public enum KeypadPosition: String, Codable, Sendable, CaseIterable {
     /// 가운데 — 넓은 화면에서 작은 키패드를 가운데에(v1.5.0 14절 R2)
     case middle
 
-    /// 빈자리 버튼 두 번 누름의 결과(W6). 끔·가운데에는 빈자리 버튼이 없지만 값으로는 제자리를 돌려준다
-    public var opposite: KeypadPosition {
-        switch self {
-        case .left: .right
-        case .right: .left
-        case .full, .middle: self
-        }
-    }
-
     /// 보이는 이름 — 애플 설정(한 손 키보드)과 같은 낱말. 설정 앱 목록·키보드 툴바 VoiceOver 값이 함께 쓴다
     public var displayName: String {
         switch self {

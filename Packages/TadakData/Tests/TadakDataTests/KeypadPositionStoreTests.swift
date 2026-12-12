@@ -20,7 +20,7 @@ struct KeypadPositionStoreTests {
 
     // MARK: 키보드 전용 기억
 
-    @Test("★ 키보드 기억을 새 인스턴스가 읽는다 — 프로세스가 다시 떠도 빈자리 버튼으로 옮긴 위치가 남는다")
+    @Test("★ 키보드 기억을 새 인스턴스가 읽는다 — 프로세스가 다시 떠도 툴바 도구로 옮긴 위치가 남는다")
     func ownRoundTripAcrossInstances() {
         withSuite { suite in
             KeyboardOwnKeypadPositionStore(suiteName: suite).save(memory)

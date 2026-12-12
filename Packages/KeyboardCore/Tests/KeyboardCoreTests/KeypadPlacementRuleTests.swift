@@ -190,6 +190,19 @@ struct KeypadPlacementRuleTests {
         #expect(side.keypadWidth == middle.keypadWidth)
     }
 
+    /// 옛 `KeypadSideButtonLayoutTests`에서 옮겼다(2026-12-12 빈자리 버튼 삭제, PDR 15절) — 버튼은 없앴지만 빈자리 44pt 식은 그대로 둔다
+    @Test("한쪽 빈자리는 배치 규칙이 44pt를 늘 남긴다 — 넓은 화면 600~1400pt 전 폭, 모든 폭 단계")
+    func sideAreaAlwaysKeepsMinimumEmptyWidth() {
+        for level in KeypadWidthLevel.allCases {
+            for viewWidth in stride(from: 600.0, through: 1400, by: 1) {
+                let placement = KeypadPlacementRule.placement(stored: .left, widthLevel: level,
+                                                              screenShortSide: 1024, viewWidth: viewWidth)
+                guard let keypadWidth = placement.keypadWidth else { continue }
+                #expect(viewWidth - keypadWidth >= KeypadPlacementRule.minimumEmptyWidth, "\(level) \(viewWidth)")
+            }
+        }
+    }
+
     // MARK: 넓은 화면 높이 (14절 R6)
 
     @Test("★ 넓은 화면 작은 키패드 높이 = 216 × 폭 / 393, 꽉 채운 높이를 넘지 않는다")

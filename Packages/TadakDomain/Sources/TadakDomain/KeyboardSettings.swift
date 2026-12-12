@@ -45,7 +45,7 @@ public struct KeyboardSettings: Codable, Equatable, Sendable {
 
     // MARK: 자판 위치 (v1.5.0 W·P — PDR `wide-screen-keypad.md` 5절)
 
-    /// 설정 앱에서 고른 자판 위치(기본 끔 = 꽉 채움). **키보드가 실제로 쓰는 값은 아니다** — 키보드는 빈자리 버튼으로 옮긴 값을
+    /// 설정 앱에서 고른 자판 위치(기본 끔 = 꽉 채움). **키보드가 실제로 쓰는 값은 아니다** — 키보드는 툴바 「한 손 키보드」 도구로 옮긴 값을
     /// 자기 전용 컨테이너에 따로 기억하고, `KeypadPositionResolver.resolve`가 둘 중 마지막으로 고른 쪽을 고른다.
     /// 한쪽 위치를 쓸 수 없는 화면이면 저장값은 두고 꽉 채워 그린다(W4 — KeyboardCore `KeypadPlacementRule`).
     public var keypadPosition: KeypadPosition

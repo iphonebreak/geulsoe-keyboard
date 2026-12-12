@@ -657,7 +657,6 @@ final class KeyboardViewController: UIInputViewController {
         closeEmojiAlternativesPanel()   // v1.5.0 이모지 고르는 패널도 같다
         // ⌫ 길게 누르기 — 내려간 키보드에 큐로 남은 반복 박자가 지우지 않게 누름을 끝낸다(PDR backspace-word-acceleration 3-4)
         inputController?.endAllBackspaceHolds()
-        keypadPositionCoordinator.cancelPending()   // 빈자리 버튼 두 번 누름 대기를 버린다(아무 일 없음)
         exitTrace.willDisappear()           // 끝에서 지운다 — 퇴장 처리 중 크래시도 센다
     }
 
@@ -1813,7 +1812,7 @@ final class KeyboardViewController: UIInputViewController {
             viewState?.showsEmojiPanel.toggle()
             updateSuggestionBar()
         case .oneHanded:
-            // 한 손 키보드 순환(v1.5.0 14절 R1) — 왼쪽 → 오른쪽 → 가운데. 조합·연타를 끊지 않는다(빈자리 버튼과 같다 — R7).
+            // 한 손 키보드 순환(v1.5.0 14절 R1) — 왼쪽 → 오른쪽 → 가운데. 조합·연타를 끊지 않는다(애플 한 손 키보드 버튼과 같다 — R7).
             // 배치·높이는 코디네이터의 `onChange`가 다시 건다
             keypadPositionCoordinator.advance(hasFullAccess: hasFullAccess)
         case .cursorLeft, .cursorRight:
@@ -2211,10 +2210,7 @@ final class KeyboardViewController: UIInputViewController {
                 DispatchQueue.main.async { self?.handleEmojiTap(emoji) }
             },
             // 터치다운 즉시 — 지연 없이 동기 호출 (SwiftUI 제스처는 메인 스레드)
-            onKeyPress: { [weak self] in
-                self?.keypadPositionCoordinator.cancelPending()   // 빈자리 버튼 대기 중 키를 누르면 대기를 버린다(PDR 4-3)
-                self?.playKeyFeedback()
-            },
+            onKeyPress: { [weak self] in self?.playKeyFeedback() },
             onClipboardEntryTap: { [weak self] text in
                 DispatchQueue.main.async { self?.handleClipboardEntryTap(text) }
             },
@@ -2263,13 +2259,6 @@ final class KeyboardViewController: UIInputViewController {
             onBackspaceTick: { [weak self] hold, phase in
                 DispatchQueue.main.async { self?.handleBackspaceTick(hold, phase) }
             },
-            onKeypadSideButton: { [weak self] event in
-                guard let self else { return }
-                self.keypadPositionCoordinator.handle(
-                    event, current: self.viewState?.keypadPlacement.position ?? .full, hasFullAccess: self.hasFullAccess)
-            },
-            // 키가 닿을 때 동기로 — 바로 가는 빈자리 버튼으로 옮긴 직후 0.3초 안의 누름은 키캡이 통째로 버린다(PDR 14-8절)
-            acceptsKeyPress: { [weak self] in self?.keypadPositionCoordinator.acceptsKeyPress() ?? true },
             fillsContainer: Self.fillInputViewWithHost,   // 14차 H1 — 상자 전체 채움 + 하단 정렬
             transparentAbove: Self.transparentAboveContent  // 16차 — 자판 사각형 뒤에만 칠한다
         )
