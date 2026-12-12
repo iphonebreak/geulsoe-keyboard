@@ -817,11 +817,11 @@ struct SuggestionToolbar: View {
         } else if tool == .emoji, let count = state.emojiBadgeCount, let onToolTap {
             emojiBadgeCell(count: count) { onToolTap(.emoji) }
         } else if tool == .oneHanded {
-            // 한 손 키보드(v1.5.0 14절 R1) — 아이콘은 누르면 갈 다음 위치, 누르면 조립 지점이 그 위치로 옮긴다
-            let position = state.keypadPlacement.position
-            toolButton(glyph: OneHandedToolIcon.buttonGlyph(current: position), label: tool.displayName,
-                       value: OneHandedToolIcon.accessibilityValue(for: position),
-                       hint: OneHandedToolIcon.accessibilityHint(current: position)) {
+            // 한 손 키보드(v1.5.0 14절 R1·16절) — 아이콘은 누르면 갈 다음 위치(아이폰 세로는 가운데를 건너뛴다), 누르면 조립 지점이 그 위치로 옮긴다
+            let placement = state.keypadPlacement
+            toolButton(glyph: OneHandedToolIcon.buttonGlyph(for: placement), label: tool.displayName,
+                       value: OneHandedToolIcon.accessibilityValue(for: placement),
+                       hint: OneHandedToolIcon.accessibilityHint(for: placement)) {
                 onToolTap?(.oneHanded)
             }
         } else {

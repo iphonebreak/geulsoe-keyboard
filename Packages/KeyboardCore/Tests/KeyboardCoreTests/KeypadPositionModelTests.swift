@@ -84,7 +84,7 @@ struct KeypadPositionModelTests {
         let memory = CountingStore(), mirror = CountingStore()
         let model = KeypadPositionModel(memoryStore: memory, mirrorStore: mirror)
         model.reconcile(settings: settings(.left, revision: 1), hasFullAccess: false)
-        #expect(model.advance(hasFullAccess: false) == .right)
+        #expect(model.advance(kind: .wideScreen, hasFullAccess: false) == .right)
         #expect(mirror.saves.isEmpty, "전체 접근 없음 — 거울에 쓰지 않는다")
         model.reconcile(settings: settings(.left, revision: 1), hasFullAccess: true)
         #expect(model.position == .right, "앱 번호가 그대로라 키보드 값이 남는다")
@@ -95,16 +95,16 @@ struct KeypadPositionModelTests {
 @Suite("자판 위치 — 툴바 「한 손 키보드」 순환 (14절 R1)")
 struct KeypadPositionCycleTests {
 
-    @Test("★ 왼쪽 → 오른쪽 → 가운데 → 왼쪽 — 누를 때마다 기억에 쓴다, 전체 접근이면 거울에도")
+    @Test("★ 넓은 화면: 왼쪽 → 오른쪽 → 가운데 → 왼쪽 — 누를 때마다 기억에 쓴다, 전체 접근이면 거울에도")
     func cyclesAndSaves() {
         let memory = CountingStore(), mirror = CountingStore()
         let model = KeypadPositionModel(memoryStore: memory, mirrorStore: mirror)
         model.reconcile(settings: settings(.left, revision: 3), hasFullAccess: true)
         let (memoryBase, mirrorBase) = (memory.saves.count, mirror.saves.count)
 
-        #expect(model.advance(hasFullAccess: true) == .right)
-        #expect(model.advance(hasFullAccess: true) == .middle)
-        #expect(model.advance(hasFullAccess: true) == .left)
+        #expect(model.advance(kind: .wideScreen, hasFullAccess: true) == .right)
+        #expect(model.advance(kind: .wideScreen, hasFullAccess: true) == .middle)
+        #expect(model.advance(kind: .wideScreen, hasFullAccess: true) == .left)
         #expect(model.position == .left)
         #expect(Array(memory.saves.dropFirst(memoryBase)) == [
             KeypadPositionMemory(seenRevision: 3, position: .right),
@@ -114,12 +114,44 @@ struct KeypadPositionCycleTests {
         #expect(mirror.saves.count == mirrorBase + 3)
     }
 
+    @Test("★ 아이폰 세로: 왼쪽 → 오른쪽 → 왼쪽 — 가운데를 건너뛴다 (16절, 2026-12-13)")
+    func phoneCyclesWithoutMiddle() {
+        let memory = CountingStore()
+        let model = KeypadPositionModel(memoryStore: memory, mirrorStore: CountingStore())
+        model.reconcile(settings: settings(.left, revision: 3), hasFullAccess: false)
+        #expect(model.advance(kind: .phonePortrait, hasFullAccess: false) == .right)
+        #expect(model.advance(kind: .phonePortrait, hasFullAccess: false) == .left)
+        #expect(model.advance(kind: .phonePortrait, hasFullAccess: false) == .right)
+        #expect(!memory.saves.contains { $0.position == .middle })
+    }
+
+    @Test("★ 아이폰에 저장돼 있던 가운데·끔 — 누르면 왼쪽, 저장값은 누르기 전까지 그대로", arguments: [KeypadPosition.middle, .full])
+    func phoneStoredMiddleOrFullGoesLeft(start: KeypadPosition) {
+        let memory = CountingStore()
+        let model = KeypadPositionModel(memoryStore: memory, mirrorStore: CountingStore())
+        model.reconcile(settings: settings(start, revision: 1), hasFullAccess: false)
+        #expect(model.position == start, "읽을 때 이관하지 않는다")
+        #expect(memory.saves == [KeypadPositionMemory(seenRevision: 1, position: start)])
+        #expect(model.advance(kind: .phonePortrait, hasFullAccess: false) == .left)
+    }
+
+    @Test("★ 모델이 옮기는 곳 = 배치가 아이콘·힌트로 보이는 곳 — 화면 넷 × 저장값 넷",
+          arguments: [(402.0, 402.0), (820, 820), (375, 667), (820, 320)], KeypadPosition.allCases)
+    func advanceMatchesPlacementDestination(screen: (Double, Double), stored: KeypadPosition) {
+        let model = KeypadPositionModel(memoryStore: CountingStore(), mirrorStore: CountingStore())
+        model.reconcile(settings: settings(stored, revision: 1), hasFullAccess: false)
+        let placement = KeypadPlacementRule.placement(stored: model.position, widthLevel: .standard,
+                                                      screenShortSide: screen.0, viewWidth: screen.1)
+        guard placement.kind != .full else { return }   // 도구가 보이지 않는 화면
+        #expect(model.advance(kind: placement.kind, hasFullAccess: false) == placement.toolDestination)
+    }
+
     @Test("★ 전체 접근 없음 — 거울은 건드리지 않고 기억만 쓴다")
     func cycleWithoutFullAccess() {
         let memory = CountingStore(), mirror = CountingStore()
         let model = KeypadPositionModel(memoryStore: memory, mirrorStore: mirror)
         model.reconcile(settings: settings(.full, revision: 1), hasFullAccess: false)
-        #expect(model.advance(hasFullAccess: false) == .left, "끔에서는 왼쪽으로 시작한다")
+        #expect(model.advance(kind: .wideScreen, hasFullAccess: false) == .left, "끔에서는 왼쪽으로 시작한다")
         #expect(memory.saves.last == KeypadPositionMemory(seenRevision: 1, position: .left))
         #expect(mirror.saves.isEmpty)
         #expect(mirror.loads == 0)
@@ -129,7 +161,7 @@ struct KeypadPositionCycleTests {
     func appChoiceAfterCycleWins() {
         let model = KeypadPositionModel(memoryStore: CountingStore(), mirrorStore: CountingStore())
         model.reconcile(settings: settings(.left, revision: 1), hasFullAccess: false)
-        _ = model.advance(hasFullAccess: false)
+        _ = model.advance(kind: .wideScreen, hasFullAccess: false)
         #expect(model.position == .right)
         model.reconcile(settings: settings(.left, revision: 2), hasFullAccess: false)
         #expect(model.position == .left)

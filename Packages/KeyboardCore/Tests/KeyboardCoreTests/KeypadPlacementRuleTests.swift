@@ -59,7 +59,7 @@ struct KeypadPlacementRuleTests {
         #expect(placement.kind == screen.kind)
     }
 
-    @Test("★ 가운데 — 넓은 화면은 한쪽과 같은 폭을 가운데에, 아이폰 세로는 넓게, 못 쓰는 화면은 끔 (14절 R2)",
+    @Test("★ 가운데 — 넓은 화면은 한쪽과 같은 폭을 가운데에, 아이폰 세로는 끔으로 보이고 넓게, 못 쓰는 화면은 끔 (14절 R2·16절)",
           arguments: Self.screens)
     func middleChoice(screen: PlacementCase) {
         let placement = KeypadPlacementRule.placement(stored: .middle, widthLevel: .standard,
@@ -70,7 +70,7 @@ struct KeypadPlacementRuleTests {
             #expect(placement.position == .middle)
             #expect(placement.keypadWidth == screen.keypadWidth)
         case .phonePortrait:
-            #expect(placement.position == .middle, "고른 값은 남긴다 — 툴바 아이콘·VoiceOver 값이 본다")
+            #expect(placement.position == .full, "아이폰 세로의 가운데는 끔으로 보인다 — VoiceOver 값·아이콘이 이 값을 본다(16절)")
             #expect(placement.keypadWidth == nil, "그림은 끔과 같다(넓게)")
         case .full:
             #expect(placement.position == .full)
@@ -82,10 +82,63 @@ struct KeypadPlacementRuleTests {
           arguments: Self.screens, KeypadPosition.allCases)
     func widthIffCompact(screen: PlacementCase, stored: KeypadPosition) {
         let placement = KeypadPlacementRule.placement(stored: stored, widthLevel: .standard, screenShortSide: screen.shortSide, viewWidth: screen.viewWidth)
-        let compact = placement.position == .left || placement.position == .right
-            || (placement.position == .middle && placement.kind == .wideScreen)
+        let compact = placement.position == .left || placement.position == .right || placement.position == .middle
         #expect((placement.keypadWidth != nil) == compact)
         #expect(placement.isCompact == compact)
+    }
+
+    // MARK: 가운데를 고를 수 있는 화면 (16절, 2026-12-13)
+
+    @Test("★ 가운데를 고를 수 있는 화면은 넓은 화면뿐이다 — 판정 한 곳(`Kind.offersMiddle`)")
+    func offersMiddleOnlyOnWideScreen() {
+        #expect(KeypadPlacement.Kind.wideScreen.offersMiddle)
+        #expect(!KeypadPlacement.Kind.phonePortrait.offersMiddle)
+        #expect(!KeypadPlacement.Kind.full.offersMiddle)
+    }
+
+    @Test("★ 불변식 — 배치의 위치가 가운데면 그 화면은 가운데를 고를 수 있다(가운데가 넓게 그려지는 화면엔 가운데가 없다)",
+          arguments: Self.screens, KeypadPosition.allCases)
+    func middleOnlyWhereOffered(screen: PlacementCase, stored: KeypadPosition) {
+        let placement = KeypadPlacementRule.placement(stored: stored, widthLevel: .standard,
+                                                      screenShortSide: screen.shortSide, viewWidth: screen.viewWidth)
+        if placement.position == .middle { #expect(placement.kind.offersMiddle) }
+        #expect(placement.toolDestination != .full, "순환은 끔으로 가지 않는다")
+        if !placement.kind.offersMiddle { #expect(placement.toolDestination != .middle) }
+    }
+
+    @Test("★ 설정 앱 판정은 키보드 판정의 필요조건 — 키보드가 가운데를 내는 화면이면 설정 앱(화면 짧은 변만)도 가운데를 보인다",
+          arguments: Self.screens)
+    func settingsMiddleFollowsKeyboard(screen: PlacementCase) {
+        let placement = KeypadPlacementRule.placement(stored: .middle, widthLevel: .standard,
+                                                      screenShortSide: screen.shortSide, viewWidth: screen.viewWidth)
+        guard placement.kind.offersMiddle else { return }
+        #expect(screen.shortSide.map(KeypadPosition.offersMiddle(screenShortSide:)) == true)
+    }
+
+    @Test("설정 앱 판정 표 — 일반 폰·접은 듀오는 가운데 없음, 펼친 듀오·아이패드는 있음(Split View·플로팅으로 키보드만 좁아도 화면 기준이라 있음)")
+    func settingsMiddleByScreen() {
+        let expected: [String: Bool] = [
+            "아이폰 SE 세로 375": false, "Pro Max 가로 956 — 짧은 변이 거른다": false, "듀오 접힘 466": false,
+            "듀오 펼침 세로(뷰 669)": true, "아이패드 mini 세로 744": true,
+            "아이패드 Split View 좁은 창 375 — 뷰 폭이 거른다": true, "아이패드 플로팅 키보드 320 — 뷰 폭이 거른다": true
+        ]
+        for screen in Self.screens {
+            guard let want = expected[screen.name], let shortSide = screen.shortSide else { continue }
+            #expect(KeypadPosition.offersMiddle(screenShortSide: shortSide) == want, "\(screen.name)")
+        }
+        #expect(Set(expected.keys).isSubset(of: Set(Self.screens.map(\.name))), "표 이름이 바뀌면 이 시험도 고친다")
+        #expect(KeypadPlacementRule.wideScreenMinimumWidth == KeypadPosition.wideScreenMinimumWidth, "기준 수는 한 곳에서 온다")
+    }
+
+    @Test("★ 도구가 갈 위치 — 넓은 화면은 왼쪽 → 오른쪽 → 가운데 → 왼쪽, 아이폰 세로는 왼쪽 ↔ 오른쪽(저장된 가운데·끔은 왼쪽)",
+          arguments: KeypadPosition.allCases)
+    func toolDestination(stored: KeypadPosition) {
+        let wide = KeypadPlacementRule.placement(stored: stored, widthLevel: .standard, screenShortSide: 820, viewWidth: 820)
+        let phone = KeypadPlacementRule.placement(stored: stored, widthLevel: .standard, screenShortSide: 402, viewWidth: 402)
+        let expectedWide: [KeypadPosition: KeypadPosition] = [.full: .left, .left: .right, .right: .middle, .middle: .left]
+        let expectedPhone: [KeypadPosition: KeypadPosition] = [.full: .left, .left: .right, .right: .left, .middle: .left]
+        #expect(wide.toolDestination == expectedWide[stored])
+        #expect(phone.toolDestination == expectedPhone[stored])
     }
 
     // MARK: 경계

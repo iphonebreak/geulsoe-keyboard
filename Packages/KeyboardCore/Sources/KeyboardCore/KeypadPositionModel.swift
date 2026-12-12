@@ -41,12 +41,15 @@ public final class KeypadPositionModel {
         return moved
     }
 
-    /// 툴바 「한 손 키보드」 도구를 눌렀다 — 기억한 값에서 다음 위치로(왼쪽 → 오른쪽 → 가운데 → 왼쪽, 끔이면 왼쪽 — 14절 R1).
+    /// 툴바 「한 손 키보드」 도구를 눌렀다 — 기억한 값에서 다음 위치로(14절 R1, 16절 2026-12-13 개정).
+    /// 넓은 화면은 왼쪽 → 오른쪽 → 가운데 → 왼쪽, 아이폰 세로는 왼쪽 ↔ 오른쪽. 끔·(아이폰에 저장된) 가운데면 왼쪽.
+    /// 가운데를 넣을지는 `kind.offersMiddle` 한 곳이 정한다 — 아이콘(`KeypadPlacement.toolDestination`)과 같은 식이다.
     /// 기억에는 늘, 거울에는 전체 접근일 때만 적는다.
+    /// - Parameter kind: 지금 화면 판정(`KeypadPlacement.kind`)
     /// - Returns: 옮긴 위치(늘 바뀐다 — 순환에 제자리가 없다)
     @discardableResult
-    public func advance(hasFullAccess: Bool) -> KeypadPosition {
-        let destination = position.cycled
+    public func advance(kind: KeypadPlacement.Kind, hasFullAccess: Bool) -> KeypadPosition {
+        let destination = position.cycled(includesMiddle: kind.offersMiddle)
         save(destination, hasFullAccess: hasFullAccess)
         return destination
     }

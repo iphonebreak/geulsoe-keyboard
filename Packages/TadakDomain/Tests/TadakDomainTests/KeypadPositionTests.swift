@@ -33,20 +33,70 @@ struct KeypadPositionValueTests {
         #expect(KeypadWidthLevel.allCases.map(\.displayName) == ["좁게", "보통", "넓게"])
     }
 
-    @Test("툴바 순환 — 왼쪽 → 오른쪽 → 가운데 → 왼쪽, 끔에서는 왼쪽 (14절 R1)")
-    func cycled() {
-        #expect(KeypadPosition.left.cycled == .right)
-        #expect(KeypadPosition.right.cycled == .middle)
-        #expect(KeypadPosition.middle.cycled == .left)
-        #expect(KeypadPosition.full.cycled == .left)
+    @Test("툴바 순환(가운데 있는 화면) — 왼쪽 → 오른쪽 → 가운데 → 왼쪽, 끔에서는 왼쪽 (14절 R1)")
+    func cycledWithMiddle() {
+        #expect(KeypadPosition.left.cycled(includesMiddle: true) == .right)
+        #expect(KeypadPosition.right.cycled(includesMiddle: true) == .middle)
+        #expect(KeypadPosition.middle.cycled(includesMiddle: true) == .left)
+        #expect(KeypadPosition.full.cycled(includesMiddle: true) == .left)
     }
 
-    @Test("순환은 끔으로 가지 않는다 — 세 번 누르면 제자리")
+    @Test("★ 툴바 순환(가운데 없는 화면 — 아이폰 세로) — 왼쪽 ↔ 오른쪽, 끔·저장된 가운데에서는 왼쪽 (2026-12-13)")
+    func cycledWithoutMiddle() {
+        #expect(KeypadPosition.left.cycled(includesMiddle: false) == .right)
+        #expect(KeypadPosition.right.cycled(includesMiddle: false) == .left)
+        #expect(KeypadPosition.middle.cycled(includesMiddle: false) == .left)
+        #expect(KeypadPosition.full.cycled(includesMiddle: false) == .left)
+    }
+
+    @Test("순환은 끔으로 가지 않는다 — 가운데 있는 화면은 세 번, 없는 화면은 두 번 누르면 제자리")
     func cycleNeverTurnsOff() {
         for start in [KeypadPosition.left, .right, .middle] {
-            #expect(start.cycled.cycled.cycled == start)
-            #expect(start.cycled != .full)
+            let next = start.cycled(includesMiddle: true)
+            #expect(next.cycled(includesMiddle: true).cycled(includesMiddle: true) == start)
+            #expect(next != .full)
         }
+        for start in [KeypadPosition.left, .right] {
+            #expect(start.cycled(includesMiddle: false).cycled(includesMiddle: false) == start)
+        }
+        for start in KeypadPosition.allCases {
+            #expect(start.cycled(includesMiddle: false) != .full)
+            #expect(start.cycled(includesMiddle: false) != .middle, "가운데 없는 화면은 가운데로 가지 않는다")
+        }
+    }
+
+    @Test("★ 가운데 없는 화면에서 저장된 가운데는 끔으로 보인다 — 다른 값·가운데 있는 화면은 그대로 (2026-12-13)")
+    func shownPosition() {
+        #expect(KeypadPosition.middle.shown(includesMiddle: false) == .full)
+        #expect(KeypadPosition.middle.shown(includesMiddle: true) == .middle)
+        for position in [KeypadPosition.full, .left, .right] {
+            #expect(position.shown(includesMiddle: false) == position)
+            #expect(position.shown(includesMiddle: true) == position)
+        }
+    }
+
+    @Test("★ 설정 앱 목록 — 가운데 있으면 끔·왼쪽·가운데·오른쪽, 없으면 끔·왼쪽·오른쪽 (2026-12-13)")
+    func settingsChoices() {
+        #expect(KeypadPosition.choices(includesMiddle: true) == [.full, .left, .middle, .right])
+        #expect(KeypadPosition.choices(includesMiddle: false) == [.full, .left, .right])
+        for includesMiddle in [true, false] {
+            for position in KeypadPosition.allCases {
+                #expect(KeypadPosition.choices(includesMiddle: includesMiddle)
+                    .contains(position.shown(includesMiddle: includesMiddle)), "보이는 값은 늘 목록에 있다 — 체크가 사라지지 않는다")
+            }
+        }
+    }
+
+    @Test("★ 설정 앱의 가운데 판정 — 화면 짧은 변 600pt 이상만(아이패드·펼친 듀오), 일반 폰·접은 듀오는 없다 (2026-12-13 이어서)",
+          arguments: [(320.0, false), (375, false), (402, false), (440, false), (466, false), (599.5, false),
+                      (600, true), (669, true), (744, true), (820, true), (1032, true)])
+    func settingsOffersMiddle(shortSide: Double, expected: Bool) {
+        #expect(KeypadPosition.offersMiddle(screenShortSide: shortSide) == expected)
+    }
+
+    @Test("넓은 화면 기준은 600pt — 이 수는 여기 하나다(KeyboardCore 배치 규칙이 이 값을 쓴다)")
+    func wideScreenMinimumWidth() {
+        #expect(KeypadPosition.wideScreenMinimumWidth == 600)
     }
 
     @Test("키보드 기억은 번호와 위치를 왕복한다")
@@ -250,5 +300,61 @@ struct KeypadWidthLevelTests {
         let decoded = try JSONDecoder().decode(KeyboardSettings.self, from: Data(json.utf8))
         #expect(decoded.keypadWidthLevel == .standard)
         #expect(decoded.numberRowEnabled == true)
+    }
+}
+
+@Suite("설정 앱 화면 짧은 변 알림 — 읽개가 언제 무엇을 알리나 (2026-12-13 읽개 고침)")
+struct ScreenShortSideReportTests {
+
+    @Test("짧은 변은 너비·높이 중 작은 쪽 — 회전해도 같다")
+    func shortSideIsMinimum() {
+        #expect(ScreenShortSideReport.shortSide(width: 1032, height: 744) == 744)
+        #expect(ScreenShortSideReport.shortSide(width: 744, height: 1032) == 744)
+        #expect(ScreenShortSideReport.shortSide(width: 375, height: 667) == 375)
+    }
+
+    @Test("처음 화면을 알면 알린다")
+    func firstKnownScreenReports() {
+        var report = ScreenShortSideReport()
+        #expect(report.next(screenWidth: 744, screenHeight: 1133) == 744)
+        #expect(report.lastReported == 744)
+    }
+
+    @Test("★ 창에서 떨어져 화면을 모르면 알리지 않는다 — 다른 읽개가 알린 값을 지우지 않는다")
+    func detachedNeverReports() {
+        var report = ScreenShortSideReport()
+        #expect(report.next(screenWidth: nil, screenHeight: nil) == nil, "처음부터 모르면 알릴 것 없음(초기값이 맡는다)")
+        #expect(report.next(screenWidth: 744, screenHeight: 1133) == 744)
+        #expect(report.next(screenWidth: nil, screenHeight: nil) == nil, "내비게이션 전환 뒤 창에서 떨어짐")
+        #expect(report.lastReported == 744, "떨어져도 기억은 그대로")
+        #expect(report.next(screenWidth: 744, screenHeight: 1133) == nil, "다시 붙어도 같은 화면이면 알리지 않는다")
+    }
+
+    @Test("같은 값은 다시 알리지 않고, 화면이 바뀌면(접기·펴기) 알린다")
+    func reportsOnlyChanges() {
+        var report = ScreenShortSideReport()
+        #expect(report.next(screenWidth: 951, screenHeight: 669) == 669)
+        #expect(report.next(screenWidth: 669, screenHeight: 951) == nil, "회전")
+        #expect(report.next(screenWidth: 466, screenHeight: 678) == 466, "접음")
+        #expect(report.next(screenWidth: nil, screenHeight: nil) == nil)
+        #expect(report.next(screenWidth: 951, screenHeight: 669) == 669, "떨어져 있는 동안 펼침 — 다시 붙을 때 새 값을 알린다")
+    }
+
+    @Test("★ 줄·목록 두 읽개가 상태 하나를 함께 쓸 때 — 넓은 화면에서 목록을 열고 돌아와도 상태는 넓은 화면 값만 받는다")
+    func twoReadersSharingState() {
+        var state: Double?
+        var row = ScreenShortSideReport()
+        var list = ScreenShortSideReport()
+        func apply(_ value: Double?) { if let value { state = value } }
+
+        apply(row.next(screenWidth: 1032, screenHeight: 744))      // 줄이 창에 붙음
+        apply(list.next(screenWidth: 1032, screenHeight: 744))     // 목록을 밀어 넣음(전환 시작)
+        apply(row.next(screenWidth: nil, screenHeight: nil))       // 전환 끝: 줄이 창에서 떨어짐
+        #expect(state == 744)
+        #expect(KeypadPosition.offersMiddle(screenShortSide: state ?? 0))
+
+        apply(row.next(screenWidth: 1032, screenHeight: 744))      // 돌아감: 줄이 다시 붙음
+        apply(list.next(screenWidth: nil, screenHeight: nil))      // 목록이 떨어짐 — 순서가 바뀌어도 같다
+        #expect(state == 744)
     }
 }
