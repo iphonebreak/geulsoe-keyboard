@@ -2,7 +2,7 @@ import Foundation
 import FirebaseAnalytics
 import TadakDomain
 
-/// 키보드 종료 흔적 전송 — **종료 흔적에서 Firebase를 만지는 유일한 파일**(보안 규칙 N21, PDR `docs/design-reviews/keyboard-crashlytics.md` 2-8).
+/// 키보드 종료 흔적 전송 — **종료 흔적에서 Firebase를 만지는 유일한 파일**(보안 규칙 N21, PDR `docs/v1.3.2/design-reviews/keyboard-crashlytics.md` 2-8).
 ///
 /// 하는 일은 하나다: 순수 계획(`ExitTraceDispatcher`)이 만든 이벤트를 `Analytics.logEvent`로 옮긴다.
 /// 이벤트 이름·파라미터 키는 `ExitTraceDispatcher`의 상수(`kb_exit_suspect`·`kb_exit_stats`), 값은 열거 `rawValue`·정수뿐이다 —

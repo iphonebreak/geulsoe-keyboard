@@ -11,7 +11,7 @@ import TadakDomain
 /// ```
 ///
 /// 지시서 `external-snippet-packs-u7-plan.md` 2절 ① 「핫패스」: **칩 없는 입력 0% 변화, 칩 있는 입력 +수십 µs 이내.**
-/// U7 전 숫자는 같은 시험을 U7 코드를 넣기 **전** 트리(HEAD `7a8629f`)에서 돌려 기록했다(보고서 `docs/release/impl-u7.md`) —
+/// U7 전 숫자는 같은 시험을 U7 코드를 넣기 **전** 트리(HEAD `7a8629f`)에서 돌려 기록했다(보고서 `docs/v1.3.0/release/impl-u7.md`) —
 /// 그래서 키 입력 시간 측정(`perKey`)은 **U7 전에도 있던 API만** 쓴다. filter는 **타입 이름**이어야 한다(`DateSnippetBenchmark` 주석과 같은 함정).
 /// `-c release`가 필수다.
 ///
@@ -104,7 +104,7 @@ struct SnippetCandidatesBenchmark {
     ]
 
     /// 단어 경계에 걸려 빠지는 입력(2026-10-08) — needle·틀·어휘가 끝에 맞았다가 앞 글자에 걸려 그 다음부터 다시 훑는다.
-    /// 칩 없음과 같은 자릿수여야 한다(보고서 `docs/release/impl-word-boundary.md`)
+    /// 칩 없음과 같은 자릿수여야 한다(보고서 `docs/v1.3.0/release/impl-word-boundary.md`)
     static let boundaryMissTails = ["팀장님께새해인사", "오늘은헌법 전문", "옛사자성어 12번", "그오늘 날짜"]
 
     /// 한 번 호출의 평균 µs — 7라운드 중 최소

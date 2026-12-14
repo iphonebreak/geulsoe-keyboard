@@ -8,7 +8,7 @@ import TadakDomain
 /// 예전 화면 탭은 테마 이름 + 색 동그라미 다섯 개가 전부였다. 실제로 어떤 키보드인지
 /// **고르기 전에는 알 수 없어서** 사용자가 고르고 → 키보드를 열어 보고 → 마음에 안 들면
 /// 다시 설정으로 돌아오는 왕복을 했다. 그 왕복을 없앤다.
-/// 설계: `docs/design-reviews/v1.1.0-plan-v3.md` 5절 (critique-B B3-1 반영본).
+/// 설계: `docs/v1.1.0/design-reviews/v1.1.0-plan-v3.md` 5절 (critique-B B3-1 반영본).
 ///
 /// ## ★ 구조 결정 — 왜 `MockKeyboardView` 를 안 쓰나
 ///

@@ -3,7 +3,7 @@ import Testing
 import HangulEngine
 @testable import KeyboardCore
 
-// ⌫ 길게 누르기 단어 단계 — `InputController` 박자 처리(PDR `docs/design-reviews/backspace-word-acceleration.md` 3-1·3-2·5절).
+// ⌫ 길게 누르기 단어 단계 — `InputController` 박자 처리(PDR `docs/v1.3.2/design-reviews/backspace-word-acceleration.md` 3-1·3-2·5절).
 //
 // 박자 순서는 KeyboardUI 시간표(1-1)가 정한다: 터치다운 ⌫ → 글자 박자 22회(0.5~2.18초) → 2.30초 읽기 전용 닻 → 2.6초부터 0.35초마다 단어 박자.
 // 여기서는 VC가 박자를 받아 부르는 순서 그대로 컨트롤러를 부른다. 문장은 전부 합성이다.

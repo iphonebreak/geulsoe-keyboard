@@ -4,7 +4,7 @@ import TadakDomain
 
 // 외부 채움글 1-c 3단계 문구 — 외부 채움글 절(2-B·2-C)·팩 상세(2-E·U1)·삭제 확인(2-F). 순서 화면(2-D·2-G)과 사전 안내(G3)는
 // R30에서 없앴다 — 순서는 목록에서 길게 눌러 끌어 바꾼다(`PackListReorderTests`).
-// 기준: 시안 `docs/design/external-snippet-packs/index.html` 2절·U1 컷의 화면 글자(**글자 그대로** 옮겼다), 계획서 4-2·4-3절.
+// 기준: 시안 `docs/v1.3.0/design/external-snippet-packs/index.html` 2절·U1 컷의 화면 글자(**글자 그대로** 옮겼다), 계획서 4-2·4-3절.
 // 이름은 사용자가 정한다 — 조사는 받침을 따른다. 한도 숫자 검사는 `PackChangeNoticeTests`의 `stage1To3Copy`가, U6·금칙어·xlsx 검사는
 // `PackCopyLintTests`(6단계 — 한 곳)가 이 목록(`stage3Copy`)까지 돈다.
 

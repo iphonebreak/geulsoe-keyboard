@@ -6,7 +6,7 @@ import TadakData
 
 // 백로그 14 (가) 키보드 비정상 종료 흔적 — 조립 지점의 플랫폼 쪽(환경·메모리 표본기·메모리 압박 이벤트).
 // 판정·기록은 KeyboardCore `ExitTraceRecorder`가 하고, `KeyboardViewController`는 생명주기 지점에서 부르기만 한다.
-// PDR `docs/design-reviews/keyboard-crashlytics.md` 2-3·8-2, 보안 규칙 N21. 로그(os_log 포함)·파일·네트워크 없음 —
+// PDR `docs/v1.3.2/design-reviews/keyboard-crashlytics.md` 2-3·8-2, 보안 규칙 N21. 로그(os_log 포함)·파일·네트워크 없음 —
 // `import os`는 `os_proc_available_memory` 하나 때문이다.
 //
 // `os_proc_available_memory`는 필수 사유 API 다섯 범주(디스크 공간·부팅 시간·파일 시각·활성 키보드·UserDefaults) 어디에도

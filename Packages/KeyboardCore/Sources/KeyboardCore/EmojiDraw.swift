@@ -1,5 +1,5 @@
 /// 이모지 칩 뽑기 — **단어를 다 친 순간 한 번 뽑고, 칩이 떠 있는 동안 고정, 다시 치면 새로 뽑는다**
-/// (PDR `docs/design-reviews/emoji-word-suggestion.md` 확정 결정 D9).
+/// (PDR `docs/v1.3.0/design-reviews/emoji-word-suggestion.md` 확정 결정 D9).
 ///
 /// **사용자 편집**(키 입력·후보 탭) 뒤 재계산마다 지금 단어와 그 묶음(`EmojiCandidateResolver.candidates(for:)`)으로
 /// `emoji(for:from:)`를 부른다 — **단어가 없거나 묶음이 비어도 부른다.** 그래야 「다른 단어가 됐다가(또는

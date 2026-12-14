@@ -1,7 +1,7 @@
 import TadakDomain
 
 /// 지금 치는 단어의 이모지 **후보 묶음** — 추천단어 줄 이모지 칩(`[🚗 자동차]`·`[🚗]`)은 이 묶음에서
-/// `EmojiDraw`가 하나를 뽑아 싣는다 (PDR `docs/design-reviews/emoji-word-suggestion.md` 확정 결정 D9·D10).
+/// `EmojiDraw`가 하나를 뽑아 싣는다 (PDR `docs/v1.3.0/design-reviews/emoji-word-suggestion.md` 확정 결정 D9·D10).
 ///
 /// 묶음 = **CLDR 후보 전부 ∪ 손질 목록 값**, `override ""`(막기)면 빈 묶음 — 규칙 자체는
 /// `EmojiCuration.candidates(for:annotation:)`(TadakDomain)에 있다. 그래야 TadakData 테스트가 실제

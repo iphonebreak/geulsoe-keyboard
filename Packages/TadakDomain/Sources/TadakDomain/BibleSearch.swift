@@ -1,7 +1,7 @@
 /// 성경 **본문 검색**의 도메인 경계 — 주소만 오간다.
 ///
-/// 설계: `docs/design-reviews/v1.1.0-plan-v5.md` 3절, 실측 근거는
-/// `docs/design-reviews/v1.1.0-round2-findings.md` A·B절.
+/// 설계: `docs/v1.1.0/design-reviews/v1.1.0-plan-v5.md` 3절, 실측 근거는
+/// `docs/v1.1.0/design-reviews/v1.1.0-round2-findings.md` A·B절.
 
 /// 검색이 찾아낸 절 **하나의 주소**. 책 번호는 개역한글 66권 순서(1=창세기 … 66=요한계시록)로
 /// `BibleVerseRepository`와 같다.

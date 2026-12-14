@@ -8,7 +8,7 @@ import KeyboardCore
 ///
 /// 옛 시험은 칸 폭을 `(375 − 2) / 3 − 12`로 잡았다 — 툴바 `HStack`의 간격 10pt × 5, 좌우 여백 10pt × 2, ✕ 30pt가 빠져
 /// 칸마다 약 33pt를 넓게 봤고, 그래서 「393pt 이상은 줄지 않는다」는 틀린 결론이 났다. 실기(iPhone 15 Pro, 393pt) 스크린숏
-/// `docs/release/device-v131-2/c12-communic-truncated.png`(3배) 픽셀로 잰 구분선은 117pt·235pt, 칩 글자 칸은 85pt다.
+/// `docs/v1.3.1/release/device-v131-2/c12-communic-truncated.png`(3배) 픽셀로 잰 구분선은 117pt·235pt, 칩 글자 칸은 85pt다.
 /// 여기서는 계산이 아니라 **툴바를 실제로 그려**(`ImageRenderer`, 3배) 구분선 자리와 말줄임 여부를 픽셀로 본다.
 ///
 /// **한계:** macOS에서 SwiftUI가 그린 그림이다. 다만 옛 레이아웃을 같은 방식으로 그리면 실기 스크린숏과 칩 글자 경계가

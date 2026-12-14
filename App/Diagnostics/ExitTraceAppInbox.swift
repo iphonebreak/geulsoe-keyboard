@@ -7,7 +7,7 @@ import TadakData
 /// **Firebase를 import하지 않는다** — App Group 저장소를 만지는 파일이라 `telemetry-gate.sh` 검사 B가 Firebase 동거를 막는다.
 /// 이벤트를 실제로 보내는 일은 `send`로 받은 리포터(`KeyboardExitReporter`, Firebase를 만지는 유일한 파일)만 한다.
 ///
-/// 단일 작성자(PDR `docs/design-reviews/keyboard-crashlytics.md` 2-8·6-9 덧붙임): 앱이 **쓰는** 키는 `exitTrace.ack` 하나다.
+/// 단일 작성자(PDR `docs/v1.3.2/design-reviews/keyboard-crashlytics.md` 2-8·6-9 덧붙임): 앱이 **쓰는** 키는 `exitTrace.ack` 하나다.
 /// 칸은 키보드만 만들고, 앱은 처리한 칸·30일 지난 칸의 키를 **지우기만** 한다(`ExitTraceOutboxRepository.removeHandled`) —
 /// 전체 접근을 꺼서 키보드가 못 지우는 동안에도 기기 안 보관이 「만들어진 뒤 30일」을 넘지 않게.
 struct ExitTraceAppInbox: ExitTraceAckWriting {

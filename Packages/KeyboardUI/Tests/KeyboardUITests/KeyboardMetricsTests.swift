@@ -114,15 +114,15 @@ struct KeyboardMetricsTests {
     @Test("아이패드 가로에서는 도구 행이 상한에 걸려 가운데로 모인다")
     func toolRowClampedOnWideKeyboard() {
         let available: CGFloat = 894 - 20   // 자판 폭 안의 툴바 가용 폭
-        // ★ 6칸에서도 상한이 걸려야 한다 — 6칸 상한은 650pt로 가용 874pt보다 작다
-        for count in [4, 5, 6] {
+        // ★ 7칸(v1.5.0 한 손 키보드 도구)에서도 상한이 걸려야 한다 — 7칸 상한은 760pt로 가용 874pt보다 작다
+        for count in [4, 5, 6, 7] {
             let cap = KeyboardMetrics.toolRowMaxWidth(count: count)
             #expect(cap < available, "도구 \(count)개 상한 \(cap)pt가 가용 \(available)pt보다 작아야 한다")
         }
         // 도구 5개일 때 버튼 중심 간격 = 버튼 폭 + 간격 = 110pt (수정 전 178pt)
         #expect(KeyboardMetrics.maxToolButtonWidth + KeyboardMetrics.toolButtonSpacing == 110)
-        // ★ 기본 도구 수가 바뀌면 위 [4,5,6] 범위도 다시 봐야 한다 — 그 전제를 여기서 잠근다
-        #expect(ToolbarTool.allCases.count == 6, "도구 수가 바뀌었다 — 이 파일의 count 범위를 갱신하라")
+        // ★ 기본 도구 수가 바뀌면 위 [4,5,6,7] 범위도 다시 봐야 한다 — 그 전제를 여기서 잠근다
+        #expect(ToolbarTool.allCases.count == 7, "도구 수가 바뀌었다 — 이 파일의 count 범위를 갱신하라")
     }
 
     /// 조립 지점은 배열에서 곧바로 상한을 얻는다. 배열 → 열 수 → 상한 경로가 이어지는지 본다.
@@ -134,6 +134,87 @@ struct KeyboardMetricsTests {
         #expect(cheonjiin < danmoeum)
         #expect(danmoeum < dubeolsik)
         #expect(abs(dubeolsik - 900) < 0.5)
+    }
+}
+
+/// 자판 영역 폭 — 아이패드 꽉 채우기(v1.5.0 A1·A2, PDR `wide-screen-keypad.md` 4-1).
+/// 조립 지점의 높이 계산(`keyboardBaseHeight`)과 화면(`KeyboardRootView`)이 **같은 함수**를 본다.
+@Suite("자판 영역 폭 — 꽉 채우기")
+struct AreaWidthTests {
+
+    /// 배열에서 나오는 기준 열 수 전부 — 숫자 패드 3·천지인 4·키패드형 7·단모음 8·10열.
+    static let allUnits: [Double] = [3, 4, 7, 8, 10]
+    /// 아이폰 폭(SE 1세대 대비 320 ~ 프로 맥스 440).
+    static let phoneWidths: [CGFloat] = [320, 375, 393, 402, 440]
+    /// 아이패드·듀오 폭(mini 세로 744 ~ 13인치 가로 1376).
+    static let wideWidths: [CGFloat] = [744, 800, 820, 1133, 1180, 1376]
+
+    @Test("꽉 채우기가 꺼져 있으면 지금 폭 상한과 같다 (아이폰·듀오 무회귀)")
+    func notFillingKeepsCurrentCap() {
+        for units in Self.allUnits {
+            for width in Self.phoneWidths + Self.wideWidths {
+                let expected = min(width, KeyboardMetrics.contentMaxWidth(units: units))
+                #expect(KeyboardMetrics.areaWidth(viewWidth: width, units: units, fills: false) == expected,
+                        "\(units)열 \(width)pt")
+            }
+            #expect(KeyboardMetrics.areaMaxWidth(units: units, fills: false)
+                    == KeyboardMetrics.contentMaxWidth(units: units))
+        }
+    }
+
+    /// 꽉 채우는 배열의 기준 열 수 — 숫자 패드(3)만 빠진다(N4, 2026-11-26 사장님 결정 「애플과 같은 방향」).
+    static let fillingUnits: [Double] = [4, 7, 8, 10]
+
+    @Test("꽉 채우면 뷰 폭 전체다 (천지인·키패드형·단모음·10열 — A2)")
+    func fillingUsesWholeWidth() {
+        for units in Self.fillingUnits {
+            for width in Self.wideWidths {
+                #expect(KeyboardMetrics.areaWidth(viewWidth: width, units: units, fills: true) == width,
+                        "\(units)열 \(width)pt")
+            }
+            #expect(KeyboardMetrics.areaMaxWidth(units: units, fills: true) == .infinity)
+        }
+    }
+
+    @Test("숫자 패드(3열)는 꽉 채우기를 켜도 지금 상한 그대로 가운데다 — 13인치 가로 6:1 키 방지(N4)",
+          arguments: [744, 820, 1180, 1376] as [CGFloat])
+    func numberPadKeepsCap(width: CGFloat) {
+        let cap = KeyboardMetrics.contentMaxWidth(units: 3)
+        #expect(KeyboardMetrics.areaMaxWidth(units: 3, fills: true) == cap)
+        #expect(KeyboardMetrics.areaWidth(viewWidth: width, units: 3, fills: true) == min(width, cap))
+        #expect(abs(cap - 587) < 1, "1.4.0과 같은 폭(약 587pt)")
+    }
+
+    @Test("자동 숫자 패드 세 종류만 꽉 채우기에서 빠지고, 다른 배열은 전부 꽉 채운다")
+    func onlyNumberPadIsExcluded() {
+        for kind in [NumberPadKind.plain, .decimal, .phone] {
+            let layout = LayoutDefinition.numberPad(kind)
+            #expect(KeyboardMetrics.areaWidth(viewWidth: 1376, layout: layout, fills: true)
+                    == KeyboardMetrics.contentMaxWidth(for: layout), "\(kind)")
+        }
+        let filling: [LayoutDefinition] = [.dubeolsik, .qwerty, .cheonjiin, .danmoeum, .symbols, .symbolsAlternate]
+            + LayoutDefinition.keypadPages
+        for layout in filling {
+            #expect(KeyboardMetrics.areaWidth(viewWidth: 1376, layout: layout, fills: true) == 1376,
+                    "\(layout.referenceUnits)열")
+        }
+    }
+
+    @Test("아이폰 폭에서는 꽉 채우기를 켜도 폭이 같다 — 어떤 상한에도 걸리지 않으므로")
+    func phoneWidthIsUnaffected() {
+        for units in Self.allUnits {
+            for width in Self.phoneWidths {
+                #expect(KeyboardMetrics.areaWidth(viewWidth: width, units: units, fills: true)
+                        == KeyboardMetrics.areaWidth(viewWidth: width, units: units, fills: false))
+            }
+        }
+    }
+
+    @Test("배열에서 곧바로 낸다 — 아이패드 가로 1180에서 두벌식이 894에 잘리지 않는다")
+    func fromLayout() {
+        #expect(abs(KeyboardMetrics.areaWidth(viewWidth: 1180, layout: .dubeolsik, fills: false) - 900) < 0.5)
+        #expect(KeyboardMetrics.areaWidth(viewWidth: 1180, layout: .dubeolsik, fills: true) == 1180)
+        #expect(KeyboardMetrics.areaWidth(viewWidth: 820, layout: .cheonjiin, fills: true) == 820)
     }
 }
 

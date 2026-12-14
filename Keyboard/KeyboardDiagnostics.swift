@@ -8,7 +8,7 @@ import KeyboardCore
 // 로그·사용자 키·사용자 ID·non-fatal 기록 API는 쓰지 않는다 — `.claude/hooks/telemetry-gate.sh` 검사 C가 이 파일의 SDK 토큰을
 // 허용된 모양(아래 `perform`의 세 줄 + `FirebaseOptions` 읽기)만 남기고 막는다. SDK 인스턴스를 변수에 담지 않는다.
 // 언제 무엇을 부르는지는 KeyboardCore `KeyboardCrashReportGate`가 정하고(`action.sdkCalls` — 순서까지 시험으로 고정), 이 파일은 옮길 뿐이다.
-// PDR `docs/design-reviews/keyboard-crashlytics.md` 4-2·5-2·6-8, 구현 보고 `docs/release/impl-v132b-keyboard-crashlytics.md`.
+// PDR `docs/v1.3.2/design-reviews/keyboard-crashlytics.md` 4-2·5-2·6-8, 구현 보고 `docs/v1.3.2/release/impl-v132b-keyboard-crashlytics.md`.
 //
 // 설정 파일은 **설정 앱과 같은 `GoogleService-Info.plist`**다(사장님 결정 2026-10-26 — 키보드용 Firebase 앱을 따로 두지 않는다).
 // `project.yml`이 같은 파일을 키보드 번들 리소스로도 넣는다. SDK는 익스텐션이 앱의 옵션을 쓰는 경우를 번들 ID 접두로 맞춰 보고,

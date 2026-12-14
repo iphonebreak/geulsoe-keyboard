@@ -1,6 +1,6 @@
 {
   "generator": "tools/gspack/make_vectors.py",
-  "spec": "docs/design-reviews/external-snippet-packs.md 12-11",
+  "spec": "docs/v1.3.0/design-reviews/external-snippet-packs.md 12-11",
   "note": "비밀번호는 시험 전용 값이다. expect: ok | M1~M5. stage: parse(KDF 전 거부) | open(KDF 1회)",
   "vectors": [
     {"id": "V00", "case": "12-6 작동 예시(600,000)", "file": "v00-worked-example.gspack", "password_utf8_hex": "ec8398ed948cebb984ebb080ebb288ed98b82d32303236", "expect": "ok", "stage": "open", "aad_hex": "0000000c6765756c736f652d7061636b0001000000086373762d757466380000001970626b6466322d7368613235362b6165732d3235362d67636d000927c000000010ecb0acec86a1eab08020ec8398ed948c00000000", "iterations": 600000, "text_sha256": "a72ab865cdee9906a9b1aa98f5b667ed5a1276a81aaf142530da4dc0aaf2c178", "text_utf8_bytes": 51},

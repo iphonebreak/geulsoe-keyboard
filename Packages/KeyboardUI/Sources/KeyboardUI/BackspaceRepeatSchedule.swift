@@ -1,6 +1,6 @@
 import KeyboardCore
 
-/// ⌫ 길게 누르기 박자 시간표(PDR `docs/design-reviews/backspace-word-acceleration.md` 1-1).
+/// ⌫ 길게 누르기 박자 시간표(PDR `docs/v1.3.2/design-reviews/backspace-word-acceleration.md` 1-1).
 ///
 /// 터치다운(누를 때 1회는 키캡이 따로 낸다) → 0.5초부터 80ms 글자 박자 → **2.25초 뒤로는 글자 박자 없음**(마지막 2.18초)
 /// → 2.30초 읽기 전용 닻 → 2.6초부터 0.35초마다 단어 박자. 단어 단계 비허용(secure·VoiceOver·스위치 제어)이면 글자 박자만 이어 간다.

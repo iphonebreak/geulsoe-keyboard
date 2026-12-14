@@ -19,6 +19,10 @@ public final class KeyboardViewState {
     public var keyboardHeight: CGFloat
     public var showsKeyPreview: Bool
     public var needsInputModeSwitchKey: Bool
+    /// 자판 영역(툴바·패널·자판)을 뷰 폭 끝까지 채울지 — 조립 지점이 **아이패드에서만** 켠다(v1.5.0 A1).
+    /// 끄면 열 수에서 낸 폭 상한(`KeyboardMetrics.contentMaxWidth`)에서 잘리고 가운데 정렬된다(아이폰 가로·듀오).
+    /// 조립 지점의 높이 계산이 같은 값으로 폭을 되짚는다(`KeyboardMetrics.areaWidth`).
+    public var fillsAvailableWidth: Bool
     /// 툴바에 띄울 채움글 후보. 단축어 근처에서만 nil↔값이 바뀌고
     /// 구독자는 툴바뿐이라 키캡 뷰 리빌드를 일으키지 않는다 (성능 규율 유지).
     public var snippetSuggestion: SnippetSuggestion?
@@ -32,17 +36,37 @@ public final class KeyboardViewState {
     /// 일반 칩은 보이는 것(잘린 미리보기)과 넣는 것(원문 전체)이 다르다. 그 둘을 문자열 하나로는
     /// 표현할 수 없어 값 타입으로 올렸다 (`KeyboardCore.PasteSuggestion`).
     public var pasteSuggestion: PasteSuggestion?
-    /// 툴바 도구 행에 보일 도구들 — 조립 지점이 설정(disabledTools)·권한(FA) 필터 후 넣는다.
+    /// 툴바 도구 행의 **페이지들** — 조립 지점이 `KeyboardSettings.toolPages`(칸 배치 + 설정·권한 판정으로 접기)로 넣는다.
+    /// 페이지마다 **6칸 고정**(nil = 빈칸, 네이버식 고정 칸 — 2026-12-07 사장님 결정). 보이는 도구가 있는 페이지만 담긴다(0·1·2개).
+    /// 둘이면 옆으로 넘기는 행과 다른 페이지 쪽 가장자리 그림자를 그린다(v1.5.0, PDR `toolbar-pages.md`).
     /// 후보(칩·추천단어)가 하나라도 있으면 후보가 우선한다 (PDR toolbar-tools).
-    public var visibleTools: [ToolbarTool]
+    public var toolPages: [[ToolbarTool?]]
+    /// 툴바 도구 행이 두 페이지일 때 **지금 보이는 페이지**(0 = 1페이지). 넘김 행이 손을 뗄 때 고치고, 그리는 쪽은 이 번호만 본다
+    /// (범위 밖이면 마지막 페이지로 본다 — `ToolPageSwipe.clamped`).
+    ///
+    /// - 키보드가 뜰 때 조립 지점이 0으로 되돌린다(`viewWillAppear` — 사장님 결정 2026-12-04 「항상 1페이지」).
+    /// - 후보(추천단어·칩)가 도구 행을 가렸다 비켜도 **그대로**다(사장님 결정 2026-12-04 「보던 페이지 유지」) — 그래서 넘김 행의
+    ///   `@State`가 아니라 여기 둔다. 행이 새로 만들어져도 이 번호로 그린다.
+    /// - 행 안에 스크롤 위치 같은 숨은 상태가 없다 — 컨트롤러·이 상태는 뜰 때마다 새로 만들어지지만 SwiftUI 호스트는 재사용되는데,
+    ///   예전 판(시스템 스크롤 뷰 + `.id` 토큰)은 그 사이에서 2페이지가 남았다(시뮬레이터 실측 2026-12-04, PDR 「키보드 표시 규칙」).
+    public var toolPage: Int
     /// 자판 대신 이모지 그리드를 보여줄지.
     public var showsEmojiPanel: Bool
+    /// 도구 줄 이모지 배지(`[😊 20]`, v1.5.0)에 띄울 개수 — **nil이면 배지 없음**(평소 이모지 도구 버튼).
+    /// 조립 지점이 추천 막대를 다시 낼 때마다 넣는다. 뷰는 도구 줄의 이모지 도구 자리에서만 그린다(추천단어 줄에는 없다)
+    public var emojiBadgeCount: Int?
+    /// 배지로 연 이모지 그리드의 '추천' 탭 — 조립 지점이 **열 때 한 번** 넣는다. 비어 있으면 탭이 없다
+    public var recommendedEmojis: [String]
     /// 이모지 그리드의 최근 사용 — 조립 지점이 **키보드 전용 컨테이너**에서 읽어 넣는다(v1.2.0 ⑤).
     public var recentEmojis: [String]
     /// 설정 「최근 사용 이모지 기억」 — 꺼져 있으면 최근 탭이 빈 이유를 다르게 말한다.
     public var recentEmojisEnabled: Bool
     /// 자판 대신 클립보드 기록 패널을 보여줄지.
     public var showsClipboardPanel: Bool
+    /// 열린 클립보드 판에 **무엇을** 그리나 — 기록 판·전체 접근 안내 판(2026-12-09). `showsClipboardPanel`이 참일 때만 뜻이 있다.
+    /// 조립 지점이 열 때마다 정한다(기록 판을 여는 `openClipboardPanel`은 `.history`, 안내 판을 여는 쪽은 `.fullAccessRequired`).
+    /// 값 하나라 두 판이 동시에 켜질 수 없다(`bibleSearchPanelContent`와 같은 이유).
+    public var clipboardPanelKind: ClipboardPanelKind = .history
     /// 클립보드 기록 (최근순) — 조립 지점이 App Group에서 읽어 넣는다.
     public var clipboardEntries: [String]
     /// 기록 설정이 켜져 있는지 — 패널 빈 상태 안내 문구 분기용.
@@ -60,6 +84,10 @@ public final class KeyboardViewState {
     public var bibleMatchCount: Int?
     /// 자판 대신 성경 검색 패널을 보여줄지.
     public var showsBibleSearchPanel: Bool
+    /// 열린 구절 판에 **무엇을** 그리나 — 결과 판·단어 없음 판(2026-12-07)·꺼짐 판(2026-12-08). `showsBibleSearchPanel`이 참일 때만 뜻이 있다.
+    /// 조립 지점이 열 때 정하고 판을 닫을 때(`closeBibleSearchPanel`) `.results`로 되돌린다 — 열린 동안은 바꾸지 않는다(얼림).
+    /// 플래그 둘(단어 없음·꺼짐)이 아니라 값 하나인 이유: 두 안내 판이 동시에 켜지는 뜻 없는 상태를 만들 수 없게.
+    public var bibleSearchPanelContent: BibleSearchPanelContent = .results
     /// 패널 머리 칩에 보이는 검색어 — 캐스케이드가 실제로 맞춘 구절이다.
     public var bibleSearchQuery: String
     /// 패널에 그릴 결과 행들 (랭킹 순). 조립 지점이 본문을 읽어 미리보기까지 만들어 넣는다.
@@ -73,6 +101,21 @@ public final class KeyboardViewState {
     /// (칩은 개수만 들고 본문은 들지 않는다 — 10-6 ① · ⑧ 메모리). 첫 행 = 칩 후보(순서 계약).
     public var snippetCandidates: [SnippetCandidate]
 
+    // MARK: - 이모지 칩 고르기 (v1.5.0 — 칩 길게 누르기, PDR `emoji-chip-alternatives.md`)
+
+    /// 자판 대신 이모지 고르는 패널 — nil이면 닫힘. 조립 지점이 **열 때 한 번** 만들어 넣고 닫으면 비운다.
+    /// 다른 패널과 동시에 켜지 않는다(조립 지점이 닫고 연다)
+    public var emojiAlternatives: EmojiAlternativesPanel?
+
+    // MARK: - 자판 위치 (v1.5.0 W·P)
+
+    /// 키패드를 어디에 그릴지 — 조립 지점이 `KeypadPlacementRule`(화면 판정)과 기억한 위치로 정해 넣는다.
+    /// `keypadWidth`가 있으면 키패드만 그 폭으로 한쪽에 붙이고 반대쪽을 비워 둔다(가운데면 양쪽을 비워 가운데에 — 14절 R2. 빈자리에 버튼은 없다 — PDR 15절).
+    /// 툴바·패널은 화면 폭 그대로다. 툴바 「한 손 키보드」 도구 아이콘은 이 값이 **누르면 갈 위치**(`toolDestination` — 2026-12-07부터, 아이폰 세로는 가운데를 건너뜀 — 16절)를 그리고,
+    /// VoiceOver 값은 `position`(지금 위치)을 읽는다.
+    /// 높이(`keyboardHeight`)는 조립 지점이 **같은 값**으로 다시 건다 — 넓은 화면 작은 키패드면 216 × 폭 / 393(PDR 4-2·14절 R6).
+    public var keypadPlacement: KeypadPlacement
+
     public init(
         layout: LayoutDefinition,
         isShifted: Bool = false,
@@ -81,11 +124,15 @@ public final class KeyboardViewState {
         keyboardHeight: CGFloat = 216,
         showsKeyPreview: Bool = true,
         needsInputModeSwitchKey: Bool = false,
+        fillsAvailableWidth: Bool = false,
         snippetSuggestion: SnippetSuggestion? = nil,
         wordSuggestions: [WordSuggestionCandidate] = [],
         pasteSuggestion: PasteSuggestion? = nil,
-        visibleTools: [ToolbarTool] = [],
+        toolPages: [[ToolbarTool?]] = [],
+        toolPage: Int = 0,
         showsEmojiPanel: Bool = false,
+        emojiBadgeCount: Int? = nil,
+        recommendedEmojis: [String] = [],
         recentEmojis: [String] = [],
         recentEmojisEnabled: Bool = true,
         showsClipboardPanel: Bool = false,
@@ -97,7 +144,9 @@ public final class KeyboardViewState {
         bibleSearchQuery: String = "",
         bibleSearchRows: [BibleSearchRow] = [],
         showsSnippetCandidatesPanel: Bool = false,
-        snippetCandidates: [SnippetCandidate] = []
+        snippetCandidates: [SnippetCandidate] = [],
+        emojiAlternatives: EmojiAlternativesPanel? = nil,
+        keypadPlacement: KeypadPlacement = KeypadPlacement(position: .full, kind: .full, keypadWidth: nil)
     ) {
         self.layout = layout
         self.isShifted = isShifted
@@ -106,11 +155,15 @@ public final class KeyboardViewState {
         self.keyboardHeight = keyboardHeight
         self.showsKeyPreview = showsKeyPreview
         self.needsInputModeSwitchKey = needsInputModeSwitchKey
+        self.fillsAvailableWidth = fillsAvailableWidth
         self.snippetSuggestion = snippetSuggestion
         self.wordSuggestions = wordSuggestions
         self.pasteSuggestion = pasteSuggestion
-        self.visibleTools = visibleTools
+        self.toolPages = toolPages
+        self.toolPage = toolPage
         self.showsEmojiPanel = showsEmojiPanel
+        self.emojiBadgeCount = emojiBadgeCount
+        self.recommendedEmojis = recommendedEmojis
         self.recentEmojis = recentEmojis
         self.recentEmojisEnabled = recentEmojisEnabled
         self.showsClipboardPanel = showsClipboardPanel
@@ -123,6 +176,8 @@ public final class KeyboardViewState {
         self.bibleSearchRows = bibleSearchRows
         self.showsSnippetCandidatesPanel = showsSnippetCandidatesPanel
         self.snippetCandidates = snippetCandidates
+        self.emojiAlternatives = emojiAlternatives
+        self.keypadPlacement = keypadPlacement
     }
 }
 

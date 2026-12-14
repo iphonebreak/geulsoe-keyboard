@@ -87,6 +87,32 @@ struct ToolbarCandidateRuleTests {
         #expect(KeyboardMetrics.wordSuggestionLimit(hasBadge: true, hasEmojiChips: false) == 2)
     }
 
+    // MARK: - 넓은 화면 추천 4개 (v1.5.0 백로그 18 — 안드로이드 글쇠와 같은 규칙, PDR `wide-screen-suggestions.md`)
+
+    @Test("넓은 화면은 폰 표에 단어 한 칸씩 더한다 — 4 · 배지 3 · 이모지 3 · 배지와 이모지 2")
+    func wideScreenAddsOneWord() {
+        #expect(KeyboardMetrics.wordSuggestionLimit(hasBadge: false, hasEmojiChips: false, isWideScreen: true) == 4)
+        #expect(KeyboardMetrics.wordSuggestionLimit(hasBadge: true, hasEmojiChips: false, isWideScreen: true) == 3)
+        #expect(KeyboardMetrics.wordSuggestionLimit(hasBadge: false, hasEmojiChips: true, isWideScreen: true) == 3)
+        #expect(KeyboardMetrics.wordSuggestionLimit(hasBadge: true, hasEmojiChips: true, isWideScreen: true) == 2)
+    }
+
+    @Test("넓은 화면이 아니면 지금 표 그대로다 (아이폰 세로·가로, 플로팅, 좁은 창)", arguments: [false, true])
+    func notWideKeepsPhoneTable(hasBadge: Bool) {
+        for hasEmojiChips in [false, true] {
+            #expect(KeyboardMetrics.wordSuggestionLimit(hasBadge: hasBadge, hasEmojiChips: hasEmojiChips, isWideScreen: false)
+                    == KeyboardMetrics.wordSuggestionLimit(hasBadge: hasBadge, hasEmojiChips: hasEmojiChips))
+        }
+    }
+
+    @Test("넓은 화면 이모지 줄 — 칸 5개 `[단어]×3[🚕 자동차][🚕]`, 배지면 `[단어]×2[🚕 자동차 │ 🚕]`")
+    func wideScreenEmojiSlots() {
+        let words = [WordSuggestionCandidate.word("자동차를"), .word("자동차가"), .word("자동차")]
+        #expect(KeyboardMetrics.wordChipSlots(words + [Self.mixed, Self.only], hasBadge: false).count == 5)
+        let badgeSlots = KeyboardMetrics.wordChipSlots(Array(words.prefix(2)) + [Self.mixed, Self.only], hasBadge: true)
+        #expect(badgeSlots == [[.word("자동차를")], [.word("자동차가")], [Self.mixed, Self.only]])
+    }
+
     @Test("배지 없음 — 칸 4개 `[단어][단어][🚕 자동차][🚕]` (수용 기준 7)")
     func fourSlotsWithoutBadge() {
         let row = [WordSuggestionCandidate.word("자동차를"), .word("자동차가"), Self.mixed, Self.only]

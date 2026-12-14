@@ -3,7 +3,7 @@ import TadakDomain
 
 /// 종료 흔적 발신함 — App Group. 백로그 14 (가), 보안 규칙 N21.
 ///
-/// 단일 작성자 규칙(PDR `docs/design-reviews/keyboard-crashlytics.md` 2-8·6-9 덧붙임): 칸은 **칸마다 고유 키**
+/// 단일 작성자 규칙(PDR `docs/v1.3.2/design-reviews/keyboard-crashlytics.md` 2-8·6-9 덧붙임): 칸은 **칸마다 고유 키**
 /// `exitTrace.outbox.<seq>`에 있고 번호는 다시 쓰지 않는다. **칸을 만드는 것은 키보드뿐**이고(`append`, `exitTrace.lastSeq`도 키보드만),
 /// 앱은 `exitTrace.ack`(마지막으로 처리한 `seq`)만 쓴다. **지우기는 같은 규칙(ack 이하·생성 후 30일 초과·읽을 수 없는 칸)으로
 /// 양쪽이 한다** — 키를 지우는 것뿐이라 몇 번 겹쳐도 같고, 공유 배열을 읽고-고쳐-쓰지 않으므로 한쪽이 막 넣은 칸을 다른 쪽이

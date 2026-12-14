@@ -3,7 +3,7 @@ import TadakDomain
 
 /// 날짜·시간 채움글 — 꼬리가 「…날짜」·「…시간」·「…시각」으로 끝나면 **그 순간** 값을 계산한다.
 ///
-/// PDR `docs/design-reviews/date-snippet-pack.md`(양력 확정판 + 0-2절 설날·추석 개정). `BibleReferenceParser`와
+/// PDR `docs/v1.2.0/design-reviews/date-snippet-pack.md`(양력 확정판 + 0-2절 설날·추석 개정). `BibleReferenceParser`와
 /// 같은 자리의 순수 로직이다 — 저장소도, 미리 계산해 둔 값도 없다(1절 「적중 순간 계산」). 예외는 음력 두 명절뿐이고
 /// 그것도 **양력 월·일 정적 표**(`LunarHolidayTable`, 생성물)를 읽을 뿐 계산은 여전히 적중한 순간에 한다.
 ///

@@ -3,7 +3,7 @@ import TadakDomain
 @testable import PackImport
 
 // 외부 채움글 1-c 1단계 — 사유별 알림(`PackChangeNotice`)과 문구 표(`PackNoticeCopy`).
-// 기준: `docs/design-reviews/external-snippet-packs-1c-plan.md` 4-2절 A~G 표(문구는 그 표를 **글자 그대로** 옮겼다 — 고치면 이 표가 깨진다),
+// 기준: `docs/v1.3.0/design-reviews/external-snippet-packs-1c-plan.md` 4-2절 A~G 표(문구는 그 표를 **글자 그대로** 옮겼다 — 고치면 이 표가 깨진다),
 // 2절 G2·G7, 5절 1단계 행, 8절 #3(한도 숫자 0), PDR E표 U6(교회·성경 소재 0).
 
 // MARK: - 시험 도구

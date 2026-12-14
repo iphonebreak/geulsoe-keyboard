@@ -3,7 +3,7 @@ import Testing
 @testable import TadakDomain
 
 // 백로그 14 (가) 키보드 비정상 종료 흔적 — 순수 분배기와 기록 타입의 프라이버시 고정
-// (PDR `docs/design-reviews/keyboard-crashlytics.md` 2-7·2-8·8-2-3, 보안 규칙 N21).
+// (PDR `docs/v1.3.2/design-reviews/keyboard-crashlytics.md` 2-7·2-8·8-2-3, 보안 규칙 N21).
 
 private func record(cls: ExitTraceClass = .abnormal, createdAtHour: Int = 500_000) -> ExitTraceRecord {
     ExitTraceRecord(cls: cls, mode: .english, panel: .none, transitions: [.appear, .toEnglish, .heightApplied],

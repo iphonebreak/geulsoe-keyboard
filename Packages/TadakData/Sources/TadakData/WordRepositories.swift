@@ -138,25 +138,81 @@ public struct BundledWordDictionary: WordDictionary {
             }
         }
     }
+
+    /// 키가 정확히 같은 항목이 있나(v1.5.0 영어 학습 「사전에 없는 단어만」) — 키 정렬 배열의 이분 탐색, 바이트 비교.
+    /// `candidates`와 달리 빈도 상한·`scanLimit`에 걸리지 않는다(접두가 같은 더 잦은 단어가 많아도 정확히 답한다)
+    /// 항목이 하나도 없다 — 파일이 없거나 머리말이 깨져 읽지 못했다(영어 학습은 이때 배우지 않는다)
+    public var isEmpty: Bool { data == nil || wordCount == 0 }
+
+    public func containsKey(_ key: String) -> Bool {
+        guard let data, !key.isEmpty else { return false }
+        let target = Array(key.utf8)
+        let count = wordCount
+        let blobStart = blobStart
+        let total = data.count
+        return data.withUnsafeBytes { raw -> Bool in
+            guard let base = raw.baseAddress?.assumingMemoryBound(to: UInt8.self) else { return false }
+            /// -1 = 엔트리 키 < 찾는 키, 0 = 같음, 1 = 큼
+            func compare(_ index: Int) -> Int {
+                let entry = Self.headerSize + index * Self.entrySize
+                let start = blobStart + Int(UInt32(base[entry]) | UInt32(base[entry + 1]) << 8
+                                            | UInt32(base[entry + 2]) << 16 | UInt32(base[entry + 3]) << 24)
+                let length = Int(UInt16(base[entry + 4]) | UInt16(base[entry + 5]) << 8)
+                guard start + length <= total else { return 1 }
+                var i = 0
+                while i < length && i < target.count {
+                    if base[start + i] != target[i] { return base[start + i] < target[i] ? -1 : 1 }
+                    i += 1
+                }
+                return length == target.count ? 0 : (length < target.count ? -1 : 1)
+            }
+            var low = 0
+            var high = count
+            while low < high {
+                let mid = (low + high) / 2
+                switch compare(mid) {
+                case 0: return true
+                case -1: low = mid + 1
+                default: high = mid
+                }
+            }
+            return false
+        }
+    }
 }
 
 /// App Group을 통한 사용자 학습 단어 저장소.
 ///
-/// **키보드가 쓰는 유일한 App Group 데이터다** — 쓰기는 Full Access가 있어야 지속되며,
+/// 키보드가 App Group에 쓰는 데이터 중 하나다 — 쓰기는 Full Access가 있어야 지속되며,
 /// 권한이 없으면 조용히 무시된다 (`UserDefaults`는 실패를 보고하지 않아 반환값이
 /// 지속을 보장하지 못한다). 그 경우 학습은 세션 메모리에만 남는다. 읽기는 권한 무관.
+/// **영어 학습(v1.5.0)은 같은 모양의 둘째 키**(`english(suiteName:)`)다 — 한글과 상한·초기화를 섞지 않는다.
 public struct AppGroupUserWordRepository: UserWordRepository {
 
-    private static let key = "keyboard.userWords"
+    static let hangulKey = "keyboard.userWords"
+    static let englishKey = "keyboard.userWords.en"
     private let suiteName: String
+    private let storageKey: String
 
     public init(suiteName: String = AppGroupSettingsRepository.appGroupIdentifier) {
+        self.init(suiteName: suiteName, storageKey: Self.hangulKey)
+    }
+
+    private init(suiteName: String, storageKey: String) {
         self.suiteName = suiteName
+        self.storageKey = storageKey
+    }
+
+    /// 영어 학습 단어(v1.5.0) — 키는 소문자 조회 키, 상한은 엔진이 쥔다(한글과 따로 400)
+    public static func english(
+        suiteName: String = AppGroupSettingsRepository.appGroupIdentifier
+    ) -> AppGroupUserWordRepository {
+        AppGroupUserWordRepository(suiteName: suiteName, storageKey: englishKey)
     }
 
     public func load() -> [String: Int] {
         guard let defaults = UserDefaults(suiteName: suiteName),
-              let data = defaults.data(forKey: Self.key),
+              let data = defaults.data(forKey: storageKey),
               let counts = try? JSONDecoder().decode([String: Int].self, from: data)
         else {
             return [:]
@@ -168,7 +224,7 @@ public struct AppGroupUserWordRepository: UserWordRepository {
     public func save(_ counts: [String: Int]) -> Bool {
         guard let defaults = UserDefaults(suiteName: suiteName),
               let data = try? JSONEncoder().encode(counts) else { return false }
-        defaults.set(data, forKey: Self.key)
+        defaults.set(data, forKey: storageKey)
         return true
     }
 }

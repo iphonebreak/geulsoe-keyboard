@@ -30,7 +30,7 @@
     번들에서 뺐다. IDFA 접근 경로가 없고(런타임 로그 "IDFA will not be accessible"),
     광고 전환 추적도 초기화되지 않는다. 데이터 브로커에 넘기지 않고, 다른 앱·사이트의
     데이터와 엮지도 않는다 — 애플 정의상 추적이 아니다.
-    근거·실측: docs/release/firebase-on-hardening.md
+    근거·실측: docs/v1.0.1/release/firebase-on-hardening.md
 
   값 목록은 애플 공식 문서(App Privacy Configuration)에서 확인한 정확한 문자열이다.
     `NSPrivacyCollectedDataTypeCoarseLocation` / `...PurposeAnalytics` 두 키는 2026-09-14에
@@ -45,7 +45,7 @@
     2026-10-14(v1.3.1) — 그 끄기 메뉴를 지웠다(사장님 결정 N20, 수집 유지). 이전에 끈 저장값만 재적용한다.
     **기본값은 켬**이므로 이 매니페스트의 선언 범위는 그대로다 —
     선언은 "기본 상태에서 수집될 수 있는 것"을 적는 것이지 사용자별 현재 설정이 아니다.
-    구현·근거: docs/release/analytics-optout.md
+    구현·근거: docs/v1.0.1/release/analytics-optout.md
 -->
 <plist version="1.0">
 <dict>

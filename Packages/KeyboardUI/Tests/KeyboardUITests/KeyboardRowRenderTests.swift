@@ -107,6 +107,30 @@ struct KeyboardRowRenderTests {
         }
     }
 
+    /// 나랏글(설계 `naratgeul.md` 1-4절) — 화면에 나가는 배열은 언제나 지구본이 빠진 꼴이다(제거 또는 한영에 합치기).
+    /// 3행 `[ㅅ][ㅇ][ㅣ][,½][⏎½]`·4행 `[획추가][ㅡ][쌍자음][123½][한영½]`은 키가 다섯이라, 옛 식이면 4열 경계가 간격 ¼(1.25pt)만큼 어긋난다
+    @Test("나랏글 — 그린 화면에서 반폭 키 행도 1~4열 경계가 1행과 같고, 쉼표·123의 반폭 경계도 같다", arguments: [false, true])
+    func naratgeul(merged: Bool) throws {
+        let layout = merged
+            ? LayoutDefinition.naratgeul.mergingGlobeIntoLanguageKey()
+            : LayoutDefinition.naratgeul.removingGlobe()
+        for width in widths {
+            let image = try render(layout, globe: merged, width: width)
+            let top = leftEdges(image, row: 0, rowCount: 4)
+            try #require(top.count == 4, "폭 \(width): 1행 \(top)")
+            var halves: [CGFloat] = []
+            for row in 1...3 {
+                let edges = leftEdges(image, row: row, rowCount: 4)
+                try #require(edges.count == (row == 1 ? 4 : 5), "폭 \(width) 행 \(row): \(edges)")
+                for column in 0..<4 {
+                    #expect(close(edges[column], top[column]), "폭 \(width) 행 \(row) 열 \(column): \(edges[column]) vs \(top[column])")
+                }
+                if row >= 2 { halves.append(edges[4]) }
+            }
+            #expect(close(halves[0], halves[1]), "폭 \(width) — ⏎ \(halves[0]) vs 한영 \(halves[1])")
+        }
+    }
+
     @Test("자동 숫자 패드(지구본 있음) — 그린 화면에서 0이 2 열에, ⌫가 3 열에")
     func numberPad() throws {
         let layout = LayoutDefinition.layout(for: .numberPad(.decimal), hangulLayout: .dubeolsik)

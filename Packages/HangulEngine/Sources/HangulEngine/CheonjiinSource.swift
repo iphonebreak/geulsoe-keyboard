@@ -4,7 +4,7 @@ import Foundation
 ///
 /// 모음은 `ㅣ ㆍ ㅡ` 세 키의 조합으로 만들고, 자음은 같은 키 연타로 순환한다
 /// (ㄱ → ㅋ → ㄲ). 동작 스펙과 실측 근거는
-/// `docs/design-reviews/cheonjiin-danmoeum-layouts.md` 참조.
+/// `docs/v1.0.0/design-reviews/cheonjiin-danmoeum-layouts.md` 참조.
 ///
 /// 상태 규칙:
 /// - **자음 순환은 타임아웃이 있다.** `timeout` 안에 같은 자음 키가 다시 오면 순환,

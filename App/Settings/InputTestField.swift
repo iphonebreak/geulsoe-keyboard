@@ -20,7 +20,7 @@ import UIKit
 ///
 /// 긴 채움글(헌법 제1조·성경 절 범위)이 줄바꿈되지 않고 칸 밖으로 흘러나가던 결함을 고치면서
 /// 크기 결정 경로를 전부 명시했다 — 가로 압축 저항 · `sizeThatFits` · 컨테이너 한 겹.
-/// 근거는 `docs/design-reviews/input-test-field-wrapping.md`.
+/// 근거는 `docs/v1.0.0/design-reviews/input-test-field-wrapping.md`.
 struct InputTestField: UIViewRepresentable {
 
     @Binding var text: String

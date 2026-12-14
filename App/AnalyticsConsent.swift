@@ -11,7 +11,7 @@ import FirebaseCrashlytics
 ///
 /// **v1.3.1부터 UI가 없다** — 사장님 결정 N20(2026-10-14): 정보 탭의 끄기 화면을 지우고 수집은 유지한다.
 /// **이 타입과 저장 키는 남긴다** — 이전 버전에서 끈 사용자의 선택을 매 실행 재적용하기 위해서다(`TadakApp`의 호출).
-/// 기본값 켬·키·`stored`·`applyStoredChoices`는 바꾸지 않는다(바꾸면 수집 의미가 바뀐다). 근거 `docs/release/v131-analytics-optout-removal.md` §2
+/// 기본값 켬·키·`stored`·`applyStoredChoices`는 바꾸지 않는다(바꾸면 수집 의미가 바뀐다). 근거 `docs/v1.3.1/release/v131-analytics-optout-removal.md` §2
 ///
 /// **기본값은 켬이다** (사용자 결정). `Info.plist`에 `FIREBASE_ANALYTICS_COLLECTION_ENABLED`·
 /// `FirebaseCrashlyticsCollectionEnabled` 게이트를 넣지 않는 이유가 이것이다 — 두 키는 **초기 상태를
@@ -26,7 +26,7 @@ import FirebaseCrashlytics
 ///
 /// **Analytics와 Crashlytics를 따로 끈다.** 성격이 다르고(사용 통계 ↔ 크래시 진단), 프라이버시
 /// 매니페스트·ASC 설문에서도 목적이 갈린다(Analytics ↔ App Functionality). 하나로 묶으면 "크래시는
-/// 고쳐 달라, 사용 통계는 싫다"는 선택을 표현할 방법이 없어진다. 판단 근거: `docs/release/analytics-optout.md`
+/// 고쳐 달라, 사용 통계는 싫다"는 선택을 표현할 방법이 없어진다. 판단 근거: `docs/v1.0.1/release/analytics-optout.md`
 ///
 /// **적용 시점이 둘이 다르다 (공식 문서 확인 2026-09-14).**
 /// - Analytics: `setAnalyticsCollectionEnabled`의 값은 "persists across app executions"이고

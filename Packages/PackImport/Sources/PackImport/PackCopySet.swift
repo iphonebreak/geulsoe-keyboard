@@ -1,7 +1,7 @@
-/// 외부 채움글 화면 문구의 **판** — PDR `docs/design-reviews/external-snippet-packs.md` 3-1(R11·R12): 「화면·안내 문구를 `xlsx 중심판`과
+/// 외부 채움글 화면 문구의 **판** — PDR `docs/v1.3.0/design-reviews/external-snippet-packs.md` 3-1(R11·R12): 「화면·안내 문구를 `xlsx 중심판`과
 /// `CSV 전용판` 두 세트로 준비하고 **빌드 시점에 하나를 고른다** … 이 전환은 코드 경로가 아니라 문구·샘플 리소스만 바꾸도록 설계한다」.
 ///
-/// 판이 바꾸는 줄은 `Lines` **한 곳**에만 있다(시안 `docs/design/external-snippet-packs/index.html` 6절 비교표·2-B·3-A·3-B의 판별 줄,
+/// 판이 바꾸는 줄은 `Lines` **한 곳**에만 있다(시안 `docs/v1.3.0/design/external-snippet-packs/index.html` 6절 비교표·2-B·3-A·3-B의 판별 줄,
 /// PDR 6-7 xlsx판 문구). 나머지 문구는 `PackNoticeCopy`·`PackImportCopy`·`PackFormCopy`가 두 판에 공유하고, 판이 바꾸는 자리는 그 표들이
 /// `PackCopySet.current.lines`를 읽는다. **CSV 전용판에는 xlsx 형식·엑셀 파일을 가져오는 안내가 없다**(AC-35 — `PackCopyLintTests`가 검색한다).
 ///

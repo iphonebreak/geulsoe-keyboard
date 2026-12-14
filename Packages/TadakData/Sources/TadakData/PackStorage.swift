@@ -2,7 +2,7 @@ import Foundation
 import TadakDomain
 
 // 외부 채움글 저장(1-b)의 **읽기 쪽** 공용 부품 — 위치·세대 카운터 읽기·파일 읽기·켜진 내장 문구.
-// PDR `docs/design-reviews/external-snippet-packs.md` 2절(계획 A: 파일 + snapshot)·8절(snapshot 계약).
+// PDR `docs/v1.3.0/design-reviews/external-snippet-packs.md` 2절(계획 A: 파일 + snapshot)·8절(snapshot 계약).
 // **이 모듈(TadakData)은 키보드가 링크한다 — 여기에 쓰기 메서드를 두지 않는다.** 쓰기(`PackStore`·세대 setter·내 채움글 저장)는
 // 앱 전용 모듈 PackImport에 있다(codex 반론 #11 — 키보드에서 부르면 빌드가 안 된다).
 

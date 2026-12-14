@@ -6,7 +6,7 @@ import TadakDomain
 
 // 외부 채움글 1-c 6단계 ④⑤ — 고정 샘플 CSV 2종(번호형·문구형)을 번들에 넣고 3-C 공유 시트로 내보낸다
 // (PDR `external-snippet-packs.md` 6-6 ③ 「번들 CSV는 `*.original.csv`」·13-1(R5) · AC-29, 시안 3-A 「처음이라면」·3-C).
-// 번들 파일은 기획자 원본을 **바이트 그대로** 복사한 것이다 — 해시는 제작 기록 `docs/design/external-snippet-packs/sample-build-record.md`와 같아야 한다.
+// 번들 파일은 기획자 원본을 **바이트 그대로** 복사한 것이다 — 해시는 제작 기록 `docs/v1.3.0/design/external-snippet-packs/sample-build-record.md`와 같아야 한다.
 // `/docs/`는 저장소에 올리지 않는다(.gitignore) — 그래서 기록의 해시를 아래 표에 옮겨 두고 **늘** 대조하며, 문서가 있는 기기에서는 표가 기록과 같은지도 본다.
 
 /// 제작 기록 표의 SHA-256 — 샘플을 다시 만들면 기록과 이 표를 함께 고친다(기록의 「다시 만들 때」).
@@ -38,7 +38,7 @@ private func originalName(_ kind: PackSample.Kind) -> String { kind == .numbered
 private let sampleDocsDirectory = URL(fileURLWithPath: #filePath)
     .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()   // PackImportTests · Tests · PackImport
     .deletingLastPathComponent().deletingLastPathComponent()                               // Packages · 저장소
-    .appendingPathComponent("docs/design/external-snippet-packs")
+    .appendingPathComponent("docs/v1.3.0/design/external-snippet-packs")
 
 private let hasSampleDocs = FileManager.default.fileExists(atPath: sampleDocsDirectory.appendingPathComponent("sample-build-record.md").path)
 

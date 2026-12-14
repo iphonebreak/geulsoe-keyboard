@@ -1,7 +1,7 @@
 import Testing
 @testable import KeyboardUI
 
-/// 키캡 누름 상태기계 — 시스템 터치 취소 정리(1.3.1, 사장님 결정 2026-10-15 · 기록 `docs/release/impl-v131-key-touch-cancel.md`).
+/// 키캡 누름 상태기계 — 시스템 터치 취소 정리(1.3.1, 사장님 결정 2026-10-15 · 기록 `docs/v1.3.1/release/impl-v131-key-touch-cancel.md`).
 ///
 /// 키캡은 누름 상태(눌림·⌫ 반복·대체 입력 무장·트랙패드)를 전부 `onEnded`에서만 정리했다. 시스템이 터치를 취소하면
 /// (제어 센터·알림 당기기·전화 배너 — `touchesCancelled`) `onEnded`가 오지 않아 **⌫ 반복이 계속 글을 지웠다**.

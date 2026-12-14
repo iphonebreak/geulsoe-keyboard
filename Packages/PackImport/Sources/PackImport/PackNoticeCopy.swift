@@ -151,7 +151,7 @@ public enum PackNoticeCopy {
     public static let recoveryFailedTitle = "복구하지 못했어요"
     public static let recoveryFailedMessage = "기기에 쓰지 못했어요. 저장 공간을 확인한 뒤 다시 해 주세요. 원래 목록 파일은 그대로예요."
 
-    // MARK: - 외부 채움글 절 (2-B·2-C) — 3단계. 글자는 시안 `docs/design/external-snippet-packs/index.html` 2절 그대로
+    // MARK: - 외부 채움글 절 (2-B·2-C) — 3단계. 글자는 시안 `docs/v1.3.0/design/external-snippet-packs/index.html` 2절 그대로
 
     public static let externalSectionTitle = "외부 채움글"
     /// 가져오기 입구 — 4단계가 3-A 첫 화면(`PackImportStartView`)으로 연결했다. 그 화면의 제목이기도 하다

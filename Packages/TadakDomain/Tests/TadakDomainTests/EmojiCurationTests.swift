@@ -3,7 +3,7 @@ import Testing
 @testable import TadakDomain
 
 /// 손질 목록 JSON 형식 — `{"override": {단어: 이모지}, "fallback": {단어: 이모지}}`
-/// (PDR `docs/design-reviews/emoji-word-suggestion.md` Q7, 반입 기록 `emoji-data-import.md`).
+/// (PDR `docs/v1.3.0/design-reviews/emoji-word-suggestion.md` Q7, 반입 기록 `emoji-data-import.md`).
 @Suite("손질 목록 — 형식")
 struct EmojiCurationTests {
 

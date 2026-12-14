@@ -6,7 +6,7 @@ import TadakDomain
 /// 전체 접근이 없을 때 막히는 것은 담는 앱과의 공유 컨테이너 쓰기뿐이라 이 저장소는 권한과 무관하게 쓰인다 —
 /// `KeyboardOwnEmojiHistoryRepository`와 같은 자리·같은 패턴이다(매니페스트 `CA92.1`). 앱은 이 컨테이너를 못 읽는다.
 /// 담는 것은 열거형·정수 상태뿐이다(입력·문맥·입력란 종류 없음 — `ExitTraceRecord` 머리 주석).
-/// PDR `docs/design-reviews/keyboard-crashlytics.md` 2-2·2-6.
+/// PDR `docs/v1.3.2/design-reviews/keyboard-crashlytics.md` 2-2·2-6.
 public struct KeyboardOwnExitTraceStore: ExitTraceStore {
 
     static let markerKey = "keyboard.exitTrace.marker"

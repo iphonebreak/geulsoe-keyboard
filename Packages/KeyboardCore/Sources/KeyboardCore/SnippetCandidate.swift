@@ -1,7 +1,7 @@
 import TadakDomain
 
 // U7 — 채움글 칩을 길게 눌러 **같은 입력에 걸린 다른 후보**를 고른다
-// (PDR `docs/design-reviews/external-snippet-packs.md` 10-6 · AC-37~46, 지시서 `external-snippet-packs-u7-plan.md`).
+// (PDR `docs/v1.3.0/design-reviews/external-snippet-packs.md` 10-6 · AC-37~46, 지시서 `external-snippet-packs-u7-plan.md`).
 //
 // 이 파일은 계산·판정·문구만 든다(KeyboardCore — `swift test`가 닿는다). 칩 제스처·패널 그림은 KeyboardUI,
 // 열고 닫는 배선은 조립 지점(`KeyboardViewController`)이다.

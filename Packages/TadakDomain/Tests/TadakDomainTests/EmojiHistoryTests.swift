@@ -2,7 +2,7 @@ import Testing
 import Foundation
 @testable import TadakDomain
 
-/// 이모지 「최근 사용」 — 값 타입과 판정 (PDR `docs/design-reviews/emoji-recent-persist.md` 4·7절).
+/// 이모지 「최근 사용」 — 값 타입과 판정 (PDR `docs/v1.2.0/design-reviews/emoji-recent-persist.md` 4·7절).
 ///
 /// 판정이 도메인에 있어서 `swift test`가 닿는다 — 조립 지점(`KeyboardViewController`)은 이 결과대로
 /// 저장소에 읽고 쓰기만 한다(반론자1 급소⑤-1: VC 안의 로직은 테스트가 못 닿았다).

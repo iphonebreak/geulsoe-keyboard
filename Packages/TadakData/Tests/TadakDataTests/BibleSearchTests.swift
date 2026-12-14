@@ -6,7 +6,7 @@ import TadakDomain
 /// 성경 본문 검색 — 스캐너와 랭킹.
 ///
 /// 기대값은 전부 **번들 `bible.tdb`의 실제 내용에서 뽑은 것**이고
-/// `docs/design-reviews/v1.1.0-round2-findings.md` A-4·B절의 실측표와 일치한다.
+/// `docs/v1.1.0/design-reviews/v1.1.0-round2-findings.md` A-4·B절의 실측표와 일치한다.
 @Suite("성경 검색 스캐너")
 struct BibleSearchTests {
 
@@ -135,7 +135,7 @@ struct BibleSearchTests {
     @Test("본문 대신 편집 안내가 든 절은 검색에 안 걸린다")
     func editorialNoticesAreExcluded() {
         // 34건의 본문은 `(없음)` 또는 `(N절에 포함되어 있음)` 이다
-        // (docs/design-reviews/bible-curation-blocklist.md).
+        // (docs/v1.1.0/design-reviews/bible-curation-blocklist.md).
         #expect(searcher.search("포함되어 있음", limit: all).isEmpty)
 
         // 「없음」은 **진짜 본문에도 90건 있다**(「…없음을…」). blocklist 13건만 빠지고
@@ -163,9 +163,9 @@ struct BibleSearchTests {
     // 제거했다.** 그 테스트들이 고정하던 전제 — 「명사에는 조사가 붙고 동사 어간에는 안 붙는다」 —
     // 가 한국어에서 거짓임이 실측으로 드러났기 때문이다(「알았은」이 31,102절 중 1건 있어
     // 「알았」이 명사로 통과했고, 「을」·「은」은 관형사형 어미이기도 하다).
-    // 근거: `docs/design-reviews/bible-suffix-strip-critique-A.md` 4-2절.
+    // 근거: `docs/v1.1.0/design-reviews/bible-suffix-strip-critique-A.md` 4-2절.
     //
-    // 제거 전 상태의 기록은 `docs/release/qa-evidence/bible-search-noun-check/NOTES.md`에 남아 있다.
+    // 제거 전 상태의 기록은 `docs/v1.1.0/release/qa-evidence/bible-search-noun-check/NOTES.md`에 남아 있다.
 
     // MARK: - ★ 협조적 취소 (2026-09-21, 반론자2)
 

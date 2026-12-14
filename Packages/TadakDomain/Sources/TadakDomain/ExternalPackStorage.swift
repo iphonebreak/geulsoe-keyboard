@@ -1,6 +1,6 @@
 import Foundation
 
-// 외부 채움글 팩 저장(1-b) — PDR `docs/design-reviews/external-snippet-packs.md` 2절(계획 A: 파일 + snapshot, R1 확정
+// 외부 채움글 팩 저장(1-b) — PDR `docs/v1.3.0/design-reviews/external-snippet-packs.md` 2절(계획 A: 파일 + snapshot, R1 확정
 // 2026-10-06 P-1 통과)·7절(변환본)·8절(snapshot 계약)·9-4(키보드 재검사)·9-5(재구성 키)·10-4/U1(순서 목록).
 //
 // 앱(`PackStore`, **앱 전용 PackImport**)이 쓰고 키보드(`PackSnapshotLoader`, TadakData)가 읽는 **값의 모양**만 여기 둔다 —

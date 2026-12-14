@@ -3,9 +3,9 @@ import SwiftUI
 /// 오픈소스·데이터 출처 표기.
 ///
 /// 추천단어 사전은 CC-BY-SA-4.0 데이터의 파생물이라 이 표기가 **라이선스 의무**다 —
-/// 문구를 줄이거나 화면을 없애려면 먼저 `docs/design-reviews/word-suggestions.md`를 확인할 것.
+/// 문구를 줄이거나 화면을 없애려면 먼저 `docs/v1.0.0/design-reviews/word-suggestions.md`를 확인할 것.
 /// 이모지 추천 데이터(Unicode CLDR)도 Unicode License v3가 **고지 전문**을 요구한다 — 「라이선스 전문 보기」를
-/// 지우지 말 것(근거 `docs/design-reviews/emoji-data-import.md` 3절, 데이터 옆 고지 `LICENSE-emoji.md`).
+/// 지우지 말 것(근거 `docs/v1.3.0/design-reviews/emoji-data-import.md` 3절, 데이터 옆 고지 `LICENSE-emoji.md`).
 struct LicensesView: View {
 
     var body: some View {

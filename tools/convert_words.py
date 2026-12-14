@@ -2,7 +2,7 @@
 """추천단어 사전(ko_50k.txt) → words.tdw 바이너리 변환.
 
 원본: hermitdave/FrequencyWords content/2018/ko/ko_50k.txt (데이터 CC-BY-SA-4.0).
-라이선스·채택 근거: docs/design-reviews/word-suggestions.md
+라이선스·채택 근거: docs/v1.0.0/design-reviews/word-suggestions.md
 
 포맷 (리틀엔디언) — BundledWordDictionary가 mmap으로 읽는다:
   헤더 16B : magic 'TDWD' | version u32 | 단어 수 u32 | 블롭 시작 u32

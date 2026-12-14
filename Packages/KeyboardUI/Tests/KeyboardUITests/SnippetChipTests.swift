@@ -5,7 +5,7 @@ import KeyboardCore
 @testable import KeyboardUI
 
 // U7 ② — 채움글 칩 길게 누르기·「+n」·후보 패널(KeyboardUI 몫).
-// 지시서 `docs/design-reviews/external-snippet-packs-u7-plan.md` 2절 ② · PDR 10-6 ④⑤⑥⑦ · AC-42·43·46 · R32.
+// 지시서 `docs/v1.3.0/design-reviews/external-snippet-packs-u7-plan.md` 2절 ② · PDR 10-6 ④⑤⑥⑦ · AC-42·43·46 · R32.
 // 열고 닫는 배선(VC)은 ③ — 여기서는 상태기계·문구·그림만 본다.
 
 // MARK: - 누름 상태기계
@@ -279,7 +279,7 @@ struct SnippetChipRenderTests {
             return max(r, g, b) <= 8
         }
 
-        // ★ 픽셀 비교는 **정확 일치가 아니라 문턱으로** 한다(AC-43 불안정 원인, 2026-10-16 · `docs/release/impl-v131-ac43-flaky.md`).
+        // ★ 픽셀 비교는 **정확 일치가 아니라 문턱으로** 한다(AC-43 불안정 원인, 2026-10-16 · `docs/v1.3.1/release/impl-v131-ac43-flaky.md`).
         //   macOS `ImageRenderer`는 같은 뷰도 프로세스의 **처음 몇 번**은 글자 가장자리를 채널당 ±1 다르게 그린다(글리프 캐시가 데워지는
         //   것으로 추정 — 진단: 같은 칩 41번 중 첫 2번만 다른 그림, 차이는 글자 영역 19px·최대 1). 그 전환이 두 그림 사이에 끼면
         //   정확 일치 비교는 글자 픽셀을 「달라진 곳」으로 잘못 잡는다. 병렬 경합이 아니다 — 단독 실행에서도 30회 중 1회 났다.

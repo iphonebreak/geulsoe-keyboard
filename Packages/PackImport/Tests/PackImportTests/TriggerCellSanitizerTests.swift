@@ -85,7 +85,7 @@ struct PackTextSanitizerTests {
     }
 }
 
-// 검증 F3(`docs/release/verify-ext-1e-123.md`) — 맨 앞 ZWJ를 하나씩 `removeFirst()`로 떼면 앞 ZWJ 수 × 글 길이(제곱)다.
+// 검증 F3(`docs/v1.3.0/release/verify-ext-1e-123.md`) — 맨 앞 ZWJ를 하나씩 `removeFirst()`로 떼면 앞 ZWJ 수 × 글 길이(제곱)다.
 // 3MB 붙여넣기(앞 ZWJ 99.9만 개) 실측 33.2초(디버그) — CSV판 출하 경로다. 결과는 작은 입력에서 같으니 큰 입력 + 경과 시간 상한으로 고정한다
 @Suite("문자 정리 — 맨 앞 ZWJ 떼기는 선형 (검증 F3)")
 struct PackTextSanitizerTimeTests {

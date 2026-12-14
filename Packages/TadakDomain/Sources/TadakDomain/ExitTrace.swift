@@ -1,6 +1,6 @@
 import Foundation
 
-// 백로그 14 (가) 키보드 비정상 종료 흔적 — 기록 타입(PDR `docs/design-reviews/keyboard-crashlytics.md` 2-7, 보안 규칙 N21).
+// 백로그 14 (가) 키보드 비정상 종료 흔적 — 기록 타입(PDR `docs/v1.3.2/design-reviews/keyboard-crashlytics.md` 2-7, 보안 규칙 N21).
 //
 // ★ 모든 필드는 열거형·정수·불리언이다. **`String` 저장 프로퍼티를 두지 않는다** — 자유 문자열 칸이 생기면
 //   언젠가 입력·문맥이 들어간다. 입력란 종류(`keyboardType`·`isSecureTextEntry`)·문서 식별자·호스트 앱도 담지 않는다.
@@ -8,7 +8,8 @@ import Foundation
 
 /// 자판 종류 — 글자가 아니라 어느 자판이었는지만
 public enum ExitTraceMode: String, Codable, Sendable, CaseIterable {
-    case unknown, dubeolsik, cheonjiin, danmoeum, english, symbols, numberPad, keypadNumber, keypadSymbols
+    // naratgeul(v1.5.0, 나랏글 설계 결정 D1) — 첫 출시 자판의 종료를 따로 본다. 값은 끝에 더한다(기존 원시값 불변)
+    case unknown, dubeolsik, cheonjiin, danmoeum, english, symbols, numberPad, keypadNumber, keypadSymbols, naratgeul
 }
 
 /// 열린 패널 — 성경 검색·채움글 후보 등은 `other` 하나로 묶는다(특정 기능 이용을 드러내지 않게, K2-05)

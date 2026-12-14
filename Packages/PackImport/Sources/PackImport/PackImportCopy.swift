@@ -1,7 +1,7 @@
 import TadakDomain
 
 /// 외부 채움글 **가져오기** 문구 표 — 한 곳(계획서 `external-snippet-packs-1c-plan.md` 4-4절·5절 4행 ②, 시안
-/// `docs/design/external-snippet-packs/index.html` 3-A·3-B·3-E·4-A~4-C·4-E~4-I·4-G 표). 판(`PackCopySet` — CSV 전용판/xlsx 중심판)이
+/// `docs/v1.3.0/design/external-snippet-packs/index.html` 3-A·3-B·3-E·4-A~4-C·4-E~4-I·4-G 표). 판(`PackCopySet` — CSV 전용판/xlsx 중심판)이
 /// 바꾸는 줄은 판에서 읽고, 나머지는 두 판이 공유한다. 1.3.0은 **xlsx 중심판**이다(R38). CSV 전용판(R12 대비책)은 xlsx를 가져오는 안내가 0이고
 /// (AC-35) 「엑셀에서 CSV로 저장」 안내는 CSV판 시안 그대로 쓴다.
 ///

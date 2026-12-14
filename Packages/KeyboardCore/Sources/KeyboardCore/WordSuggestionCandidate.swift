@@ -1,5 +1,5 @@
 /// 추천단어 줄의 후보 하나 — 단어 칩 또는 이모지 칩(`[🚗 자동차]`·`[🚗]`)
-/// (PDR `docs/design-reviews/emoji-word-suggestion.md` 6-2절, 확정 결정 Q8).
+/// (PDR `docs/v1.3.0/design-reviews/emoji-word-suggestion.md` 6-2절, 확정 결정 Q8).
 ///
 /// 버튼 뷰는 그대로 두고 **받는 타입만** `String`에서 이 값으로 바꿨다 — 이모지 칩은 VoiceOver 라벨이
 /// 따로 있어야 하고(6-1절: 🚕는 애플 이름표로 「택시」라 단어 칩과 구별이 안 된다), 탭 처리가
@@ -18,6 +18,9 @@ public struct WordSuggestionCandidate: Equatable, Sendable {
     /// **영어 후보(B5 C5)** — 표시 당시의 원본 라틴 run. 탭할 때 지금 run이 이것과 같아야만 바꾼다(`completeLatinWord`).
     /// nil이면 한글 단어 칩·이모지 칩이다. 영어 칩은 VoiceOver를 영어로 읽힌다(C10 — KeyboardUI)
     public var typedRun: String? = nil
+    /// **이모지 칩의 다른 후보 수**(v1.5.0, PDR `emoji-chip-alternatives.md`) — 묶음 − 1. 혼합·전용 칩 둘 다 같은 값을 싣고
+    /// (어느 쪽을 길게 눌러도 같은 패널, 결정 2) 「+n」은 전용 칩에만 그린다(결정 1, KeyboardUI). 단어 칩은 0
+    public var alternativeCount: Int = 0
 
     public var isEnglish: Bool { typedRun != nil }
 
@@ -46,10 +49,17 @@ public struct WordSuggestionCandidate: Equatable, Sendable {
 
     /// 후보 줄 — 단어 후보 뒤에 혼합·전용 칩을 붙인다(Q2). 두 칩은 **같은 뽑은 값**이다(수용 기준 15).
     /// 단어 후보 개수 상한(이모지가 있으면 한 칸 적게)은 `KeyboardMetrics.wordSuggestionLimit(hasBadge:hasEmojiChips:)`.
-    public static func row(words: [String], emoji: String?, sourceWord: String) -> [WordSuggestionCandidate] {
+    /// `alternativeCount`는 두 이모지 칩에 같이 싣는다(v1.5.0 — `EmojiChipPick.alternativeCount`)
+    public static func row(
+        words: [String], emoji: String?, sourceWord: String, alternativeCount: Int = 0
+    ) -> [WordSuggestionCandidate] {
         let wordChips = words.map(word)
         guard let emoji else { return wordChips }
-        return wordChips + [emojiWithWord(emoji, word: sourceWord), emojiOnly(emoji, word: sourceWord)]
+        var mixed = emojiWithWord(emoji, word: sourceWord)
+        var only = emojiOnly(emoji, word: sourceWord)
+        mixed.alternativeCount = alternativeCount
+        only.alternativeCount = alternativeCount
+        return wordChips + [mixed, only]
     }
 }
 

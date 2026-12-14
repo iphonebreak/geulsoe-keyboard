@@ -32,7 +32,7 @@ struct BundledBibleRepositoryTests {
     }
 
     /// **본문이 빈 절은 하나도 없어야 한다** — 빈 본문은 곧 「절삭」이고, 권리자(대한성서공회)가
-    /// 명시적으로 금지한 것이다(`docs/release/ip-audit.md` 1절). 사용자에게는 "칩을 눌렀는데
+    /// 명시적으로 금지한 것이다(`docs/v1.0.1/release/ip-audit.md` 1절). 사용자에게는 "칩을 눌렀는데
     /// 아무 것도 안 들어갔다"로 보인다.
     ///
     /// 31,102절을 전수로 돈다 — mmap 이라 4.5MB 를 힙에 올리지 않고, 0.1초 안에 끝난다.
@@ -302,6 +302,22 @@ struct UserWordRepositoryTests {
         #expect(repository.load().isEmpty)
         #expect(repository.save(["타닥": 3, "채움글": 1]))
         #expect(repository.load() == ["타닥": 3, "채움글": 1])
+    }
+
+    @Test("영어 학습은 키를 나눈다 — 한쪽을 쓰고 비워도 다른 쪽은 그대로(1.5.0)")
+    func englishKeyIsSeparate() {
+        let suite = "test.tadak.userwords.en.\(UUID().uuidString)"
+        defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
+
+        let hangul = AppGroupUserWordRepository(suiteName: suite)
+        let english = AppGroupUserWordRepository.english(suiteName: suite)
+        #expect(hangul.save(["타닥": 3]))
+        #expect(english.save(["kubectl": 2]))
+        #expect(hangul.load() == ["타닥": 3])
+        #expect(english.load() == ["kubectl": 2])
+        #expect(english.save([:]))
+        #expect(hangul.load() == ["타닥": 3])
+        #expect(UserDefaults(suiteName: suite)?.data(forKey: "keyboard.userWords.en") != nil)
     }
 }
 

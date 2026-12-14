@@ -4,7 +4,7 @@ import TadakDomain
 
 /// 성경 검색 패널(화면 2) — 자판 영역을 대체한다.
 ///
-/// 설계: `docs/design-reviews/v1.1.0-plan-v5.md` 2-3~2-7절
+/// 설계: `docs/v1.1.0/design-reviews/v1.1.0-plan-v5.md` 2-3~2-7절
 /// (원문은 4차 2-2~2-6절, 미리보기 창 근거는 `v1.1.0-round2-findings.md` C-3).
 ///
 /// ```
@@ -26,7 +26,7 @@ import TadakDomain
 /// 칩이 하던 *지금 무엇으로 찾고 있나*를 **형광펜이 구절 안에서 직접 보여 준다.**
 /// 칩 본체 탭은 아래 「돌아가기」와 **같은 `onClose`**였으므로 중복이었고, 고유 기능인
 /// ✕(친 글자 지우기)는 함께 없앴다 — 근거는
-/// `docs/design-reviews/bible-panel-query-chip-removal.md`.
+/// `docs/v1.1.0/design-reviews/bible-panel-query-chip-removal.md`.
 ///
 /// **`query` 프로퍼티는 남는다** — 형광펜이 칠할 자리를 찾는 데 쓴다. 지우면 형광펜이 죽는다.
 ///
@@ -39,6 +39,11 @@ struct BibleSearchPanelView: View {
 
     let query: String
     let rows: [BibleSearchRow]
+    /// 무엇을 그리나(`BibleSearchPanelContent`). 안내 판(단어 없음 2026-12-07·꺼짐 2026-12-08)이면 책 필터·결과 목록 없이
+    /// 가운데에 안내 줄(`messageLines` — 단어 없음 한 줄, 꺼짐 두 줄)만 그린다 —
+    /// 모양은 클립보드 판의 빈 상태와 같다(`ClipboardPanelView` 빈 상태: 위아래 Spacer, 14pt, 가운데 정렬, 글자 색 0.6).
+    /// 아래 '돌아가기' 막대는 결과 판과 같다(같은 `onClose` — 도구 토글).
+    var content: BibleSearchPanelContent = .results
     let theme: ResolvedTheme
     /// 구절 탭 — 조립 지점이 기존 `insertSnippet` 경로로 넣는다(꼬리 정합·학습 차단이 딸려 온다).
     let onRowTap: (BibleSearchRow) -> Void
@@ -69,21 +74,40 @@ struct BibleSearchPanelView: View {
 
     var body: some View {
         GeometryReader { geometry in
-            body(rowMinHeight: KeyboardMetrics.listRowMinHeight(panelWidth: geometry.size.width))
+            body(
+                rowMinHeight: KeyboardMetrics.listRowMinHeight(panelWidth: geometry.size.width),
+                // 백로그 21 — 창 길이를 패널 폭에서 낸다(넓은 아이패드에서 28자에서 끊기지 않게)
+                previewFit: BibleVersePreview.Fit(panelWidth: Double(geometry.size.width))
+            )
         }
     }
 
-    private func body(rowMinHeight: CGFloat) -> some View {
+    private func body(rowMinHeight: CGFloat, previewFit: BibleVersePreview.Fit) -> some View {
         VStack(spacing: 4) {
-            bookFilterBar
-            Divider().overlay(theme.keyText.opacity(0.15))
-            resultList(rowMinHeight: rowMinHeight)
+            if let lines = content.messageLines {
+                message(lines)
+            } else {
+                bookFilterBar
+                Divider().overlay(theme.keyText.opacity(0.15))
+                resultList(rowMinHeight: rowMinHeight, previewFit: previewFit)
+            }
             PanelBarButton(theme: theme, label: BibleSearchText.backToKeyboardLabel, action: onClose) {
                 Text("돌아가기")
                     .font(.system(size: 14, weight: .medium))
             }
         }
         .padding(.horizontal, 4)
+    }
+
+    // MARK: - 안내 판 — 단어 없음 (2026-12-07)·꺼짐 (2026-12-08)
+
+    /// 판 가운데 안내 — 클립보드 판의 빈 상태와 같은 모양이다(`ClipboardPanelView`). 줄 그리기는 클립보드 안내 판과 공용(`PanelMessageLines`, 2026-12-09).
+    /// 판이 열릴 때 조립 지점이 같은 문장을 알림으로 읽어 준다(`BibleSearchPanelContent.announcement`).
+    @ViewBuilder
+    private func message(_ lines: [String]) -> some View {
+        Spacer()
+        PanelMessageLines(lines: lines, theme: theme)
+        Spacer()
     }
 
     // MARK: - 책 필터 (가로 스크롤 — EmojiGridView 카테고리 바 선례)
@@ -224,7 +248,7 @@ struct BibleSearchPanelView: View {
     /// 그래서 라이트를 **0.30 → 0.38**로 올렸다. 두 지표를 **함께** 만족하는 값이다.
     ///
     /// 아래 표는 **실기 실측**이다(2026-09-27 갱신, v1.2.0 ⑩-2) — iPhone 15 Pro에서
-    /// `testHighlightAcrossThemes` 캡처 8장의 픽셀을 직접 읽었다(`docs/release/verify-v110-8combo-final.md` 2절).
+    /// `testHighlightAcrossThemes` 캡처 8장의 픽셀을 직접 읽었다(`docs/v1.1.0/release/verify-v110-8combo-final.md` 2절).
     /// 설계 때 계산한 표와는 최대 대비 0.05 · ΔE2000 0.14 차이였다(괄호가 그때 계산값).
     ///
     /// | 테마 | 모드 | 글자 대비 | ΔE2000 |
@@ -274,7 +298,7 @@ struct BibleSearchPanelView: View {
     // MARK: - 결과
 
     @ViewBuilder
-    private func resultList(rowMinHeight: CGFloat) -> some View {
+    private func resultList(rowMinHeight: CGFloat, previewFit: BibleVersePreview.Fit) -> some View {
         if visibleRows.isEmpty {
             Spacer()
             Text("결과가 없어요.")
@@ -285,7 +309,7 @@ struct BibleSearchPanelView: View {
             ScrollView {
                 LazyVStack(spacing: 4) {
                     ForEach(visibleRows) { row in
-                        resultRow(row, minHeight: rowMinHeight)
+                        resultRow(row, minHeight: rowMinHeight, previewFit: previewFit)
                     }
                 }
                 .padding(.top, 2)
@@ -295,9 +319,11 @@ struct BibleSearchPanelView: View {
         }
     }
 
-    private func resultRow(_ row: BibleSearchRow, minHeight: CGFloat) -> some View {
+    private func resultRow(_ row: BibleSearchRow, minHeight: CGFloat, previewFit: BibleVersePreview.Fit) -> some View {
         // 「전체」 탭에서만 책 이름을 붙인다 (UX-2)
         let reference = row.reference(includingBook: effectiveBook == nil)
+        // ★ 머리부터 자르지 않는다 — 「사랑」 결과의 68%는 앞 12자 안에 검색어가 없다(findings C-3)
+        let preview = BibleVersePreview.window(of: row.text, matching: query, fit: previewFit)
         return Button {
             onRowTap(row)
         } label: {
@@ -308,7 +334,7 @@ struct BibleSearchPanelView: View {
                     .foregroundStyle(theme.keyText.opacity(0.7))
                     .lineLimit(1)
                     .layoutPriority(1)
-                Text(highlighted(row.preview))
+                Text(highlighted(preview))
                     .font(.system(size: 14))
                     .foregroundStyle(theme.keyText)
                     .lineLimit(1)
@@ -321,7 +347,7 @@ struct BibleSearchPanelView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(row.reference(includingBook: true)), \(row.preview)")
+        .accessibilityLabel("\(row.reference(includingBook: true)), \(preview)")
         .background(theme.characterKey, in: RoundedRectangle(cornerRadius: theme.keyCornerRadius))
     }
 }

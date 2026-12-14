@@ -817,7 +817,7 @@ struct InputControllerMultiCharacterKeyTests {
     }
 }
 
-// MARK: - 키패드형 숫자·기호 자판 (v1.2.0 ⑥, PDR `docs/design-reviews/number-symbol-keypad.md` 5·8절)
+// MARK: - 키패드형 숫자·기호 자판 (v1.2.0 ⑥, PDR `docs/v1.2.0/design-reviews/number-symbol-keypad.md` 5·8절)
 
 /// 모드 전환·복귀가 사는 자리가 여기다 — HangulEngine은 `KeyEvent`·`InputMode`를 모른다(PDR 5절 정정).
 @MainActor

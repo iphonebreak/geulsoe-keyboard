@@ -2,7 +2,7 @@ import Testing
 import KeyboardCore
 @testable import KeyboardUI
 
-// ⌫ 길게 누르기 단어 단계 — 박자 시간표·반복 루프·누름 세대(PDR `docs/design-reviews/backspace-word-acceleration.md` 1-1·3-4).
+// ⌫ 길게 누르기 단어 단계 — 박자 시간표·반복 루프·누름 세대(PDR `docs/v1.3.2/design-reviews/backspace-word-acceleration.md` 1-1·3-4).
 //
 // 시간표: 터치다운 → 0.5초부터 80ms 글자 박자(마지막 ≤ 2.25초 → 2.18초) → 2.30초 읽기 전용 닻 → 2.6초부터 0.35초마다 단어 박자.
 // 다음 박자는 **직전 박자를 실제로 낸 시각**에서 잰다 — 늦게 깨도 밀린 박자를 몰아 내지 않는다.

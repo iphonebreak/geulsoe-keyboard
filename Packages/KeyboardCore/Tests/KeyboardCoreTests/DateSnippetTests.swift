@@ -3,7 +3,7 @@ import Testing
 import TadakDomain
 @testable import KeyboardCore
 
-/// 날짜·시간 채움글 팩 — PDR `docs/design-reviews/date-snippet-pack.md` **12절 기대값 표를 그대로 옮긴 것**이다.
+/// 날짜·시간 채움글 팩 — PDR `docs/v1.2.0/design-reviews/date-snippet-pack.md` **12절 기대값 표를 그대로 옮긴 것**이다.
 ///
 /// 표의 소절 번호를 스위트 이름에 적어 둔다 — 표와 테스트를 한 줄씩 대조할 수 있게.
 /// 시간대는 **서울로 고정한** 달력을 주입한다(호스트 시간대와 무관하게 결정적). 제품 달력

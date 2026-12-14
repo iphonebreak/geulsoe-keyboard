@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """샘플 xlsx 검사 — 원본 CSV와 셀 대조 · AC-29(위험 시작 글자) · AC-47(개인 정보) · 6-6 (나) 구조.
 
-근거: PDR `docs/design-reviews/external-snippet-packs.md` 6-4·6-5·6-5b·6-6·13-1, AC-29·AC-47. 제작 기록: `sample-build-record.md`.
+근거: PDR `docs/v1.3.0/design-reviews/external-snippet-packs.md` 6-4·6-5·6-5b·6-6·13-1, AC-29·AC-47. 제작 기록: `sample-build-record.md`.
 **독립 오라클이다** — `generate_sample_xlsx.py`의 코드를 쓰지 않고 표준 `zipfile`·`xml.etree`·`csv`로만 읽는다.
 그래서 스크립트 산출물뿐 아니라 **엑셀이 다시 저장한 파일**(사장님 손 단계 뒤)도 같은 기준으로 판정한다.
 
@@ -44,7 +44,7 @@ import zlib
 from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parent.parent
-SAMPLES = ROOT / "docs/design/external-snippet-packs"
+SAMPLES = ROOT / "docs/v1.3.0/design/external-snippet-packs"
 KINDS = {"numbered": "sample-numbered", "phrases": "sample-phrases"}
 
 MAIN = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"

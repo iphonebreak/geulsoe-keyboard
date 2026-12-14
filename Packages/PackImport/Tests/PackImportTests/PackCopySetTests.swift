@@ -3,7 +3,7 @@ import Testing
 @testable import PackImport
 
 // 외부 채움글 1-c 6단계 ① — 문구 두 벌(PDR `external-snippet-packs.md` 3-1 「`xlsx 중심판`과 `CSV 전용판` 두 세트를 준비하고 **빌드 시점에 하나를 고른다**」,
-// R12 · 계획서 `external-snippet-packs-1c-plan.md` 5절 6행 ① · 시안 `docs/design/external-snippet-packs/index.html` 6절 비교표 · 3-A·3-B·2-B의 판별 줄).
+// R12 · 계획서 `external-snippet-packs-1c-plan.md` 5절 6행 ① · 시안 `docs/v1.3.0/design/external-snippet-packs/index.html` 6절 비교표 · 3-A·3-B·2-B의 판별 줄).
 // 판은 상수 하나(`PackCopySet.selected`)가 고르고, 1~5단계 문구 표는 그 판을 따른다. xlsx판은 **CSV판과 다른 줄만** 갖고 나머지는 공유한다.
 // 시험은 `PackCopySet.$previewing`으로 판을 골라 같은 표를 두 번 읽는다.
 

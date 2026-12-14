@@ -3,7 +3,7 @@ import Testing
 @testable import TadakDomain
 
 // 외부 채움글 1-b — 저장 형식(7절)·snapshot manifest(8절)·키보드 재검사(9-4 ⑤)·재구성 키(9-5, AC-9)
-// PDR `docs/design-reviews/external-snippet-packs.md`
+// PDR `docs/v1.3.0/design-reviews/external-snippet-packs.md`
 
 @Suite("외부 팩 저장 형식 · 재구성 키 (1-b)")
 struct ExternalPackStorageTests {

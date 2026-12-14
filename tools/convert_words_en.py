@@ -2,7 +2,7 @@
 """영어 추천단어 사전(en_50k.txt) → words-en.tdw 바이너리 변환 (B5, 1.3.1).
 
 원본: hermitdave/FrequencyWords content/2018/en/en_50k.txt — **고정 커밋**만 받는다(데이터 CC-BY-SA-4.0).
-설계·데이터 품질 계약: docs/design-reviews/english-word-suggestions.md (계획 v1.3.1-plan.md §3-8)
+설계·데이터 품질 계약: docs/v1.3.1/design-reviews/english-word-suggestions.md (계획 v1.3.1-plan.md §3-8)
 
 포맷은 한글 words.tdw와 같다(tools/convert_words.py — BundledWordDictionary가 mmap으로 읽는다).
   헤더 16B : magic 'TDWD' | version u32 | 단어 수 u32 | 블롭 시작 u32

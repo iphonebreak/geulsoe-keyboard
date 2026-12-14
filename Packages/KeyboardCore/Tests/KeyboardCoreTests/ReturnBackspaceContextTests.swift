@@ -4,7 +4,7 @@ import HangulEngine
 import TadakDomain
 @testable import KeyboardCore
 
-// B2 — ⏎⌫ 뒤 앞 글자 모름 (1.3.1, PDR `docs/design-reviews/return-backspace-context.md`, 계획 `docs/release/v1.3.1-plan.md` §3-1).
+// B2 — ⏎⌫ 뒤 앞 글자 모름 (1.3.1, PDR `docs/v1.3.1/design-reviews/return-backspace-context.md`, 계획 `docs/v1.3.1/release/v1.3.1-plan.md` §3-1).
 //
 // ⏎ 뒤 ⌫는 꼬리가 빈 채 앞 글자를 지운다 — KeyboardCore는 무엇을 지웠는지 모른다. 1.3.0은 이것을 「잘림」으로 적어
 // `서울⏎⌫주소`(= 「서울주소」) 칩을 막았고(대가: `서울␣⏎⌫주소`·빈 입력란 ⌫ 뒤 첫 칩 없음), 자동 대문자는 1.0부터
@@ -14,7 +14,7 @@ import TadakDomain
 // **자동 대문자 판정에만** 되살린다. **칩·꼬리(`textTail`)·추천단어는 이 기억을 읽지 않는다(불변식 C7)** — 칩 쪽 1.3.0 동작은 그대로다.
 // **B2-C(첫 칩 복원, 2026-10-14 조건부 채택)** — `.default` 리턴 키에서 ⏎ 직후 문맥 G1 = G0+줄바꿈 ∧ **⌫ 직전 재읽기** G1′ = G0+줄바꿈 ∧
 // ⌫ 직후 G2 = G0일 때만 꼬리를 **문서 문맥으로** 다시 세운다(문서 근거 sync와 같은 취급 — C7 대상 아님). nil·빈 칸 아닌 낡은 값·가짜 줄바꿈이면
-// 복원하지 않는다(1.3.0 대가 유지). 판정 `docs/release/verify-v131-device-session-1.md` 2-3절.
+// 복원하지 않는다(1.3.0 대가 유지). 판정 `docs/v1.3.1/release/verify-v131-device-session-1.md` 2-3절.
 
 // MARK: - 호스트 모형
 
