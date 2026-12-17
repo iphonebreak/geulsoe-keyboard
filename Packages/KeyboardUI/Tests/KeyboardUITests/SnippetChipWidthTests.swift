@@ -11,8 +11,12 @@ import KeyboardCore
 @Suite("채움글 칩 한 줄 나누기 — 폭 계산")
 struct SnippetChipRowLayoutPlanTests {
 
-    private func plan(_ available: CGFloat?) -> SnippetChipRowLayout.Plan {
-        SnippetChipRowLayout.plan(available: available, titleWidth: 100, badgeWidth: 20)
+    /// - Parameter body: 본문 첫 줄 전체 폭 — 기본은 늘 잘리는 긴 본문. 잘리면 10pt씩 끊어져 자리보다 좁게 그려진다
+    private func plan(_ available: CGFloat?, body: CGFloat = 500) -> SnippetChipRowLayout.Plan {
+        SnippetChipRowLayout.plan(available: available, titleWidth: 100, badgeWidth: 20) { room in
+            guard let room, room < body else { return body }
+            return (room / 10).rounded(.down) * 10
+        }
     }
 
     @Test("제한이 없거나 넉넉하면 제목(「+n」 포함) 한 노드 전부 + 남는 자리는 본문")
@@ -20,13 +24,29 @@ struct SnippetChipRowLayoutPlanTests {
         #expect(plan(nil) == .init(title: 100, badge: 0, preview: .ideal))
         #expect(plan(.infinity) == .init(title: 100, badge: 0, preview: .ideal))
         #expect(plan(150) == .init(title: 100, badge: 0, preview: .width(44)))
-        #expect(plan(106) == .init(title: 100, badge: 0, preview: .width(0)))
+        #expect(plan(106, body: 0) == .init(title: 100, badge: 0, preview: .width(0)), "본문이 비어도 앞 간격은 그대로")
+    }
+
+    @Test("본문이 글자 둘과 말줄임표만큼도 못 보이면 감춘다 — 앞 간격도 없다")
+    func fragmentIsHidden() {
+        #expect(SnippetChipRowLayout.minimumCutPreviewWidth == 30)
+        #expect(plan(144) == .init(title: 100, badge: 0, preview: .width(38)))
+        #expect(plan(136) == .init(title: 100, badge: 0, preview: .width(30)), "칩이 낸 폭(100+6+30)을 다시 제안해도 답이 같다")
+        #expect(plan(135.9) == .init(title: 100, badge: 0, preview: .hidden), "자리 29.9에는 20만 그려진다")
+        #expect(plan(109) == .init(title: 100, badge: 0, preview: .hidden))
+        #expect(plan(106) == .init(title: 100, badge: 0, preview: .hidden))
+    }
+
+    @Test("짧은 본문은 온전히 들어가면 자리가 좁아도 보인다")
+    func shortPreviewStays() {
+        #expect(plan(118, body: 12) == .init(title: 100, badge: 0, preview: .width(12)))
+        #expect(plan(117.9, body: 12).preview == .hidden)
     }
 
     @Test("본문 자리가 없으면 본문만 사라진다 — 제목은 아직 그대로")
     func previewGoesFirst() {
-        #expect(plan(105.999) == .init(title: 100, badge: 0, preview: .width(0)), "소수 오차로 앞 간격까지 없애지 않는다 · 음수 폭을 내지 않는다")
-        #expect(plan(105.9) == .init(title: 100, badge: 0, preview: .hidden))
+        #expect(plan(105.999, body: 0) == .init(title: 100, badge: 0, preview: .width(0)), "소수 오차로 앞 간격까지 없애지 않는다 · 음수 폭을 내지 않는다")
+        #expect(plan(105.9, body: 0) == .init(title: 100, badge: 0, preview: .hidden))
         #expect(plan(100) == .init(title: 100, badge: 0, preview: .hidden))
         #expect(plan(99.999) == .init(title: 100, badge: 0, preview: .hidden), "더하고 빼며 생긴 소수 오차로 자르지 않는다")
     }
@@ -128,6 +148,17 @@ struct SnippetChipWidthRenderTests {
         .background(theme.characterKey, in: Capsule())
     }
 
+    /// 옛 칩에서 본문이 글자 둘도 못 되는 조각으로 잘려 있었나 — v1.6.0에서 일부러 감추는 칩(`previewNeverShowsFragment`)
+    private func showsFragment(_ old: Rendered, of chip: SnippetSuggestion, scale: CGFloat? = nil) throws -> Bool {
+        let scale = scale ?? self.scale
+        let whole = try render(legacyFace(chip), scale: scale)
+        guard old.width < whole.width else { return false }
+        let title = try render(SnippetChipTitle.text(title: chip.title, alternativeCount: chip.alternativeCount, theme: theme).fixedSize(),
+                               scale: scale)
+        let shown = CGFloat(old.width - title.width) / scale - 24 - SnippetChipRowLayout.spacing
+        return shown < SnippetChipRowLayout.minimumCutPreviewWidth
+    }
+
     // MARK: 들어가던 칩은 그대로
 
     @Test("들어가던 칩은 그림까지 전과 같다 — 제목·「+n」·본문·폭 조합", arguments: [
@@ -140,6 +171,7 @@ struct SnippetChipWidthRenderTests {
             for width in [nil, 231.5, 287, 352] as [CGFloat?] {
                 let old = try render(legacyFace(chip), proposedWidth: width)
                 if let width, CGFloat(old.width) / scale > width + 0.5 { continue }   // 전에 넘치던 칩 — 아래 시험 몫
+                if try showsFragment(old, of: chip) { continue }                      // 본문이 조각으로 잘리던 칩 — 아래 시험 몫
                 let new = try render(SnippetChipFace(suggestion: chip, theme: theme), proposedWidth: width)
                 #expect(new.nearlyEquals(old), "+\(count) · 폭 \(width.map { "\($0)" } ?? "제한 없음") — \(old.width)px → \(new.width)px")
                 compared += 1
@@ -174,7 +206,10 @@ struct SnippetChipWidthRenderTests {
                                    proposedWidth: width)
             let drawn = CGFloat(image.width) / scale
             #expect(drawn <= width + 0.5, "\(length)글자 +\(count) · 폭 \(width) → \(drawn)")
-            #expect(drawn > width - 30, "자리를 버리지 않는다 — \(drawn)")
+            // 제목이 잘린 칩은 폭을 다 쓰고, 제목은 들어가지만 본문을 감춘 칩은 그만큼(앞 간격 6 + 두 글자가 못 되는 자리) 좁다
+            let title = try render(SnippetChipTitle.text(title: Self.title(length), alternativeCount: count, theme: theme).fixedSize())
+            let slack: CGFloat = CGFloat(title.width) / scale + 24 > width ? 30 : 50
+            #expect(drawn > width - slack, "자리를 버리지 않는다 — \(drawn)")
             #expect(image.height == 62 || image.height == 61, "높이는 그대로 — \(image.height)px")
         }
     }
@@ -222,6 +257,34 @@ struct SnippetChipWidthRenderTests {
         let a = try render(SnippetChipFace(suggestion: suggestion(Self.title(30), count: 3, body: "본문 하나"), theme: theme), proposedWidth: 305)
         let b = try render(SnippetChipFace(suggestion: suggestion(Self.title(30), count: 3, body: "전혀 다른 긴 본문이 여기에"), theme: theme), proposedWidth: 305)
         #expect(a.nearlyEquals(b))
+    }
+
+    /// 제목은 다 들어가고 본문 자리만 좁아지는 폭들 — 옛 칩에서 본문이 온전했거나 두 글자 넘게 보였으면 옛 그림 그대로,
+    /// 아니면 제목만 있는 칩이다. 잘린 글자 조각이 남는 폭이 없어야 한다(`verify-se2-first-three-shots/40` 둘째 줄).
+    /// 본문이 딱 들어가는 폭 둘레는 촘촘히 본다 — 글자는 잰 폭보다 픽셀 올림만큼 좁아도 온전히 들어간다
+    @Test("본문 자리가 좁아지면 조각 없이 제목만 남는다", arguments: ["어느 멋진 날에 부르는 노래", "짧다", "Holy", ""], [CGFloat(2), 3])
+    func previewNeverShowsFragment(body: String, scale: CGFloat) throws {
+        let chip = suggestion(Self.title(8), count: 7, body: body)
+        let titleWidth = CGFloat(try render(
+            SnippetChipTitle.text(title: chip.title, alternativeCount: 7, theme: theme).fixedSize(), scale: scale).width) / scale
+        let whole = try render(legacyFace(chip), scale: scale)
+        let titleOnly = try render(SnippetChipFace(suggestion: chip, theme: theme), proposedWidth: titleWidth + 24, scale: scale)
+        let ideal = CGFloat(whole.width) / scale - titleWidth - 24 - SnippetChipRowLayout.spacing
+        let rooms = [0, 3, 8, 13, 20, 26, 30, 33, 36, 37, 40, 48]
+            + [-0.5, -0.3, -0.2, -0.1, 0].map { ideal + $0 }.filter { $0 >= 0 && $0 < 48 }
+        var hidden = 0
+        for room in rooms {
+            let width = titleWidth + 24 + SnippetChipRowLayout.spacing + room
+            let old = try render(legacyFace(chip), proposedWidth: width, scale: scale)
+            let new = try render(SnippetChipFace(suggestion: chip, theme: theme), proposedWidth: width, scale: scale)
+            if try old.nearlyEquals(whole) || !showsFragment(old, of: chip, scale: scale) {
+                #expect(new.nearlyEquals(old), "자리 \(room) — 전과 같아야 한다")
+            } else {
+                #expect(new.nearlyEquals(titleOnly), "자리 \(room) — 조각이 남았다")
+                hidden += 1
+            }
+        }
+        #expect(body.isEmpty ? hidden == 0 : hidden > 0, "감춘 폭 \(hidden)개")
     }
 
     // MARK: 툴바 — ✕ 제자리

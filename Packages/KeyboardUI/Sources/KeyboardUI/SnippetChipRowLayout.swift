@@ -17,6 +17,11 @@ struct SnippetChipRowLayout: Layout {
 
     /// 제목과 본문 사이(v1.5.0 `HStack` 간격 그대로)
     static let spacing: CGFloat = 6
+    /// **잘린** 본문 미리보기가 적어도 이만큼은 보여야 그린다 — 글자 둘과 말줄임표가 되는 폭.
+    /// 미리보기 글자(시스템 14pt)로 한글 한 글자는 12.1pt, 말줄임표는 11.1~12.1pt다(2026-12-18 macOS에서 잼). 「어…」 24.2pt와
+    /// 「어느…」 35.3pt의 가운데라 기기마다 글자 폭이 조금 달라도 한 글자짜리는 감추고 두 글자는 보인다.
+    /// 더 좁으면 말줄임표만 남거나, 첫 글자의 왼쪽 획만 남아 괄호처럼 보였다(SE2, 20글자 제목). 글자 크기를 바꾸면 이 값도 다시 잰다
+    static let minimumCutPreviewWidth: CGFloat = 30
     /// 부모가 여백을 더하고 빼며 생기는 소수 오차 — 이만큼 모자란 것은 들어간 것으로 본다
     private static let tolerance: CGFloat = 0.01
 
@@ -25,7 +30,7 @@ struct SnippetChipRowLayout: Layout {
             /// 폭 제한 없음 — 본문 첫 줄 전체
             case ideal
             case width(CGFloat)
-            /// 자리 없음 — 앞 간격도 없다
+            /// 자리가 없거나, 잘린 글자 조각만 보일 만큼 좁음 — 앞 간격도 없다
             case hidden
         }
         /// ①에 제안할 폭
@@ -40,11 +45,23 @@ struct SnippetChipRowLayout: Layout {
     ///   - available: 칩 안쪽에 주어진 폭(nil·무한대 = 제한 없음)
     ///   - titleWidth: ① 전체 폭(「+n」 포함)
     ///   - badgeWidth: ② 전체 폭(다른 후보가 없으면 0)
-    static func plan(available: CGFloat?, titleWidth: CGFloat, badgeWidth: CGFloat) -> Plan {
+    ///   - previewWidth: ③이 이 자리에서 **실제로 차지하는** 폭(잘리면 말줄임표까지), nil이면 안 잘린 전체 폭
+    static func plan(
+        available: CGFloat?, titleWidth: CGFloat, badgeWidth: CGFloat, previewWidth: (CGFloat?) -> CGFloat
+    ) -> Plan {
         guard let available, available.isFinite else { return Plan(title: titleWidth, badge: 0, preview: .ideal) }
-        let previewWidth = available - titleWidth - spacing
+        let previewRoom = available - titleWidth - spacing
         // 오차로 본문 앞 간격까지 없애거나(빈 본문 칩이 3배 화면에서 6pt 좁아졌다) 딱 맞는 제목을 자르지 않는다
-        if previewWidth >= -tolerance { return Plan(title: titleWidth, badge: 0, preview: .width(max(0, previewWidth))) }
+        if previewRoom >= -tolerance {
+            let room = max(0, previewRoom)
+            // 잘린 조각만 보일 자리면 감춘다. 온전히 들어가는 본문은 짧아서 좁아도(비어서 0이어도) 그대로다.
+            // ★ 남은 자리가 아니라 **그려질 폭**으로 본다 — 잘린 글자는 자리보다 좁고, SwiftUI는 칩이 낸 그 좁은 폭을 다시 제안한다.
+            //   자리로 보면 처음엔 보이고 다시 물으면 감춰져 넓은 칩 자리에 제목만 남는다. 전체 폭도 자리가 아니라 그려질 폭과 견준다 —
+            //   픽셀로 올림한 값이라 자리가 조금 좁아도 글자는 다 들어간다
+            let shown = previewWidth(room)
+            let showsPreview = shown >= minimumCutPreviewWidth || shown >= previewWidth(nil)
+            return Plan(title: titleWidth, badge: 0, preview: showsPreview ? .width(room) : .hidden)
+        }
         if available >= titleWidth - tolerance { return Plan(title: titleWidth, badge: 0, preview: .hidden) }
         return Plan(title: max(0, available - badgeWidth), badge: badgeWidth, preview: .hidden)
     }
@@ -102,7 +119,8 @@ struct SnippetChipRowLayout: Layout {
         let plan = Self.plan(
             available: proposal.width,
             titleWidth: row.title.sizeThatFits(.unspecified).width,
-            badgeWidth: row.badge.sizeThatFits(.unspecified).width)
+            badgeWidth: row.badge.sizeThatFits(.unspecified).width,
+            previewWidth: { row.preview.sizeThatFits(ProposedViewSize(width: $0, height: nil)).width })
         let title = row.title.sizeThatFits(ProposedViewSize(width: plan.title, height: nil))
         let badge = row.badge.sizeThatFits(ProposedViewSize(width: plan.badge, height: nil))
         let (previewProposal, gap): (ProposedViewSize, CGFloat) = switch plan.preview {
