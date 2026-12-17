@@ -40,6 +40,29 @@ struct LongRowListTests {
         #expect(LongRowWindow.range(count: 0, contentHeight: 2, scrolled: 0, viewportHeight: viewport).isEmpty)
     }
 
+    /// 빠르게 튕길 때와 VoiceOver의 '다음 줄'이 이 여유에 기댄다. 맥에서는 자리가 바로 와서 그림으로는 여유가 없어진 것이 안 보인다
+    @Test("보이는 줄 위아래로 240pt 이상 더 그려 둔다 — 목록의 끝에서는 끝까지", arguments: [CGFloat(40), 53], [CGFloat(54), 129, 320])
+    func windowKeepsMargin(pitch: CGFloat, viewport: CGFloat) {
+        let count = Self.manyRows
+        let height = LongRowWindow.topPadding + pitch * CGFloat(count) - LongRowWindow.spacing
+        for scrolled in Array(stride(from: 0, through: height - viewport, by: 37)) + [height - viewport] {
+            let live = LongRowWindow.range(count: count, contentHeight: height, scrolled: scrolled, viewportHeight: viewport)
+            // 안 그린 첫 줄이 나타나기까지의 거리
+            let above = scrolled - (LongRowWindow.topPadding + CGFloat(live.lowerBound) * pitch)
+            let below = LongRowWindow.topPadding + CGFloat(live.upperBound) * pitch - (scrolled + viewport)
+            #expect(live.lowerBound == 0 || above >= 240, "\(scrolled) 위 \(above)")
+            #expect(live.upperBound == count || below >= 240, "\(scrolled) 아래 \(below)")
+        }
+    }
+
+    @Test("자리를 재기 전의 첫 그림도 화면을 채운다", arguments: [CGFloat(320), 375, 626], [CGFloat(54), 129, 133, 320])
+    func firstDrawingFillsViewport(width: CGFloat, viewport: CGFloat) {
+        let pitch = KeyboardMetrics.listRowMinHeight(panelWidth: width) + LongRowWindow.spacing
+        let drawn = LongRowWindow.beforeMeasuring(viewportHeight: viewport)
+        #expect(drawn.lowerBound == 0)
+        #expect(drawn.upperBound >= Self.visibleRows(count: Self.manyRows, pitch: pitch, top: 0, viewport: viewport).upperBound)
+    }
+
     /// 한 픽셀이라도 화면에 걸친 줄 — 구간 식과 따로, 줄마다 자리를 따져 센다
     private static func visibleRows(count: Int, pitch: CGFloat, top: CGFloat, viewport: CGFloat) -> Range<Int> {
         let near = max(0, Int(top / pitch) - 3)..<min(count, Int((top + viewport) / pitch) + 3)
@@ -138,6 +161,17 @@ struct LongRowListTests {
             Self.settle(host, seconds)
         }
 
+        /// 왼쪽 위에서 잰 자리를 마우스로 눌렀다 뗀다
+        func click(at point: CGPoint) throws {
+            let inWindow = host.convert(point, to: nil)
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                window.sendEvent(try #require(NSEvent.mouseEvent(
+                    with: type, location: inWindow, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0)))
+                Self.settle(host, 0.05)
+            }
+        }
+
         /// 살아 있는 줄 바탕의 위 끝(내용 안 자리)들
         func liveRowTops(rowHeight: CGFloat) -> Set<CGFloat> {
             guard let document = list.documentView, let root = document.layer else { return [] }
@@ -198,8 +232,8 @@ struct LongRowListTests {
         #expect(grown < 10, "\(grown)MB 늘었다")
     }
 
-    @Test("칩이나 책을 바꾸면 맨 위부터 시작한다")
-    func newListStartsAtTop() throws {
+    @Test("채움글 찾기 — 칩을 바꾸면 맨 위부터 시작한다")
+    func newScopeStartsAtTop() throws {
         let panel = try Self.searchPanel()
         func view(_ panel: SnippetSearchPanel) throws -> AnyView {
             AnyView(SnippetSearchPanelView(panel: panel, theme: try Self.theme(), onRowTap: { _ in }, onSelect: { _ in }, onNarrow: {}, onClose: {}))
@@ -215,6 +249,48 @@ struct LongRowListTests {
         #expect(list.contentView.bounds.minY == 0)
     }
 
+    /// 고른 책은 판이 쥔 상태라 칩을 진짜로 누른다
+    @Test("구절 찾기 — 책을 바꾸면 맨 위부터 시작한다")
+    func newBookStartsAtTop() throws {
+        let stage = try Stage(try Self.view(.bible))
+        defer { stage.window.close() }
+        let pitch = (stage.contentHeight + 2) / CGFloat(Self.manyRows)
+        stage.scroll(to: 9_000, settling: 0.05)
+        // 책 줄은 높이 34pt에 위 틈 4pt. 첫 칩은 이미 고른 '전체'라 누르면 자리를 지킨다
+        try stage.click(at: CGPoint(x: 30, y: 21))
+        #expect(stage.list.contentView.bounds.minY == 9_000, "같은 책이면 자리를 지킨다")
+        try stage.click(at: CGPoint(x: 130, y: 21))
+        let list = try #require(Stage.tallestScroll(stage.host))
+        let rows = ((list.documentView?.frame.height ?? 0) + 2) / pitch
+        #expect([900, 894].contains(rows.rounded()), "책 하나의 줄만 남는다 \(rows)")
+        #expect(list.contentView.bounds.minY == 0)
+    }
+
+    /// SwiftUI는 화면 읽기가 켜져 있다고 알려야 읽을 것을 만든다 — 맥에서 화면 읽기가 앱에 켜는 값을 잠깐 켠다
+    private static func whileReadingScreen<Result>(_ body: () throws -> Result) rethrows -> Result {
+        func turn(_ on: Bool) {
+            _ = NSApplication.shared.perform(NSSelectorFromString("accessibilitySetValue:forAttribute:"), with: on as NSNumber, with: "AXEnhancedUserInterface")
+        }
+        turn(true)
+        defer { turn(false) }
+        return try body()
+    }
+
+    /// `hidden()`만으로도 안 읽힌다(맥). 자를 흐리게 그리는 식으로 바꿔 하나 더 읽히게 되면 떨어진다
+    @Test("자로 쓰는 숨은 줄은 화면 읽기에 나오지 않는다 — 줄마다 하나씩만")
+    func rulerIsNotRead() throws {
+        try Self.whileReadingScreen {
+            let stage = try Stage(AnyView(LongRowList(items: Array(0..<5), id: \.self) { index in
+                Text("\(index)").frame(maxWidth: .infinity, minHeight: 36)
+            }))
+            defer { stage.window.close() }
+            // 처음 물을 때 만들기 시작한다
+            _ = stage.host.accessibilityChildren()
+            Stage.settle(stage.host, 0.05)
+            #expect(stage.list.accessibilityChildren()?.count == 5)
+        }
+    }
+
     @Test("내린 자리에서 누르면 그 줄이 눌린다", arguments: Panel.allCases)
     func tapAfterScrolling(panel: Panel) throws {
         var tapped: [Int] = []
@@ -224,13 +300,7 @@ struct LongRowListTests {
         for row in [0, 1_500, Self.manyRows - 2] {
             stage.scroll(to: min(stage.bottom, CGFloat(row) * pitch), settling: 0.05)
             let inList = NSPoint(x: 100, y: 2 + CGFloat(row) * pitch + 20)
-            let point = try #require(stage.list.documentView).convert(inList, to: nil)
-            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-                stage.window.sendEvent(try #require(NSEvent.mouseEvent(
-                    with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                    windowNumber: stage.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0)))
-                Stage.settle(stage.host, 0.05)
-            }
+            try stage.click(at: try #require(stage.list.documentView).convert(inList, to: stage.host))
         }
         #expect(tapped == [0, 1_500, Self.manyRows - 2])
     }
