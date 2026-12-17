@@ -512,8 +512,10 @@ final class KeyboardViewController: UIInputViewController {
         }
 
         // 자동 대문자 — 입력란 규칙(.sentences 기본, 이메일·URL·비밀번호는 .none)과 설정을 합친다
-        // (PDR auto-capitalization). 시프트 변화는 아래 refreshLayout이 반영한다
+        // (PDR auto-capitalization). 시프트 변화는 아래 refreshLayout이 반영한다.
+        // 이메일·URL 칸에서는 앱이 규칙을 끄지 않았거나 다음 칸의 규칙이 먼저 와도 첫 글자 대문자를 하지 않는다(v1.6.0)
         fieldAutoCapitalization = Self.autoCapitalization(for: autocapitalizationType)
+            .inField(isEmailOrURL: englishFieldTraits.isEmailOrURL)
         applyAutoCapitalizationPolicy()
 
         let returnKey = Self.returnKeyFace(for: returnKeyType)
