@@ -13,7 +13,7 @@ import TadakDomain
 /// ```
 ///
 /// 판의 뜻(종류·고른 칩·줄)은 모두 `SnippetSearchPanel` 값이 쥔다 — 뷰에 `@State`가 없다.
-/// 줄 글은 `LazyVStack`이 그 줄을 그릴 때 만든다(목록은 번호만 든다, 9-1절).
+/// 줄 글은 `LongRowList`가 그 줄을 그릴 때 만든다(목록은 번호만 든다, 9-1절).
 struct SnippetSearchPanelView: View {
 
     let panel: SnippetSearchPanel
@@ -67,18 +67,12 @@ struct SnippetSearchPanelView: View {
     private func list(panelWidth: CGFloat) -> some View {
         let composer = SnippetSearchRowComposer(panel: panel, panelWidth: Double(panelWidth))
         let minHeight = KeyboardMetrics.listRowMinHeight(panelWidth: panelWidth)
-        return ScrollView {
-            LazyVStack(spacing: 4) {
-                ForEach(panel.rows, id: \.self) { id in
-                    if let text = composer.row(id) {
-                        SnippetSearchRowView(text: text, theme: theme, minHeight: minHeight) { onRowTap(id) }
-                    }
-                }
+        return LongRowList(items: panel.rows, id: \.self) { id in
+            if let text = composer.row(id) {
+                SnippetSearchRowView(text: text, theme: theme, minHeight: minHeight) { onRowTap(id) }
             }
-            .padding(.top, 2)
-            .optsOutOfScrollToTop()
         }
-        // 칩을 바꾸거나 다시 찾으면 맨 위부터 — 새 ScrollView 인스턴스(구절 판과 같은 수법)
+        // 칩을 바꾸거나 다시 찾으면 맨 위부터 — 목록을 새로 만든다(구절 판과 같은 수법)
         .id(panel.listID)
     }
 }

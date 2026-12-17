@@ -242,7 +242,7 @@ public enum BibleVersePreview {
     ///
     /// ## 성능
     ///
-    /// 창이 짧다는 점에 기댄다 — 목록은 `LazyVStack`이라 보이는 행만 그리고,
+    /// 창이 짧다는 점에 기댄다 — 목록은 화면 근처의 행만 그리고(KeyboardUI `LongRowList`),
     /// 행마다 도는 것은 창 길이(28자 ~ `maximumWindowLength`) 탐색이다.
     ///
     /// - Returns: 겹치지 않는 구간들. 검색어가 비었거나 창에 없으면 **빈 배열**(아무 것도 안 칠한다).

@@ -56,6 +56,9 @@ struct ScrollToTopOptOutTests {
     @Test("스크롤 뷰마다 내용의 맨 끝에 '맨 위로' 끄기가 걸려 있다")
     func everyScrollViewOptsOut() throws {
         var found = 0
+        // 채움글 찾기·구절 찾기의 긴 목록은 스크롤 뷰가 이 부품 안에 하나 있다
+        let longList = try #require(try Self.keyboardSources().first { $0.name == "LongRowList.swift" })
+        #expect(Self.scrollContents(in: longList.code).count == 1)
         for (name, code) in try Self.keyboardSources() {
             let contents = Self.scrollContents(in: code)
             // 위 식이 못 읽는 모양으로 만들면(내용을 인자로 넘기기 등) 조용히 지나치지 않고 여기서 걸린다
@@ -64,7 +67,7 @@ struct ScrollToTopOptOutTests {
             #expect(contents.count == code.components(separatedBy: Self.modifier).count - 1, "\(name)")
             found += contents.count
         }
-        #expect(found >= 9)
+        #expect(found >= 8)
     }
 
     /// iOS 쪽 코드는 macOS 시험이 컴파일하지 않아 돌려 볼 수 없다 — 끄는 줄과, 거기까지 이어지는 줄을 소스로 본다

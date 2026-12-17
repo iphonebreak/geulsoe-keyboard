@@ -309,16 +309,11 @@ struct BibleSearchPanelView: View {
                 .foregroundStyle(theme.backdropText(.notice))
             Spacer()
         } else {
-            ScrollView {
-                LazyVStack(spacing: 4) {
-                    ForEach(visibleRows) { row in
-                        resultRow(row, minHeight: rowMinHeight, previewFit: previewFit)
-                    }
-                }
-                .padding(.top, 2)
-                .optsOutOfScrollToTop()
+            // 줄을 지나가도 쌓이지 않게 화면 근처의 줄만 살려 둔다
+            LongRowList(items: visibleRows, id: \.id) { row in
+                resultRow(row, minHeight: rowMinHeight, previewFit: previewFit)
             }
-            // 책을 바꾸면 스크롤을 맨 위로 — 새 ScrollView 인스턴스 (EmojiGridView와 같은 수법)
+            // 책을 바꾸면 스크롤을 맨 위로 — 목록을 새로 만든다 (EmojiGridView와 같은 수법)
             .id(effectiveBook ?? -1)
         }
     }
