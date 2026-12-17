@@ -27,6 +27,8 @@ struct ThemePreviewCard: View {
 
     let theme: ThemeSpec
     let isSelected: Bool
+    /// 설정 '키만 테마 색' — 켜면 바깥 판은 iOS 키보드 판의 색이고, 키는 판 위에서 쓰는 색이다(키보드와 같은 `Palette.keySurfaces`)
+    let keysOnly: Bool
 
     /// 접근성 큰 글자에서 **두 미리보기를 세로로 쌓는다.** 가로로 두면 폭이 모자라 잘린다.
     /// 수용 기준 4번이 "AX3 이상에서 잘리지 않는다(스크롤 허용, 고정 높이 가정 없음)"다 —
@@ -38,13 +40,13 @@ struct ThemePreviewCard: View {
             header
             if dynamicTypeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 10) {
-                    labeledPreview(theme.light, caption: "라이트")
-                    labeledPreview(theme.dark, caption: "다크")
+                    lightPreview
+                    darkPreview
                 }
             } else {
                 HStack(alignment: .top, spacing: 10) {
-                    labeledPreview(theme.light, caption: "라이트")
-                    labeledPreview(theme.dark, caption: "다크")
+                    lightPreview
+                    darkPreview
                 }
             }
         }
@@ -71,12 +73,26 @@ struct ThemePreviewCard: View {
         }
     }
 
-    private func labeledPreview(_ palette: ThemeSpec.Palette, caption: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+    private var lightPreview: some View {
+        labeledPreview(theme.light, onDarkPanel: false, caption: "라이트")
+    }
+
+    private var darkPreview: some View {
+        labeledPreview(theme.dark, onDarkPanel: true, caption: "다크")
+    }
+
+    private func labeledPreview(_ palette: ThemeSpec.Palette, onDarkPanel: Bool, caption: String) -> some View {
+        let panelKeys = palette.keySurfaces(onDarkPanel: onDarkPanel)
+        return VStack(alignment: .leading, spacing: 4) {
             Text(caption)
                 .font(.caption2)
                 .foregroundStyle(.secondary)
-            MiniKeyboardPreview(palette: palette, cornerRadius: theme.keyCornerRadius)
+            MiniKeyboardPreview(
+                palette: palette,
+                background: keysOnly ? (onDarkPanel ? ThemeSpec.systemPanelDark : ThemeSpec.systemPanelLight) : palette.keyboardBackground,
+                characterKey: keysOnly ? panelKeys.character : palette.characterKey,
+                functionKey: keysOnly ? panelKeys.function : palette.functionKey,
+                cornerRadius: theme.keyCornerRadius)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -88,9 +104,9 @@ struct ThemePreviewCard: View {
 ///
 /// | 팔레트 값 | 카드에서 보이는 곳 |
 /// |---|---|
-/// | `keyboardBackground` | 바깥 판 전체 |
-/// | `characterKey` | 문자 키 세 개 |
-/// | `functionKey` | 오른쪽 넓은 기능 키 하나 |
+/// | `keyboardBackground` | 바깥 판 전체. **'키만 테마 색'을 켜면 안 보인다** — 그 자리는 iOS 판의 색(`ThemeSpec.systemPanelLight`·`systemPanelDark`)이다 |
+/// | `characterKey` | 문자 키 세 개. '키만 테마 색'을 켜면 판 위에서 쓰는 색(`Palette.keySurfaces`) |
+/// | `functionKey` | 오른쪽 넓은 기능 키 하나. '키만 테마 색'을 켜면 판 위에서 쓰는 색 |
 /// | **`keyText`** | 키 위의 글자·기호 — **사각형만으로는 안 보이는 값이라 글자로 얹는다** |
 /// | `accent` | 위쪽 후보 칩 자리의 작은 캡슐 |
 ///
@@ -105,6 +121,11 @@ struct ThemePreviewCard: View {
 private struct MiniKeyboardPreview: View {
 
     let palette: ThemeSpec.Palette
+    /// 바깥 판의 색(hex) — 테마 배경색이거나 iOS 판의 색
+    let background: String
+    /// 키 색(hex) — 테마 값이거나 iOS 판 위에서 쓰는 값(반투명일 수 있다)
+    let characterKey: String
+    let functionKey: String
     let cornerRadius: Double
 
     /// 큰 글자에서 키도 함께 커진다 — 고정 크기로 두면 글자만 커져 키 밖으로 넘친다.
@@ -123,11 +144,11 @@ private struct MiniKeyboardPreview: View {
                 .frame(width: chipWidth, height: chipHeight)
             HStack(spacing: 4) {
                 ForEach(Self.keyLabels, id: \.self) { label in
-                    key(fill: palette.characterKey) {
+                    key(fill: characterKey) {
                         Text(label)
                     }
                 }
-                key(fill: palette.functionKey) {
+                key(fill: functionKey) {
                     Image(systemName: "delete.left")
                 }
                 .frame(maxWidth: .infinity)
@@ -136,7 +157,7 @@ private struct MiniKeyboardPreview: View {
         .padding(6)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            RoundedRectangle(cornerRadius: 8).fill(Color(themeHex: palette.keyboardBackground))
+            RoundedRectangle(cornerRadius: 8).fill(Color(themeHex: background))
         )
         .overlay(
             // 배경이 카드 배경과 같은 색일 때(퓨어 라이트) 판의 경계가 사라지지 않게

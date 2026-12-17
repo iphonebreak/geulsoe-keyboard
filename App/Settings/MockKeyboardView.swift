@@ -5,15 +5,15 @@ import TadakDomain
 // 결정을 지키기 위해 스타일 상수를 의도적으로 복제한다. 각 복제에는 `mirror:` 주석으로 출처를 남긴다 —
 // KeyboardUI의 칩·키 스타일이 바뀌면 여기도 맞춘다 (CLAUDE.md 채움글 단락, release-and-review 체크리스트).
 //
-// mirror: KeyboardUI/ResolvedTheme.swift        ResolvedTheme(팔레트 선택 규칙) · KeyCapSurface(단색 + 1pt 그림자)
-// mirror: KeyboardUI/KeyCapView.swift           faceFontSize(22/16, 심볼 medium) · keyBackground(눌림 60%) · preview(34pt 풍선)
+// mirror: KeyboardUI/ResolvedTheme.swift        ResolvedTheme(팔레트 선택 규칙, 배경 위 글자색, 키 표면 색) · KeyCapSurface(단색 + 1pt 그림자)
+// mirror: KeyboardUI/KeyCapView.swift           faceFontSize(22/16, 심볼 medium) · keyBackground(키 표면 색, 눌림 60%) · preview(34pt 풍선)
 //                                               · 힌트(10pt, keyText 55%)
 // mirror: KeyboardUI/KeyboardRootView.swift     toolbarHeight 46 · SuggestionToolbar(spacing 10, 좌우 10, 도구 20pt/85%,
 //                                               ✕ 30×38) · KeyboardLayoutView(행 간격 7, 키 간격 5, 좌우 3, 아래 4)
 // mirror: KeyboardUI/SnippetChip.swift          SnippetChip(14pt bold 제목 + 14pt 본문, 12/7 패딩, Capsule)
 // mirror: KeyboardCore/LayoutDefinition.swift   dubeolsik 3행(+ shiftedLabel) + bottomRow(languageLabel: "ABC").removingGlobe()
 // mirror: KeyboardUI/KeyboardRootView.swift     bibleBadge(book 12pt semibold + 13pt 숫자, 좌우 8, 높이 28, functionKey Capsule)
-//                                               · 추천단어(17pt, 좌우 6 · 위아래 10, 사이 구분선 1×18 keyText 20%)
+//                                               · 추천단어(17pt, 좌우 6 · 위아래 10, 사이 구분선 1×18 backdropText 20%)
 // mirror: KeyboardUI/BibleSearchPanelView.swift 책 칩(13pt, 선택 accent/keyboardBackground, 좌우 10 · 위아래 6, Capsule)
 //                                               · 행(참조 13pt semibold keyText 70% + 미리보기 14pt, 좌우 10, characterKey 배경)
 //                                               · 형광펜(accent, 라이트 0.38 / 다크 0.45) · 돌아가기(PanelBarButton, functionKey)
@@ -22,9 +22,19 @@ import TadakDomain
 
 /// mirror: KeyboardUI/ResolvedTheme.swift ResolvedTheme
 struct MockKeyboardPalette: Equatable {
+    /// 키보드 바깥 판 — 테마 배경색. '키만 테마 색'이면 실제 키보드가 비워 두는 자리라 iOS 판의 색으로 그린다
+    let backdrop: Color
+    /// 바깥 판 위에 바로 놓이는 글자·아이콘·줄 (mirror: ResolvedTheme.backdropText)
+    let backdropText: Color
+    /// 후보 내리기(X) (mirror: ResolvedTheme.backdropText(.close))
+    let closeMark: Color
+    /// 테마 배경색 — 고른 칩의 글자가 쓴다. 바깥 판은 `backdrop`
     let keyboardBackground: Color
     let characterKey: Color
     let functionKey: Color
+    /// 키캡 표면에만 쓰는 색 — 어두운 iOS 판 위에서는 반투명일 수 있다 (mirror: ResolvedTheme.characterKeySurface · functionKeySurface)
+    let characterKeySurface: Color
+    let functionKeySurface: Color
     let keyText: Color
     let accent: Color
     let keyCornerRadius: CGFloat
@@ -32,18 +42,27 @@ struct MockKeyboardPalette: Equatable {
     let isDark: Bool
 
     /// 팔레트 선택 규칙은 키보드와 같다 — 모드가 강제(light/dark)면 그것을, 시스템이면 호스트 colorScheme을 따른다.
-    init(spec: ThemeSpec, appearance: Appearance, systemColorScheme: ColorScheme) {
+    /// `keysOnly`('키만 테마 색')면 바깥 판과 그 위 글자는 모드가 아니라 **화면 밝기**를 따른다.
+    init(spec: ThemeSpec, appearance: Appearance, systemColorScheme: ColorScheme, keysOnly: Bool) {
         let usesDarkPalette: Bool
         switch appearance {
         case .light: usesDarkPalette = false
         case .dark: usesDarkPalette = true
         case .system: usesDarkPalette = (systemColorScheme == .dark)
         }
-        let palette = usesDarkPalette ? spec.dark : spec.light
+        let themePalette = usesDarkPalette ? spec.dark : spec.light
+        let palette = keysOnly ? themePalette.onSystemPanel : themePalette
+        let isDarkPanel = systemColorScheme == .dark
         keyboardBackground = Color(themeHex: palette.keyboardBackground)
         characterKey = Color(themeHex: palette.characterKey)
         functionKey = Color(themeHex: palette.functionKey)
+        let surfaces = themePalette.keySurfaces(onDarkPanel: isDarkPanel)
+        characterKeySurface = keysOnly ? Color(themeHex: surfaces.character) : characterKey
+        functionKeySurface = keysOnly ? Color(themeHex: surfaces.function) : functionKey
         keyText = Color(themeHex: palette.keyText)
+        backdrop = keysOnly ? Color(themeHex: isDarkPanel ? ThemeSpec.systemPanelDark : ThemeSpec.systemPanelLight) : keyboardBackground
+        backdropText = keysOnly ? (isDarkPanel ? .white : .black) : keyText
+        closeMark = backdropText.opacity(keysOnly && isDarkPanel ? 0.65 : 0.6)
         accent = Color(themeHex: palette.accent)
         keyCornerRadius = CGFloat(spec.keyCornerRadius)
         isDark = usesDarkPalette
@@ -163,7 +182,7 @@ struct MockKeyboardView: View {
                 .padding(.bottom, Self.bottomPadding)
         }
         .frame(width: Self.width, height: Self.height)
-        .background(palette.keyboardBackground)
+        .background(palette.backdrop)
     }
 }
 
@@ -195,12 +214,12 @@ private struct MockToolbar: View {
                 ForEach(Array(SnippetIntroBibleDemo.words.enumerated()), id: \.offset) { index, word in
                     if index > 0 {
                         Rectangle()
-                            .fill(palette.keyText.opacity(0.2))
+                            .fill(palette.backdropText.opacity(0.2))
                             .frame(width: 1, height: 18)
                     }
                     Text(word)
                         .font(.system(size: 17))
-                        .foregroundStyle(palette.keyText)
+                        .foregroundStyle(palette.backdropText)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                         .padding(.horizontal, 6)
@@ -219,7 +238,7 @@ private struct MockToolbar: View {
     private var dismissMark: some View {
         Image(systemName: "xmark")
             .font(.system(size: 14, weight: .semibold))
-            .foregroundStyle(palette.keyText.opacity(0.6))
+            .foregroundStyle(palette.closeMark)
             .frame(width: 30, height: 38)
             .transition(.opacity)
     }
@@ -227,7 +246,7 @@ private struct MockToolbar: View {
     private func toolIcon(_ symbol: String) -> some View {
         Image(systemName: symbol)
             .font(.system(size: 20, weight: .medium))
-            .foregroundStyle(palette.keyText.opacity(0.85))
+            .foregroundStyle(palette.backdropText.opacity(0.85))
             .frame(maxWidth: .infinity, minHeight: 38)
             .transition(.opacity)
     }
@@ -331,7 +350,7 @@ private struct MockBiblePanel: View {
             .frame(height: 30, alignment: .leading)
             .clipped()
             Rectangle()
-                .fill(palette.keyText.opacity(0.15))
+                .fill(palette.backdropText.opacity(0.15))
                 .frame(height: 1)
             ForEach(Array(SnippetIntroBibleDemo.rows.enumerated()), id: \.offset) { _, row in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -465,7 +484,7 @@ private struct MockKeyCap: View {
     }
 
     private var background: Color {
-        let base = key.isFunctionKey ? palette.functionKey : palette.characterKey
+        let base = key.isFunctionKey ? palette.functionKeySurface : palette.characterKeySurface
         return isPressed ? base.opacity(0.6) : base
     }
 

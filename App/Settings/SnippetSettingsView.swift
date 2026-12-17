@@ -51,7 +51,8 @@ struct SnippetSettingsView: View {
                     themeID: settings.selectedThemeID,
                     appearance: settings.appearance,
                     showsKeyPreview: settings.showsKeyPreview,
-                    showsLongPressHints: settings.longPressSymbolsEnabled
+                    showsLongPressHints: settings.longPressSymbolsEnabled,
+                    keysOnly: settings.themeColorsKeysOnly
                 )
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
