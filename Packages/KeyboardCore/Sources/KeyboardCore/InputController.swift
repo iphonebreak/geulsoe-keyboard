@@ -992,7 +992,7 @@ public final class InputController {
         output.deleteBackward(suggestion.triggerLength)
         // 머리말 + 본문. 머리말은 **사용자가 친 단축어 원문 그대로**다 — `창세기 1장 1절`을
         // 쳤으면 `[창세기 1장 1절] `이고 정규 표기로 바꾸지 않는다(2026-09-14,
-        // PDR snippet-prefix-verbatim). 칩 제목만 정규 표기를 쓴다.
+        // PDR snippet-prefix-verbatim). 띄어 친 「삿 11 4」만 `[삿 11:4] `다(v1.6.0). 칩 제목만 정규 표기를 쓴다.
         let inserted = suggestion.insertedText
         output.insertText(inserted)
 
