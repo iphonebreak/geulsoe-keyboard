@@ -32,12 +32,20 @@ struct KeyboardControllerWiringTests {
         })
     }
 
-    @Test("★ 배경을 다시 칠하는 열쇠에 펼침 여부가 있다 — 없으면 띄운 채 접고 펴도 배경이 안 바뀐다")
-    func backdropKeyHasUnfolded() throws {
+    @Test("★ 배경을 다시 칠하는 열쇠에 펼침 여부와 '키만 테마 색'이 있다 — 없으면 띄운 채 접고 펴거나 켜고 꺼도 배경이 안 바뀐다")
+    func backdropKeyHasUnfoldedAndKeysOnly() throws {
         let body = try Self.block("private func applyBackdropColor() {")
         #expect(body.contains("let unfolded = isUnfoldedPhone "))
-        #expect(body.contains(#"let key = "\(settings.selectedThemeID)/\(settings.appearance)/\(style.rawValue)/\(unfolded)""#))
+        #expect(body.contains(#"let key = "\(settings.selectedThemeID)/\(settings.appearance)/\(style.rawValue)/\(unfolded)/\(settings.themeColorsKeysOnly)""#))
         #expect(try Self.block("override func viewWillLayoutSubviews() {").contains("applyBackdropColor()"))
+    }
+
+    @Test("★ SwiftUI 루트가 '키만 테마 색'을 받는다 — 처음 만들 때 빠지면 켜 둔 채 띄울 때 배경이 칠해지고, 다시 읽을 때 빠지면 켜도 안 바뀐다")
+    func viewStateGetsKeysOnly() throws {
+        let code = try Self.controller()
+        #expect(code.contains("appearance: settings.appearance, themeColorsKeysOnly: settings.themeColorsKeysOnly, keyboardHeight: keyboardAreaHeight,"))
+        #expect(try Self.block("private func reloadSettingsIfChanged() {")
+            .contains("viewState.appearance = latest.appearance viewState.themeColorsKeysOnly = latest.themeColorsKeysOnly "))
     }
 
     @Test("★ SwiftUI 루트가 펼침 여부를 받는다 — 없으면 펼친 화면이 늘 네모다")
@@ -49,7 +57,7 @@ struct KeyboardControllerWiringTests {
     @Test("★ 입력 뷰의 색·모서리·불투명 여부를 모두 배경 모양에서 낸다 — 하나라도 빠지면 네모가 남거나 누름이 사라진다")
     func inputViewFollowsBackdrop() throws {
         let body = try Self.block("private func applyBackdropColor() {")
-        #expect(body.contains("let backdrop = KeyboardBackdrop.style(isUnfoldedPhone: unfolded, themeID: spec.id, appearance: settings.appearance)"))
+        #expect(body.contains("let backdrop = KeyboardBackdrop.style(isUnfoldedPhone: unfolded, themeID: spec.id, appearance: settings.appearance, keysOnly: settings.themeColorsKeysOnly)"))
         #expect(body.contains("let inputView = view as? ClickableInputView "))
         #expect(body.contains("inputView?.themeBackground = UIColor(backdrop.inputViewColor(theme: theme.keyboardBackground))"))
         #expect(body.contains("inputView?.backgroundCornerRadius = backdrop.cornerRadius "))

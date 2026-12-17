@@ -22,6 +22,13 @@ struct AppearanceTab: View {
                     Text("모든 테마는 라이트/다크 팔레트 쌍을 갖고 시스템 모드를 따라가요. 여기서 고정할 수 있어요.")
                 }
 
+                // 테마 목록보다 위 — 카드가 커서 아래에 두면 화면 밖이고, 켜는 순간 아래 카드가 바뀌는 것이 보여야 한다
+                Section {
+                    Toggle("키만 테마 색", isOn: $settings.themeColorsKeysOnly)
+                } footer: {
+                    Text("키보드 배경은 iOS 기본 배경으로 두고 키에만 테마 색을 칠해요. 모드를 고정해도 배경 밝기는 쓰는 앱을 따라가요.")
+                }
+
                 Section("테마") {
                     ThemeRows(selectedThemeID: $settings.selectedThemeID)
                 }

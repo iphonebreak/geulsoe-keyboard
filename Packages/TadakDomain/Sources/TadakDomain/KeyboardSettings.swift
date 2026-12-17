@@ -295,6 +295,8 @@ public struct KeyboardSettings: Codable, Equatable, Sendable {
     public var appearance: Appearance
     /// 적용할 테마 id. `ThemeRepository`에 없는 id면 구현이 `system`으로 폴백한다.
     public var selectedThemeID: String
+    /// '키만 테마 색'(v1.6.0) — 켜면 테마 색은 키에만 칠하고 키보드 배경은 iOS 판을 그대로 보인다. 기본 꺼짐
+    public var themeColorsKeysOnly: Bool
 
     public init(
         enabledHangulLayouts: [HangulLayout] = [.dubeolsik],
@@ -348,7 +350,8 @@ public struct KeyboardSettings: Codable, Equatable, Sendable {
         keySoundEnabled: Bool = false,
         keySoundVolume: Double = 0.7,
         appearance: Appearance = .system,
-        selectedThemeID: String = "system"
+        selectedThemeID: String = "system",
+        themeColorsKeysOnly: Bool = false
     ) {
         self.enabledHangulLayouts = enabledHangulLayouts
         self.activeHangulLayout = activeHangulLayout
@@ -394,6 +397,7 @@ public struct KeyboardSettings: Codable, Equatable, Sendable {
         self.keySoundVolume = keySoundVolume
         self.appearance = appearance
         self.selectedThemeID = selectedThemeID
+        self.themeColorsKeysOnly = themeColorsKeysOnly
     }
 
     /// 영어 후보·영어 학습을 해도 되는가 — `추천단어 ∧ !secure`. 입력란·모드 조건은 KeyboardCore `EnglishSuggestionGate`.
@@ -568,6 +572,7 @@ public struct KeyboardSettings: Codable, Equatable, Sendable {
         keySoundVolume = try container.decodeIfPresent(Double.self, forKey: .keySoundVolume) ?? base.keySoundVolume
         appearance = try container.decodeIfPresent(Appearance.self, forKey: .appearance) ?? base.appearance
         selectedThemeID = try container.decodeIfPresent(String.self, forKey: .selectedThemeID) ?? base.selectedThemeID
+        themeColorsKeysOnly = try container.decodeIfPresent(Bool.self, forKey: .themeColorsKeysOnly) ?? base.themeColorsKeysOnly
     }
 }
 

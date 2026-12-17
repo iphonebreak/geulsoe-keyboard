@@ -30,12 +30,19 @@ struct KeyboardBackdropTests {
     @Test("★ 펼친 화면 — 기본 테마에 모드 '시스템'만 칠하지 않고, 나머지는 둥글게", arguments: themeIDs, modes)
     func unfoldedStyle(themeID: String, mode: Appearance) {
         let expected: KeyboardBackdrop = themeID == "system" && mode == .system ? .clear : .rounded
-        #expect(KeyboardBackdrop.style(isUnfoldedPhone: true, themeID: themeID, appearance: mode) == expected)
+        #expect(KeyboardBackdrop.style(isUnfoldedPhone: true, themeID: themeID, appearance: mode, keysOnly: false) == expected)
     }
 
     @Test("★ 펼치지 않은 화면 — 언제나 지금 그대로 네모", arguments: themeIDs, modes)
     func otherScreensStaySquare(themeID: String, mode: Appearance) {
-        #expect(KeyboardBackdrop.style(isUnfoldedPhone: false, themeID: themeID, appearance: mode) == .square)
+        #expect(KeyboardBackdrop.style(isUnfoldedPhone: false, themeID: themeID, appearance: mode, keysOnly: false) == .square)
+    }
+
+    @Test("★ '키만 테마 색'을 켜면 — 어느 화면, 테마, 모드에서도 칠하지 않는다", arguments: themeIDs, modes)
+    func keysOnlyIsAlwaysClear(themeID: String, mode: Appearance) {
+        for unfolded in [false, true] {
+            #expect(KeyboardBackdrop.style(isUnfoldedPhone: unfolded, themeID: themeID, appearance: mode, keysOnly: true) == .clear)
+        }
     }
 
     @Test("모서리 반지름 — 둥글게만 16pt(24pt는 '123' 키가 잘린다)")
@@ -70,6 +77,12 @@ struct KeyboardBackdropTests {
         state.appearance = .system
         state.themeSpec = try Self.theme("midnight")
         #expect(state.backdrop == .rounded)
+        state.themeColorsKeysOnly = true
+        #expect(state.backdrop == .clear)
+        state.isUnfoldedPhone = false
+        #expect(state.backdrop == .clear)
+        let fromStart = KeyboardViewState(layout: Scene.dubeolsik.layout, themeSpec: try Self.theme("midnight"), themeColorsKeysOnly: true)
+        #expect(fromStart.backdrop == .clear)
     }
 
     // MARK: 그림
@@ -299,22 +312,48 @@ struct KeyboardBackdropTests {
         }
     }
 
-    @Test("★ 떠 있는 채로 펼치고 접고, 테마·모드를 바꾸면 — 처음부터 그 값으로 띄운 그림과 같다")
+    @Test("★ '키만 테마 색' — 일반 화면에서도 배경 자리가 비고 키는 테마 색이다(네 테마 × 세 모드 × 밝고 어두운 화면)", arguments: themeIDs, modes)
+    func keysOnlyPicture(themeID: String, mode: Appearance) throws {
+        let spec = try Self.theme(themeID)
+        for dark in [false, true] {
+            let state = state(.dubeolsik, theme: spec, mode: mode, unfolded: false)
+            state.themeColorsKeysOnly = true
+            let image = try picture(host(state, dark: dark, width: 402, safeAreaRegions: .all))
+            for point in [CGPoint(x: 201, y: 1), CGPoint(x: 1, y: Self.totalHeight / 2)] { #expect(spot(image, point) == [0, 0, 0, 0], "\(point)") }
+            // 첫 줄 첫 키의 왼쪽 안 — 글자가 없는 자리
+            let theme = ResolvedTheme(spec: spec, appearance: mode, systemColorScheme: dark ? .dark : .light, paintsBackground: false)
+            let key = NSColor(theme.characterKeySurface)
+            let pixel = spot(image, CGPoint(x: 6, y: KeyboardRootView.toolbarHeight + 20))
+            // 그림의 색은 불투명도가 곱해진 값이다
+            for (value, component) in zip(pixel, [key.redComponent, key.greenComponent, key.blueComponent]) {
+                #expect(abs(Double(value) - component * key.alphaComponent * 255) <= 1, "어두운 화면 \(dark) \(pixel)")
+            }
+            // 반투명 키 밑에는 키 그림자가 옅게 비쳐 불투명도가 조금 더해진다
+            let alpha = key.alphaComponent * 255
+            #expect(alpha > 254 ? pixel[3] == 255 : Double(pixel[3]) >= alpha - 1 && Double(pixel[3]) < alpha + 26, "어두운 화면 \(dark) \(pixel)")
+        }
+    }
+
+    @Test("★ 떠 있는 채로 펼치고 접고, 테마·모드·'키만 테마 색'을 바꾸면 — 처음부터 그 값으로 띄운 그림과 같다")
     func changesWhileShown() throws {
         let system = try Self.theme("system"), midnight = try Self.theme("midnight")
         let live = state(.dubeolsik, theme: system, mode: .system, unfolded: false)
         let view = host(live)
         _ = try picture(view)
-        let steps: [(theme: ThemeSpec, mode: Appearance, unfolded: Bool)] = [
-            (system, .system, true), (system, .dark, true), (midnight, .dark, true), (midnight, .dark, false), (system, .system, false),
+        let steps: [(theme: ThemeSpec, mode: Appearance, unfolded: Bool, keysOnly: Bool)] = [
+            (system, .system, true, false), (system, .dark, true, false), (midnight, .dark, true, false), (midnight, .dark, true, true),
+            (midnight, .dark, false, true), (midnight, .dark, false, false), (midnight, .system, false, true), (system, .system, false, true),
+            (system, .system, false, false),
         ]
         for step in steps {
             live.themeSpec = step.theme
             live.appearance = step.mode
             live.isUnfoldedPhone = step.unfolded
+            live.themeColorsKeysOnly = step.keysOnly
             RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
-            let fresh = try picture(host(state(.dubeolsik, theme: step.theme, mode: step.mode, unfolded: step.unfolded)))
-            #expect(try picture(view) == fresh, "\(step.theme.id) \(step.mode) 펼침 \(step.unfolded)")
+            let fresh = state(.dubeolsik, theme: step.theme, mode: step.mode, unfolded: step.unfolded)
+            fresh.themeColorsKeysOnly = step.keysOnly
+            #expect(try picture(view) == picture(host(fresh)), "\(step.theme.id) \(step.mode) 펼침 \(step.unfolded) 키만 \(step.keysOnly)")
         }
     }
 

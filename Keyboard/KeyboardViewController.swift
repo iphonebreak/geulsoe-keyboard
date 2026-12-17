@@ -274,6 +274,7 @@ final class KeyboardViewController: UIInputViewController {
                             mergesGlobeIntoLanguageKey: Self.mergesGlobeIntoLanguageKey),
             themeSpec: themeRepository.theme(id: settings.selectedThemeID),
             appearance: settings.appearance,
+            themeColorsKeysOnly: settings.themeColorsKeysOnly,
             keyboardHeight: keyboardAreaHeight,
             showsKeyPreview: showsKeyPreview,
             needsInputModeSwitchKey: needsInputModeSwitchKey,
@@ -376,9 +377,10 @@ final class KeyboardViewController: UIInputViewController {
 
     private func applyBackdropColor() {
         let style = traitCollection.userInterfaceStyle
-        // 펼친 듀오는 배경 모양이 달라진다(v1.6.0, PDR `duo-unfolded.md`) — 띄운 채 접거나 펴도 다시 칠하게 펼침 여부도 열쇠에 넣는다
+        // 펼친 듀오와 '키만 테마 색'은 배경 모양이 달라진다(v1.6.0, PDR `duo-unfolded.md`·`keys-only-theme-color.md`) —
+        // 띄운 채 접거나 펴도, 설정을 켜고 꺼도 다시 칠하게 둘 다 열쇠에 넣는다
         let unfolded = isUnfoldedPhone
-        let key = "\(settings.selectedThemeID)/\(settings.appearance)/\(style.rawValue)/\(unfolded)"
+        let key = "\(settings.selectedThemeID)/\(settings.appearance)/\(style.rawValue)/\(unfolded)/\(settings.themeColorsKeysOnly)"
         guard key != appliedBackdropKey else { return }
         appliedBackdropKey = key
         let spec = viewState?.themeSpec ?? themeRepository.theme(id: settings.selectedThemeID)
@@ -387,7 +389,8 @@ final class KeyboardViewController: UIInputViewController {
         let color = UIColor(theme.keyboardBackground)
         // 배경 모양 — SwiftUI 루트는 이 상태에서, 입력 뷰는 같은 함수에서 낸다. 한 겹만 바뀌면 네모가 그대로 남는다
         if let viewState, viewState.isUnfoldedPhone != unfolded { viewState.isUnfoldedPhone = unfolded }
-        let backdrop = KeyboardBackdrop.style(isUnfoldedPhone: unfolded, themeID: spec.id, appearance: settings.appearance)
+        let backdrop = KeyboardBackdrop.style(isUnfoldedPhone: unfolded, themeID: spec.id, appearance: settings.appearance,
+                                              keysOnly: settings.themeColorsKeysOnly)
         // 호스트 뷰 배경.
         //
         // **2026-09-11 정정:** 예전 주석은 "호스트 뷰는 **자판 사각형 그 자체**라 언제나 테마 색으로
@@ -2586,6 +2589,7 @@ final class KeyboardViewController: UIInputViewController {
         settings = latest
         viewState.themeSpec = themeRepository.theme(id: latest.selectedThemeID)
         viewState.appearance = latest.appearance
+        viewState.themeColorsKeysOnly = latest.themeColorsKeysOnly
         viewState.keyboardHeight = keyboardAreaHeight
         viewState.showsKeyPreview = showsKeyPreview
         viewState.clipboardHistoryEnabled = latest.clipboardHistoryEnabled

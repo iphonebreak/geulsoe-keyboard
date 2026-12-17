@@ -62,6 +62,23 @@ struct KeyboardSettingsTests {
         #expect(decoded.danmoeumTimeout == 0.3, "Phase 3 신규 필드도 기본값으로 채워진다")
     }
 
+    @Test("★ '키만 테마 색' — 새 설치와 이 값이 없는 저장분은 꺼짐이고, 켜서 저장하면 켜짐으로 읽히며 다른 설정은 그대로다")
+    func themeColorsKeysOnly() throws {
+        #expect(!KeyboardSettings.default.themeColorsKeysOnly)
+        var settings = KeyboardSettings.default
+        settings.selectedThemeID = "midnight"
+        settings.appearance = .dark
+        settings.themeColorsKeysOnly = true
+        let saved = try JSONEncoder().encode(settings)
+        #expect(try JSONDecoder().decode(KeyboardSettings.self, from: saved) == settings)
+
+        var object = try #require(try JSONSerialization.jsonObject(with: saved) as? [String: Any])
+        #expect(object.removeValue(forKey: "themeColorsKeysOnly") as? Bool == true)
+        let old = try JSONDecoder().decode(KeyboardSettings.self, from: JSONSerialization.data(withJSONObject: object))
+        settings.themeColorsKeysOnly = false
+        #expect(old == settings, "나머지 값은 저장된 그대로다")
+    }
+
     /// Phase 5.5 마이그레이션 함정 방어 — snippetsEnabled가 없는 저장분은 기본 켬으로 읽힌다.
     @Test("snippetsEnabled가 없는 구버전 JSON은 기본 켬으로 디코딩된다")
     func decodesLegacyJSONWithoutSnippetsEnabled() throws {

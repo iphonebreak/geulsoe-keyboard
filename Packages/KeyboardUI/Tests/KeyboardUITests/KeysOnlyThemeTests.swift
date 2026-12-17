@@ -125,7 +125,7 @@ struct KeysOnlyThemeTests {
         let palette = ThemeSpec.Palette(
             keyboardBackground: "#000000", characterKey: "#606060", functionKey: "#303030", keyText: "#FFFFFF", accent: "#0000FF",
             characterKeyOnDarkPanel: surface, functionKeyOnDarkPanel: surface)
-        return ThemeSpec(id: "system", displayName: "probe", light: palette, dark: palette)
+        return ThemeSpec(id: "probe", displayName: "probe", light: palette, dark: palette)
     }
 
     @Test("★ 키 표면의 색은 툴바와 판에 새지 않는다 — 칩, 배지, 줄, 단추가 그대로다", arguments: KeyboardScreen.allCases)
@@ -165,16 +165,16 @@ struct KeysOnlyThemeTests {
 
     // MARK: 판 위에 테마 색이 남은 자리
 
-    /// 키 글자색·강조색만 바꿔 볼 테마. 펼친 화면의 기본 테마 자리(id `system`)라 배경을 칠하지 않는다
+    /// 키 글자색·강조색만 바꿔 볼 테마
     private static func probe(keyText: String, accent: String = "#0000FF") -> ThemeSpec {
         let palette = ThemeSpec.Palette(
             keyboardBackground: "#000000", characterKey: "#606060", functionKey: "#303030", keyText: keyText, accent: accent)
-        return ThemeSpec(id: "system", displayName: "probe", light: palette, dark: palette)
+        return ThemeSpec(id: "probe", displayName: "probe", light: palette, dark: palette)
     }
 
     private func unpainted(_ screen: KeyboardScreen, _ spec: ThemeSpec, dark: Bool) throws -> ScreenPicture {
         let state = try screen.state(theme: spec)
-        state.isUnfoldedPhone = true
+        state.themeColorsKeysOnly = true
         try #require(!state.backdrop.isPainted)
         // 지구본 자리의 네모는 키 안쪽에만 — 둥근 모서리 밖으로 나가면 그 자리가 걸린다
         return try ScreenPicture.draw(KeyboardScreen.root(state) { AnyView($0.padding(8)) }, size: Self.size, dark: dark)
@@ -205,7 +205,7 @@ struct KeysOnlyThemeTests {
     func globeKeepsKeyText(dark: Bool) throws {
         func keyTextPixels(_ globe: @escaping (Color) -> AnyView) throws -> Int {
             let state = try KeyboardScreen.numberPad.state(theme: Self.probe(keyText: "#FF00FF"))
-            state.isUnfoldedPhone = true
+            state.themeColorsKeysOnly = true
             let picture = try ScreenPicture.draw(KeyboardScreen.root(state, globe: globe), size: Self.size, dark: dark)
             return picture.count { picture.rgba($0, $1) == [255, 0, 255, 255] }
         }

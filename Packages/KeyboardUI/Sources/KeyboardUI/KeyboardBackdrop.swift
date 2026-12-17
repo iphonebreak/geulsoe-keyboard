@@ -25,7 +25,9 @@ public enum KeyboardBackdrop: Equatable, Sendable {
     ///   - isUnfoldedPhone: 펼친 듀오인가 — 높이·안전 여백이 보는 `KeypadPlacementRule.isUnfoldedPhone` 그 값
     ///   - themeID: **실제로 쓰는** 테마의 id(저장된 id가 없는 테마면 저장소가 기본 테마로 물러난 뒤의 값)
     ///   - appearance: 설정 '모드'. 고정(라이트·다크)이면 시스템 판과 밝기가 어긋날 수 있어 기본 테마도 칠한다
-    public static func style(isUnfoldedPhone: Bool, themeID: String, appearance: Appearance) -> KeyboardBackdrop {
+    ///   - keysOnly: 설정 '키만 테마 색'. 켜면 화면·테마·모드와 상관없이 칠하지 않는다(PDR `keys-only-theme-color.md`)
+    public static func style(isUnfoldedPhone: Bool, themeID: String, appearance: Appearance, keysOnly: Bool) -> KeyboardBackdrop {
+        if keysOnly { return .clear }
         guard isUnfoldedPhone else { return .square }
         return themeID == systemThemeID && appearance == .system ? .clear : .rounded
     }

@@ -16,6 +16,8 @@ public final class KeyboardViewState {
     public var isCapsLocked: Bool = false
     public var themeSpec: ThemeSpec
     public var appearance: Appearance
+    /// 설정 '키만 테마 색' — 배경을 칠하지 않고 키에만 테마 색을 쓴다(`backdrop`)
+    public var themeColorsKeysOnly: Bool
     public var keyboardHeight: CGFloat
     public var showsKeyPreview: Bool
     public var needsInputModeSwitchKey: Bool
@@ -126,9 +128,9 @@ public final class KeyboardViewState {
 
     /// 펼친 듀오인가 — 조립 지점이 높이·안전 여백과 같은 판정으로 넣는다(바뀔 때만)
     public var isUnfoldedPhone: Bool = false
-    /// 배경을 어떤 모양으로 칠하나 — 펼침·테마·모드에서 바로 낸다. 따로 담지 않아 셋 중 하나만 바뀌어도 어긋나지 않는다
+    /// 배경을 어떤 모양으로 칠하나 — 펼침·테마·모드·'키만 테마 색'에서 바로 낸다. 따로 담지 않아 하나만 바뀌어도 어긋나지 않는다
     public var backdrop: KeyboardBackdrop {
-        .style(isUnfoldedPhone: isUnfoldedPhone, themeID: themeSpec.id, appearance: appearance)
+        .style(isUnfoldedPhone: isUnfoldedPhone, themeID: themeSpec.id, appearance: appearance, keysOnly: themeColorsKeysOnly)
     }
 
     public init(
@@ -136,6 +138,7 @@ public final class KeyboardViewState {
         isShifted: Bool = false,
         themeSpec: ThemeSpec,
         appearance: Appearance = .system,
+        themeColorsKeysOnly: Bool = false,
         keyboardHeight: CGFloat = 216,
         showsKeyPreview: Bool = true,
         needsInputModeSwitchKey: Bool = false,
@@ -167,6 +170,7 @@ public final class KeyboardViewState {
         self.isShifted = isShifted
         self.themeSpec = themeSpec
         self.appearance = appearance
+        self.themeColorsKeysOnly = themeColorsKeysOnly
         self.keyboardHeight = keyboardHeight
         self.showsKeyPreview = showsKeyPreview
         self.needsInputModeSwitchKey = needsInputModeSwitchKey
