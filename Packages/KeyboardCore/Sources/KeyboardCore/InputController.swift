@@ -26,6 +26,11 @@ public final class InputController {
     /// 여기서 정한다(`LayoutDefinition.layout(... letterMode:)`). 기호·키패드·숫자 패드에 있을 때만 뜻이 있다
     public private(set) var letterMode: InputMode = .hangul
 
+    /// 지금 문자 자판의 언어 — 기호·키패드·숫자 패드에서는 나갈 때 돌아갈 언어
+    public var letterLanguage: LetterLanguage {
+        (mode.isLetter ? mode : letterMode) == .english ? .english : .hangul
+    }
+
     /// 문서 쓰기는 전부 이 계수기를 지난다 — `documentRevision`(D17)
     private let revisionCounter: RevisionCountingOutput
     private var output: TextOutput { revisionCounter }
@@ -240,14 +245,15 @@ public final class InputController {
         updateAutoCapitalization()
     }
 
-    /// 입력란이 ASCII(이메일·URL 등)를 요구하면 영어로 시작한다. 숫자 패드 중에는 복귀 목적지만
-    /// 바꾼다. 사용자는 이후 한영 키로 자유롭게 바꿀 수 있다.
-    public func setStartsInEnglish(_ english: Bool) {
+    /// 문자 자판의 언어를 정한다 — 입력란이 영어를 요구하거나 기억한 언어로 되돌릴 때(판정은 `StartLanguageRule`).
+    /// 숫자 패드·기호·키패드에서는 화면을 그대로 두고 나갈 때 돌아갈 언어만 바꾼다. 같은 언어면 조합을 끊지 않는다.
+    /// 사용자는 이후 한영 키로 자유롭게 바꿀 수 있다.
+    public func setLetterLanguage(_ language: LetterLanguage) {
         multiTapState = nil   // 입력란 특성이 바뀌었다 — 다른 입력란이다
-        let target: InputMode = english ? .english : .hangul
-        if mode.isNumberPad {
+        let target: InputMode = language == .english ? .english : .hangul
+        if !mode.isLetter {
             letterMode = target
-        } else if mode.isLetter, mode != target {
+        } else if mode != target {
             commitComposition()
             mode = target
             shift = .off

@@ -192,6 +192,10 @@ final class KeyboardViewController: UIInputViewController {
         }
         return coordinator
     }()
+    /// 마지막으로 한영 키로 고른 언어(v1.6.0, PDR `docs/v1.6.0/design-reviews/last-language.md`) — 키보드 전용 컨테이너에 값 하나(App Group 아님, 전체 접근 무관).
+    /// 언제 바꾸고 언제 저장하는지는 `StartLanguageRule`이 정한다 — 여기는 읽어 넘기고, 돌려받은 것을 걸고 적기만 한다
+    private let lastLanguageStore: LastLanguageStore = KeyboardOwnLastLanguageStore()
+    private var startLanguageRule = StartLanguageRule(remembered: nil)
     /// 기록에 넣은 마지막 클립보드 changeCount — 등장마다 읽어도 같은 복사를 두 번 읽지 않는다.
     ///
     /// **위 `pasteboardConsumption`와 같은 이유로 타입에 둔다** (2026-09-15).
@@ -241,10 +245,12 @@ final class KeyboardViewController: UIInputViewController {
         // SwiftUI 호스트를 붙이거나 무거운 준비 작업을 하기 전에 크기 응답부터 준비한다.
         updateHeight()
 
+        // 컨트롤러를 만들기 **전에** 읽는다 — 아래 첫 배열이 컨트롤러의 언어로 만들어져 한글이 한 번 보였다 바뀌지 않는다
+        startLanguageRule.remember(lastLanguageStore.load())
         let controller = InputController(
             output: ProxyTextOutput(controller: self),
             hangulSource: Self.makeHangulSource(for: settings),
-            startsInHangul: true
+            startsInHangul: startLanguageRule.startLanguage == .hangul
         )
         controller.doubleSpacePeriod = settings.doubleSpacePeriod
         // 「123」이 들어갈 자판(쿼티형/키패드형) — 컨트롤러는 들어갈 모드만 고른다(PDR number-symbol-keypad 4-2절)
@@ -419,7 +425,9 @@ final class KeyboardViewController: UIInputViewController {
         // 키보드가 내려갔다 다시 뜨는 사이 앱이 텍스트를 바꿨을 수 있다 —
         // 이전 세션의 꼬리·후보를 문서 기준으로 다시 세운다 (textDidChange가 안 오는 호스트 방어)
         inputController?.syncWithDocument(documentTail: documentTailForSync)
-        // 입력란 특성(숫자 패드·리턴 라벨·ASCII 시작)은 등장마다 다시 적용한다
+        // 함께 살아 있던 다른 컨트롤러가 그 사이 언어를 저장했을 수 있다 — 화면을 붙이기 전에 한 번 더 읽는다
+        startLanguageRule.remember(lastLanguageStore.load())
+        // 입력란 특성(숫자 패드·리턴 라벨·시작 언어)은 등장마다 다시 적용한다
         applyFieldTraits(force: true)
         applyKeyboardHeight(layoutNow: false)
         // 새 필드에서는 자판부터 (@Observable은 같은 값 대입도 통지하므로 가드)
@@ -450,6 +458,7 @@ final class KeyboardViewController: UIInputViewController {
     /// viewWillAppear가 오지 않으므로 textDidChange에서 서명 변화로 감지한다.
     private var appliedFieldSignature: String?
 
+    /// - Parameter force: 키보드가 새로 떴다(`viewWillAppear`) — 서명이 같아도 다시 적용하고, 시작 언어도 새로 정한다
     private func applyFieldTraits(force: Bool) {
         guard let inputController, let viewState else { return }
         let proxy = textDocumentProxy
@@ -473,6 +482,11 @@ final class KeyboardViewController: UIInputViewController {
         if !EnglishLearningGate.allows(field: englishFieldTraits, textContentType: proxy.textContentType?.rawValue, settingEnabled: true) {
             englishSuggestionEngine?.discardPendingObservations()
         }
+        // 시작 언어 — 서명 가드 **앞**에서 `keyboardType` 원래 값으로 묻는다. 서명은 nil을 `.default`로 채운 값이라 이메일 → nil → `.default`로
+        // 오면 같은 칸으로 보고 돌아가 영어로 남는다. 화면 반영은 아래 `refreshLayout`이나 부르는 쪽(`textDidChange`)의 `refreshLayout`이 한다
+        if let language = startLanguageRule.language(entering: Self.startLanguageField(for: proxy.keyboardType), isAppearing: force) {
+            inputController.setLetterLanguage(language)
+        }
         guard force || signature != appliedFieldSignature else { return }
         appliedFieldSignature = signature
         if viewState.showsKeyPreview != showsKeyPreview { viewState.showsKeyPreview = showsKeyPreview }
@@ -493,13 +507,6 @@ final class KeyboardViewController: UIInputViewController {
         case .twitter: .twitter
         default: .standard
         }
-        // ASCII를 요구하는 입력란(이메일·URL·asciiCapable)은 영어로 시작 — 한영 전환은 자유
-        switch keyboardType {
-        case .asciiCapable, .emailAddress, .URL:
-            inputController.setStartsInEnglish(true)
-        default:
-            break
-        }
 
         // 자동 대문자 — 입력란 규칙(.sentences 기본, 이메일·URL·비밀번호는 .none)과 설정을 합친다
         // (PDR auto-capitalization). 시프트 변화는 아래 refreshLayout이 반영한다
@@ -509,6 +516,18 @@ final class KeyboardViewController: UIInputViewController {
         let returnKey = Self.returnKeyFace(for: returnKeyType)
         if viewState.returnKey != returnKey { viewState.returnKey = returnKey }
         refreshLayout()
+    }
+
+    /// 시작 언어 판정이 보는 입력란 종류 — 이메일·URL·영문 전용은 영어로 시작하고, 종류를 모르면 nil(아무것도 하지 않는다)
+    private static func startLanguageField(for type: UIKeyboardType?) -> StartLanguageField? {
+        guard let type else { return nil }
+        return switch type {
+        case .emailAddress: .email
+        case .URL: .url
+        case .asciiCapable: .asciiCapable
+        case .numberPad, .asciiCapableNumberPad, .decimalPad, .phonePad: .numeric
+        default: .general
+        }
     }
 
     /// 마지막으로 읽은 입력란의 자동 대문자 규칙. 설정이 바뀌어도 다시 합칠 수 있게 보관한다.
@@ -710,11 +729,22 @@ final class KeyboardViewController: UIInputViewController {
         default: break
         }
         inputController.handle(event)
+        if event == .toggleLanguage { saveToggledLanguage() }
         // 드물게 바뀌는 상태만 뷰에 반영한다 (모드·시프트)
         refreshLayout()
         suppressesWordSuggestionsAfterCursorMove = false  // 다시 타이핑 — 추천 재개
         releaseEmojiChipSuppressionIfDocumentChanged(since: revision)  // ⇧·한영·123으로는 안 풀린다(D17)
         updateSuggestionBar(userEdited: true)
+    }
+
+    /// 한영 전환 직후 — 다음에 키보드가 뜰 때 시작할 언어를 적는다. 영문 칸·비밀번호 칸이면 판정이 nil을 준다.
+    /// 시스템의 짧은 탭 판정으로 온 한영도 `handle(_:)`을 지나므로 저장은 여기 한 곳이다
+    private func saveToggledLanguage() {
+        guard let inputController,
+              let language = startLanguageRule.languageToSave(afterTogglingTo: inputController.letterLanguage,
+                                                              isSecure: textDocumentProxy.isSecureTextEntry == true)
+        else { return }
+        lastLanguageStore.save(language)
     }
 
     // MARK: - ⌫ 길게 누르기 단어 단계 (PDR `docs/v1.3.2/design-reviews/backspace-word-acceleration.md`)

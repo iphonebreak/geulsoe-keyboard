@@ -628,6 +628,8 @@ final class GlassThemeDeviceTests: XCTestCase {
         }
         Thread.sleep(forTimeInterval: 1.2)
         shot("\(tag)-0b-after-switch")
+        // 이 파일의 시험은 모두 한글 자판에서 시작한다고 보고 한영 키를 누르거나 자모를 친다
+        metrics["\(tag).switchedToHangul"] = try startInHangul(keyboard: keyboardApp) { tapBottomKey(.language) }
     }
 
     private func tadakKeyVisible() -> Bool {
