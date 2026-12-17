@@ -150,6 +150,7 @@ struct BibleSearchPanelView: View {
                     }
                 }
                 .padding(.horizontal, 2)
+                .optsOutOfScrollToTop()
             }
             // 고른 책이 화면 밖에 있으면 보이지 않는다 — 위/아래 스와이프로 바뀔 때 특히.
             // (`filter.id`는 `book ?? 0`이고 실제 책 번호는 1~66이라 0이 「전체」다.)
@@ -315,6 +316,7 @@ struct BibleSearchPanelView: View {
                     }
                 }
                 .padding(.top, 2)
+                .optsOutOfScrollToTop()
             }
             // 책을 바꾸면 스크롤을 맨 위로 — 새 ScrollView 인스턴스 (EmojiGridView와 같은 수법)
             .id(effectiveBook ?? -1)

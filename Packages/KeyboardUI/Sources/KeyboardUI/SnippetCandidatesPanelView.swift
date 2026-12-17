@@ -83,6 +83,7 @@ struct SnippetCandidatesPanelView: View {
                         .accessibilityFocused($focusedRow, equals: index)
                     }
                 }
+                .optsOutOfScrollToTop()
             }
             PanelBarButton(theme: theme, label: BibleSearchText.backToKeyboardLabel, action: onClose) {
                 Text("돌아가기")

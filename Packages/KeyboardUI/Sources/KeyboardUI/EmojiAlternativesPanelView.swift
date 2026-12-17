@@ -65,6 +65,7 @@ struct EmojiAlternativesPanelView: View {
                         }
                     }
                     .padding(.top, 2)
+                    .optsOutOfScrollToTop()
                 }
             }
             PanelBarButton(theme: theme, label: BibleSearchText.backToKeyboardLabel, action: onClose) {

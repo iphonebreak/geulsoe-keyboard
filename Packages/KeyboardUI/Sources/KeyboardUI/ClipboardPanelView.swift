@@ -54,6 +54,7 @@ struct ClipboardPanelView: View {
                         }
                     }
                     .padding(.top, 4)
+                    .optsOutOfScrollToTop()
                 }
             }
 

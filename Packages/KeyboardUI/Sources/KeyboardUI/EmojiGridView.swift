@@ -176,6 +176,7 @@ struct EmojiGridView: View {
                             }
                         }
                         .padding(.top, 2)
+                        .optsOutOfScrollToTop()
                     }
                     // 카테고리를 바꾸면 스크롤을 맨 위로 — 새 ScrollView 인스턴스
                     .id(effectiveID)
@@ -214,6 +215,7 @@ struct EmojiGridView: View {
                 }
             }
             .padding(.horizontal, 2)
+            .optsOutOfScrollToTop()
         }
         .frame(height: metrics.height + 2)
     }

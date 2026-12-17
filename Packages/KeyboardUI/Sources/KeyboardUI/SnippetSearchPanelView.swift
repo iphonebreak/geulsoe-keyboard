@@ -53,6 +53,7 @@ struct SnippetSearchPanelView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 SnippetSearchFilterChips(panel: panel, theme: theme, onSelect: onSelect, onNarrow: onNarrow)
                     .padding(.horizontal, 2)
+                    .optsOutOfScrollToTop()
             }
             // 위아래로 쓸어 고른 칩이나, 다시 찾은 뒤의 첫 칩이 화면 밖에 있지 않게
             .onChange(of: panel.listID) { _, _ in
@@ -75,6 +76,7 @@ struct SnippetSearchPanelView: View {
                 }
             }
             .padding(.top, 2)
+            .optsOutOfScrollToTop()
         }
         // 칩을 바꾸거나 다시 찾으면 맨 위부터 — 새 ScrollView 인스턴스(구절 판과 같은 수법)
         .id(panel.listID)
