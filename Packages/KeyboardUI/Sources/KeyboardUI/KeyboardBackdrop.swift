@@ -30,6 +30,9 @@ public enum KeyboardBackdrop: Equatable, Sendable {
         return themeID == systemThemeID && appearance == .system ? .clear : .rounded
     }
 
+    /// 배경을 칠하나 — 안 칠하면 배경 위 글자와 키의 색이 달라진다(`ResolvedTheme.backdropText`)
+    public var isPainted: Bool { self != .clear }
+
     public var cornerRadius: CGFloat { self == .rounded ? Self.roundedRadius : 0 }
 
     /// 툴바 페이지 그림자(`ToolPagesRow`)의 **바깥쪽** 위·아래 모서리 반지름.

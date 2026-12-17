@@ -226,7 +226,7 @@ struct KeyCapView: View {
     }
 
     private var keyBackground: Color {
-        let base = key.isFunctionKey ? theme.functionKey : theme.characterKey
+        let base = key.isFunctionKey ? theme.functionKeySurface : theme.characterKeySurface
         return press.isPressed ? base.opacity(0.6) : base
     }
 

@@ -193,7 +193,8 @@ public struct KeyboardRootView: View {
     }
 
     private var theme: ResolvedTheme {
-        ResolvedTheme(spec: state.themeSpec, appearance: state.appearance, systemColorScheme: colorScheme)
+        ResolvedTheme(spec: state.themeSpec, appearance: state.appearance, systemColorScheme: colorScheme,
+                      paintsBackground: state.backdrop.isPainted)
     }
 
     public var body: some View {
@@ -513,14 +514,14 @@ struct SuggestionToolbar: View {
                 if state.toolPages.isEmpty {
                     Text("글쇠")
                         .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(theme.keyText.opacity(0.5))
+                        .foregroundStyle(theme.backdropText.opacity(0.5))
                     Spacer()
                 } else if state.toolPages.count > 1 {
                     // 두 페이지 — 옆으로 넘기고, 다른 페이지가 있는 쪽 가장자리에 그림자(v1.5.0, PDR `toolbar-pages.md`).
                     // 지금 페이지는 `state.toolPage` — 키보드가 뜰 때 조립 지점이 0으로, 후보가 가렸다 비켜도 그대로
                     // 툴바 좌우 여백까지 넓혀 그린다 — 그림자가 화면 끝에 닿고 밀 때 아이콘이 여백 앞에서 잘리지 않는다
                     ToolPagesRow(pages: state.toolPages, currentPage: Bindable(state).toolPage,
-                                 shadowColor: theme.keyText,
+                                 shadowColor: theme.backdropText,
                                  pageInset: KeyboardRootView.toolbarHorizontalPadding,
                                  shadowRadii: state.backdrop.pageShadowRadii) { tools in
                         toolButtons(tools)
@@ -555,7 +556,7 @@ struct SuggestionToolbar: View {
                 Button(action: onDismissSuggestions) {
                     Image(systemName: "xmark")
                         .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(theme.keyText.opacity(0.6))
+                        .foregroundStyle(theme.backdropText(.close))
                         .frame(width: 30, height: 38)
                         .contentShape(Rectangle())
                 }
@@ -587,7 +588,7 @@ struct SuggestionToolbar: View {
 
     private var candidateDivider: some View {
         Rectangle()
-            .fill(theme.keyText.opacity(0.2))
+            .fill(theme.backdropText.opacity(0.2))
             .frame(width: 1, height: 18)
     }
 
@@ -640,7 +641,7 @@ struct SuggestionToolbar: View {
     ) -> some View {
         Button(candidate.insertionText) { action(candidate) }
             .font(.system(size: 17))
-            .foregroundStyle(theme.keyText)
+            .foregroundStyle(theme.backdropText)
             .lineLimit(1)
             // 배지가 오른쪽 폭을 가져가므로 긴 후보는 줄여 넣는다 (계획서 2-1).
             // 자르는 대신 줄이는 이유: 「창조하시니라」가 「창조하…」가 되면
@@ -930,7 +931,7 @@ struct SuggestionToolbar: View {
         // contentShape로 셀 전체를 잡는다 (.plain은 라벨의 불투명 픽셀만 히트 테스트한다).
         Button(action: action) {
             ToolGlyphImage(glyph: glyph, symbolSize: 20)
-                .foregroundStyle(theme.keyText.opacity(0.85))
+                .foregroundStyle(theme.backdropText.opacity(0.85))
                 .frame(maxWidth: .infinity, minHeight: 38)
                 .contentShape(Rectangle())
         }
@@ -1068,7 +1069,7 @@ struct KeyboardLayoutView: View {
             // 여기 오지 않는다 — 아래 빈 칸은 상태 갱신 사이의 과도기 방어용
             if state.needsInputModeSwitchKey, let button = inputModeSwitchButton {
                 button(theme.keyText)
-                    .modifier(KeyCapSurface(background: theme.functionKey, cornerRadius: theme.keyCornerRadius))
+                    .modifier(KeyCapSurface(background: theme.functionKeySurface, cornerRadius: theme.keyCornerRadius))
             } else {
                 Color.clear.frame(width: 0)
             }

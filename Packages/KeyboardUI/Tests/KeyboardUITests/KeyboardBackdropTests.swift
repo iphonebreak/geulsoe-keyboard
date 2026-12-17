@@ -15,7 +15,7 @@ import Testing
 struct KeyboardBackdropTests {
 
     nonisolated private static let modes: [Appearance] = [.system, .light, .dark]
-    nonisolated private static let themeIDs = ["system", "pure-light", "pure-dark", "midnight"]
+    nonisolated private static let themeIDs = ShippedThemes.ids
     nonisolated private static let scale: CGFloat = 2
     /// 펼친 듀오의 키보드 뷰 폭·아래 안전 여백(실측)
     nonisolated private static let unfoldedWidth: CGFloat = 801
@@ -23,15 +23,7 @@ struct KeyboardBackdropTests {
     nonisolated private static let boardHeight = CGFloat(KeypadPlacementRule.unfoldedPhoneBaseHeight)
     private static let totalHeight = KeyboardRootView.toolbarHeight + boardHeight + KeyboardMetrics.bottomPadding
 
-    /// 제품이 싣는 테마 그대로 — 이 패키지는 TadakData를 링크하지 않으므로(의존성 규칙) 번들 JSON을 소스 자리에서 읽는다
-    private static func theme(_ id: String) throws -> ThemeSpec {
-        let url = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("TadakData/Sources/TadakData/Resources/Themes.json")
-        let themes = try JSONDecoder().decode([ThemeSpec].self, from: Data(contentsOf: url))
-        try #require(themes.map(\.id) == themeIDs, "테마가 늘면 이 시험의 목록도 늘린다")
-        return try #require(themes.first { $0.id == id })
-    }
+    private static func theme(_ id: String) throws -> ThemeSpec { try ShippedThemes.theme(id) }
 
     // MARK: 표
 

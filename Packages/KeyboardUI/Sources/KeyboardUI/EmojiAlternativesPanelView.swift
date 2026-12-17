@@ -33,7 +33,7 @@ struct EmojiAlternativesPanelView: View {
         VStack(spacing: 4) {
             Text(Self.header(for: panel))
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(theme.keyText.opacity(0.7))
+                .foregroundStyle(theme.backdropText(.panelHeader))
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .frame(maxWidth: .infinity, minHeight: 26, alignment: .leading)
@@ -107,14 +107,14 @@ struct EmojiWordChipFace: View {
         let badgeText = Text(badge(for: candidate))
             .font(.system(size: 12, weight: .bold))
             .monospacedDigit()
-            .foregroundStyle(theme.keyText.opacity(0.55))
+            .foregroundStyle(theme.backdropText(.moreCount))
         return Text("\(candidate.insertionText)\(badgeText)")
     }
 
     var body: some View {
         Self.title(candidate, theme: theme)
             .font(.system(size: 17))
-            .foregroundStyle(theme.keyText)
+            .foregroundStyle(theme.backdropText)
             .lineLimit(1)
             .minimumScaleFactor(KeyboardMetrics.wordChipMinimumScale)
             .padding(.horizontal, padding)
@@ -122,10 +122,10 @@ struct EmojiWordChipFace: View {
             .frame(maxWidth: .infinity)
             // 눌림 — `.plain` 버튼이 누를 때 흐려지는 것과 같은 뜻
             .opacity(isPressed ? 0.6 : 1)
-            // 무장 — 칩 안쪽 점선. **항상 붙어 있고 투명도만** 바뀐다(넣고 빼면 진행 중인 터치가 끊긴다). 색은 테마 글자색
+            // 무장 — 칩 안쪽 점선. **항상 붙어 있고 투명도만** 바뀐다(넣고 빼면 진행 중인 터치가 끊긴다). 색은 배경 위 글자색
             .overlay {
                 RoundedRectangle(cornerRadius: 8)
-                    .strokeBorder(theme.keyText.opacity(0.7), style: StrokeStyle(lineWidth: 2, dash: [5, 3]))
+                    .strokeBorder(theme.backdropText.opacity(0.7), style: StrokeStyle(lineWidth: 2, dash: [5, 3]))
                     .padding(2)
                     .opacity(isArmed ? 1 : 0)
                     .allowsHitTesting(false)

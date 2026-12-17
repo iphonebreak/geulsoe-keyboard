@@ -37,7 +37,7 @@ struct SnippetSearchPanelView: View {
                 Spacer()
             } else {
                 filterBar
-                Divider().overlay(theme.keyText.opacity(0.15))
+                Divider().overlay(theme.backdropText.opacity(0.15))
                 list(panelWidth: panelWidth)
             }
             PanelBarButton(theme: theme, label: BibleSearchText.backToKeyboardLabel, action: onClose) {
@@ -133,7 +133,7 @@ struct SnippetSearchFilterChips: View {
 
     private var separator: some View {
         Rectangle()
-            .fill(theme.keyText.opacity(0.2))
+            .fill(theme.backdropText.opacity(0.2))
             .frame(width: 1, height: 16)
     }
 
@@ -165,7 +165,7 @@ struct SnippetSearchQueryLabel: View {
         WidthCap(maxWidth: Self.maxWidth) {
             Text(SnippetSearchText.quoted(query))
                 .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(theme.keyText)
+                .foregroundStyle(theme.backdropText)
                 .lineLimit(1)
                 .truncationMode(.tail)
         }

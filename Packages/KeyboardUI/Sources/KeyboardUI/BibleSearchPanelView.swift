@@ -88,7 +88,7 @@ struct BibleSearchPanelView: View {
                 message(lines)
             } else {
                 bookFilterBar
-                Divider().overlay(theme.keyText.opacity(0.15))
+                Divider().overlay(theme.backdropText.opacity(0.15))
                 resultList(rowMinHeight: rowMinHeight, previewFit: previewFit)
             }
             PanelBarButton(theme: theme, label: BibleSearchText.backToKeyboardLabel, action: onClose) {
@@ -306,7 +306,7 @@ struct BibleSearchPanelView: View {
             Spacer()
             Text("결과가 없어요.")
                 .font(.system(size: 14))
-                .foregroundStyle(theme.keyText.opacity(0.6))
+                .foregroundStyle(theme.backdropText(.notice))
             Spacer()
         } else {
             ScrollView {

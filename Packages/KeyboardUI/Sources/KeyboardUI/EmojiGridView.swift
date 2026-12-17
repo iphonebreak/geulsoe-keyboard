@@ -153,7 +153,7 @@ struct EmojiGridView: View {
                     Text(emptyRecentMessage)
                         .font(.system(size: 14))
                         .multilineTextAlignment(.center)
-                        .foregroundStyle(theme.keyText.opacity(0.6))
+                        .foregroundStyle(theme.backdropText(.notice))
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     ScrollView {
@@ -231,9 +231,10 @@ struct EmojiGridView: View {
             VStack(spacing: 3) {
                 Image(systemName: symbol)
                     .font(.system(size: metrics.icon, weight: selected ? .semibold : .regular))
-                    .foregroundStyle(theme.keyText.opacity(selected ? 1 : 0.45))
+                    .foregroundStyle(selected ? theme.backdropText : theme.backdropText(.unselectedCategory))
+                // 배경을 안 칠하면 강조색이 iOS 판에 묻힌다(미드나이트가 밝은 판에서 2.3) — 아이콘과 같은 색으로 긋는다
                 Capsule()
-                    .fill(selected ? theme.accent : .clear)
+                    .fill(selected ? (theme.paintsBackground ? theme.accent : theme.backdropText) : .clear)
                     .frame(width: metrics.icon + 2, height: 2)
             }
             .frame(width: metrics.width, height: metrics.height)

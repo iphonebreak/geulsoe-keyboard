@@ -16,7 +16,7 @@ enum KeyboardScreen: String, CaseIterable, Sendable {
     case cheonjiin, numberPad
     case emojiPanel, emojiRecentEmpty, emojiAlternatives
     case clipboard, clipboardEmpty, clipboardNoAccess
-    case bibleResults, bibleNoWord
+    case bibleResults, bibleEmpty, bibleNoWord
     case searchResults, searchNotFound, searchOff, snippetCandidates
 
     private static let first: [ToolbarTool] = [.cursorLeft, .cursorRight, .clipboard, .emoji]
@@ -70,6 +70,7 @@ enum KeyboardScreen: String, CaseIterable, Sendable {
                 BibleSearchRow(match: BibleVerseMatch(book: 43, chapter: 3, verse: 16), text: "하나님이 세상을 이처럼 사랑하사"),
                 BibleSearchRow(match: BibleVerseMatch(book: 46, chapter: 13, verse: 4), text: "사랑은 오래 참고"),
             ]
+        case .bibleEmpty: (state.showsBibleSearchPanel, state.bibleSearchQuery) = (true, "사랑")
         case .bibleNoWord:
             state.showsBibleSearchPanel = true
             state.bibleSearchPanelContent = .noWord

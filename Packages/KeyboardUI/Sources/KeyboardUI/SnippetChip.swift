@@ -180,10 +180,10 @@ struct SnippetChipFace: View {
         // 눌림 = 배경 60%(키캡 `keyBackground`와 같은 값)
         .background(theme.characterKey.opacity(isPressed ? 0.6 : 1), in: Capsule())
         // 무장 = 칩 바깥 5pt의 점선(R32 (가)). **항상 붙어 있고 투명도만** 바뀐다 — 넣고 빼면 진행 중인 터치가 끊긴다.
-        // 색은 테마 글자색 — 고정색을 쓰지 않는다(R32 (나), 「키 표면은 테마 색」). 툴바 높이 46 안에 든다(칩 ≈ 31 + 10)
+        // 칩 바깥이라 색은 배경 위 글자색이다(배경을 칠하면 테마 글자색 — R32 (나)). 툴바 높이 46 안에 든다(칩 ≈ 31 + 10)
         .overlay {
             Capsule()
-                .strokeBorder(theme.keyText.opacity(0.7), style: StrokeStyle(lineWidth: 2, dash: [5, 3]))
+                .strokeBorder(theme.backdropText.opacity(0.7), style: StrokeStyle(lineWidth: 2, dash: [5, 3]))
                 .padding(-5)
                 .opacity(isArmed ? 1 : 0)
                 .allowsHitTesting(false)
