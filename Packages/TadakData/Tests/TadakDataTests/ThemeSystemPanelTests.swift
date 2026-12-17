@@ -142,7 +142,7 @@ struct ThemeSystemPanelTests {
         #expect([midnight.dark.characterKey, midnight.dark.functionKey] == ["#303462", "#1D2040"])
         #expect([system.dark.characterKey, system.dark.functionKey] == ["#6B6B6D", "#454547"])
         #expect(overrides(system.light) == [nil, nil, nil, nil])
-        #expect(overrides(system.dark) == [nil, nil, "#FFFFFF4D", "#FFFFFF29"])
+        #expect(overrides(system.dark) == [nil, "#505052", "#FFFFFF4D", "#FFFFFF29"])
         #expect(overrides(pureLight.light) == [nil, "#ADB2BC", nil, nil])
         #expect(overrides(pureLight.dark) == [nil, "#ADB2BC", nil, nil])
         #expect(overrides(pureDark.light) == [nil, nil, "#FFFFFF33", "#000000"])

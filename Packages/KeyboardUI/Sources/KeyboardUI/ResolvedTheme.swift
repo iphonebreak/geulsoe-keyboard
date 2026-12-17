@@ -8,6 +8,9 @@ import TadakDomain
 /// "항상 어두운 테마"도 데이터로 표현된다 (pure-dark는 두 팔레트 모두 다크 계열).
 public struct ResolvedTheme: Equatable {
 
+    /// 누르는 동안 키 표면에 곱하는 진하기
+    public static let keyPressedOpacity = 0.6
+
     public let keyboardBackground: Color
     /// 칩·판의 줄·확대 미리보기의 바탕 — 늘 불투명하다. 키는 `characterKeySurface`
     public let characterKey: Color
@@ -17,6 +20,8 @@ public struct ResolvedTheme: Equatable {
     /// 밝아져 묻히지 않는다(`Palette.keySurfaces`). 그 밖에는 위의 둘과 같다
     public let characterKeySurface: Color
     public let functionKeySurface: Color
+    /// 누르는 동안 기능 키 표면에 곱하는 진하기. 어두운 iOS 판 위의 **검은** 키만 더 옅게 한다 — 60%면 판과 섞여도 거의 검정이라 눌린 줄 모른다
+    public let functionKeyPressedOpacity: Double
     public let keyText: Color
     public let accent: Color
     /// 바탕 없이 **키보드 배경 위에 바로** 놓이는 글자·아이콘·줄의 색(툴바, 추천단어, 판의 머리글과 안내). 키와 자기 바탕이 있는 칩·줄·단추는 `keyText`.
@@ -48,6 +53,8 @@ public struct ResolvedTheme: Equatable {
         let surfaces = themePalette.keySurfaces(onDarkPanel: isDarkScreen)
         self.characterKeySurface = paintsBackground ? characterKey : Color(hex: surfaces.character)
         self.functionKeySurface = paintsBackground ? functionKey : Color(hex: surfaces.function)
+        let isBlackOnDarkPanel = !paintsBackground && isDarkScreen && functionKeySurface == Color(hex: "#000000")
+        self.functionKeyPressedOpacity = isBlackOnDarkPanel ? 0.35 : Self.keyPressedOpacity
         self.keyText = Color(hex: palette.keyText)
         self.accent = Color(hex: palette.accent)
         self.backdropText = paintsBackground ? keyText : (isDarkScreen ? .white : .black)

@@ -168,14 +168,14 @@ struct KeyboardBackdropTests {
         /// (빨강, 초록, 파랑, 불투명도) — 색은 불투명도가 곱해진 값
         func rgba(_ x: Int, _ y: Int) -> [Int] { (0..<4).map { Int(pixels[(y * width + x) * 4 + $0]) } }
 
-        /// 네 모서리에서 반지름 원의 **완전히 바깥**에 칠해진 첫 픽셀(경계에 걸친 픽셀은 보지 않는다). 없으면 nil
-        func firstPaintedCorner(radius: CGFloat, scale: CGFloat) -> CGPoint? {
+        /// 네 모서리에서 반지름 원의 **완전히 바깥**에 `alpha`보다 진하게 칠해진 첫 픽셀(경계에 걸친 픽셀은 보지 않는다). 없으면 nil
+        func firstPaintedCorner(radius: CGFloat, scale: CGFloat, above alpha: UInt8 = 0) -> CGPoint? {
             let r = Double(radius * scale)
             for dy in 0..<Int(r) { for dx in 0..<Int(r) {
                 let x = r - Double(dx + 1), y = r - Double(dy + 1)
                 guard (x * x + y * y).squareRoot() > r + 0.5 else { continue }
                 for (px, py) in [(dx, dy), (width - 1 - dx, dy), (dx, height - 1 - dy), (width - 1 - dx, height - 1 - dy)]
-                where pixels[(py * width + px) * 4 + 3] != 0 { return CGPoint(x: px, y: py) }
+                where pixels[(py * width + px) * 4 + 3] > alpha { return CGPoint(x: px, y: py) }
             } }
             return nil
         }
@@ -258,20 +258,23 @@ struct KeyboardBackdropTests {
         }
     }
 
-    @Test("★ 둥근 배경 — 키·판·툴바 그림자가 모서리 밖으로 나오지 않고, 안쪽 그림은 네모일 때와 같다", arguments: Scene.allCases)
+    @Test("★ 둥근 배경 — 키와 판이 모서리 밖으로 나오지 않고, 안쪽 그림은 툴바 그림자 말고는 네모일 때와 같다", arguments: Scene.allCases)
     func roundedChangesOnlyCorners(scene: Scene) throws {
         let theme = try Self.theme("midnight")
         let rounded = try picture(host(state(scene, theme: theme, mode: .system, unfolded: true)))
-        #expect(rounded.firstPaintedCorner(radius: 16, scale: Self.scale) == nil)
+        let shadowed = scene == .twoPagesFirst || scene == .twoPagesSecond
+        // 그림자는 끝이 서서히 사라지는 반달이라 깎지 않는다(시안) — 깎인 위 모서리의 좁은 틈에 11%까지 옅게 남는다
+        #expect(rounded.firstPaintedCorner(radius: 16, scale: Self.scale, above: shadowed ? 30 : 0) == nil)
         // 네모일 때 좁은 자판(천지인·키패드)의 양옆은 SwiftUI가 아니라 입력 뷰가 칠한다 — 비교할 그림에도 같은 색을 깐다
         let background = rounded.rgba(rounded.width / 2, 1)
         let square = try picture(host(state(scene, theme: theme, mode: .system, unfolded: false))).filled(with: background)
         let corner = Int(16 * Self.scale)
-        // 모서리 안에서는 배경만 깎인다 — 키는 그대로 남는다. 그림자 장면의 위쪽 모서리는 그림자도 깎이므로 아래쪽만 본다
-        let shadowed = scene == .twoPagesFirst || scene == .twoPagesSecond
+        let shadowWidth = Int(22 * Self.scale), toolbarBottom = Int(KeyboardRootView.toolbarHeight * Self.scale)
+        // 모서리 안에서는 배경만 깎인다 — 키는 그대로 남는다. 그림자는 툴바의 그쪽 끝에서만 모양이 달라진다
         let changed = rounded.firstDifference(from: square) { x, y in
+            if shadowed, y < toolbarBottom, scene == .twoPagesFirst ? x >= rounded.width - shadowWidth : x < shadowWidth { return true }
             let inCorner = (x < corner || x >= rounded.width - corner) && (y < corner || y >= rounded.height - corner)
-            return inCorner && (square.rgba(x, y) == background || (shadowed && y < corner))
+            return inCorner && square.rgba(x, y) == background
         }
         #expect(changed == nil, "\(String(describing: changed))")
     }
@@ -302,15 +305,22 @@ struct KeyboardBackdropTests {
         }
     }
 
-    @Test("★ 칠하지 않는 배경 — 툴바 페이지 그림자의 바깥쪽 위아래 모서리가 둥글고, 가운데는 남는다", arguments: [Scene.twoPagesFirst, .twoPagesSecond])
-    func shadowWithoutBackdrop(scene: Scene) throws {
-        let image = try picture(host(state(scene, theme: try Self.theme("system"), mode: .system, unfolded: true)))
-        // 첫 페이지는 오른쪽, 둘째 페이지는 왼쪽 끝. 툴바 높이의 맨 위·가운데·맨 아래 픽셀
-        let x = scene == .twoPagesFirst ? image.width - 1 : 0
-        let bottom = Int(KeyboardRootView.toolbarHeight * Self.scale) - 1
-        #expect(image.rgba(x, 0)[3] == 0)
-        #expect(image.rgba(x, bottom)[3] == 0)
-        #expect(image.rgba(x, bottom / 2)[3] > 40)
+    @Test("★ 네모가 아닌 배경 — 툴바 페이지 그림자가 위아래 끝에서 사라지고 가운데는 남는다(안 칠함, 둥근 배경, '키만 테마 색')",
+          arguments: [Scene.twoPagesFirst, .twoPagesSecond])
+    func shadowWithoutSquare(scene: Scene) throws {
+        for (themeID, unfolded, keysOnly) in [("system", true, false), ("midnight", true, false), ("midnight", false, true)] {
+            let state = state(scene, theme: try Self.theme(themeID), mode: .system, unfolded: unfolded)
+            state.themeColorsKeysOnly = keysOnly
+            let image = try picture(host(state))
+            // 첫 페이지는 오른쪽, 둘째 페이지는 왼쪽 끝. 툴바 높이의 맨 위·가운데·맨 아래 픽셀
+            let x = scene == .twoPagesFirst ? image.width - 1 : 0
+            let bottom = Int(KeyboardRootView.toolbarHeight * Self.scale) - 1
+            let unshadowed = image.rgba(image.width - 1 - x, bottom)
+            // 그라데이션은 256단계 가운데 1만큼 흩뿌려진다
+            #expect(image.rgba(x, 0)[3] <= 1, "\(themeID)")
+            #expect(zip(image.rgba(x, bottom), unshadowed).allSatisfy { abs($0 - $1) <= 1 }, "\(themeID)")
+            #expect(zip(image.rgba(x, bottom / 2), unshadowed).contains { abs($0 - $1) > 30 }, "\(themeID) \(image.rgba(x, bottom / 2))")
+        }
     }
 
     @Test("★ 펼치지 않은 화면 — 툴바 페이지 그림자는 각진 그대로다(끝 줄의 위·가운데·아래가 같은 색)", arguments: [Scene.twoPagesFirst, .twoPagesSecond])
@@ -350,10 +360,11 @@ struct KeyboardBackdropTests {
         }
     }
 
-    @Test("★ 떠 있는 채로 펼치고 접고, 테마·모드·'키만 테마 색'을 바꾸면 — 처음부터 그 값으로 띄운 그림과 같다")
-    func changesWhileShown() throws {
+    @Test("★ 떠 있는 채로 펼치고 접고, 테마·모드·'키만 테마 색'을 바꾸면 — 처음부터 그 값으로 띄운 그림과 같다",
+          arguments: [Scene.dubeolsik, .twoPagesFirst, .twoPagesSecond])
+    func changesWhileShown(scene: Scene) throws {
         let system = try Self.theme("system"), midnight = try Self.theme("midnight")
-        let live = state(.dubeolsik, theme: system, mode: .system, unfolded: false)
+        let live = state(scene, theme: system, mode: .system, unfolded: false)
         let view = host(live)
         _ = try picture(view)
         let steps: [(theme: ThemeSpec, mode: Appearance, unfolded: Bool, keysOnly: Bool)] = [
@@ -367,7 +378,7 @@ struct KeyboardBackdropTests {
             live.isUnfoldedPhone = step.unfolded
             live.themeColorsKeysOnly = step.keysOnly
             RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
-            let fresh = state(.dubeolsik, theme: step.theme, mode: step.mode, unfolded: step.unfolded)
+            let fresh = state(scene, theme: step.theme, mode: step.mode, unfolded: step.unfolded)
             fresh.themeColorsKeysOnly = step.keysOnly
             #expect(try picture(view) == picture(host(fresh)), "\(step.theme.id) \(step.mode) 펼침 \(step.unfolded) 키만 \(step.keysOnly)")
         }

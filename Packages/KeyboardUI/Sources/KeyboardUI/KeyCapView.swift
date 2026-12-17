@@ -231,7 +231,8 @@ struct KeyCapView: View {
 
     private var keyBackground: Color {
         let base = key.isFunctionKey ? theme.functionKeySurface : theme.characterKeySurface
-        return looksPressed ? base.opacity(0.6) : base
+        let pressedOpacity = key.isFunctionKey ? theme.functionKeyPressedOpacity : ResolvedTheme.keyPressedOpacity
+        return looksPressed ? base.opacity(pressedOpacity) : base
     }
 
     /// **아이폰 문자 키 폭의 천장.** 아이폰은 가장 넓은 기기(440pt)에서도 문자 키가 38.9pt다

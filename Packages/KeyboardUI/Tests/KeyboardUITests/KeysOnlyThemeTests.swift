@@ -193,6 +193,59 @@ struct KeysOnlyThemeTests {
         }
     }
 
+    @Test("★ 누르는 동안의 진하기 — 안 칠하고, 화면이 어둡고, 기능 키가 검정인 퓨어 다크에서만 35%다", arguments: ShippedThemes.ids, modes)
+    func pressedOpacity(themeID: String, mode: Appearance) throws {
+        let spec = try ShippedThemes.theme(themeID)
+        for scheme in [ColorScheme.light, .dark] { for paints in [true, false] {
+            let theme = ResolvedTheme(spec: spec, appearance: mode, systemColorScheme: scheme, paintsBackground: paints)
+            let isBlackOnDarkPanel = themeID == "pure-dark" && scheme == .dark && !paints
+            #expect(theme.functionKeyPressedOpacity == (isBlackOnDarkPanel ? 0.35 : 0.6), "\(scheme) 칠함 \(paints)")
+        } }
+        // 테마 이름이 아니라 색으로 정한다 — 검정에 가까워도 검정이 아니면, 문자 키만 검정이면 그대로다
+        for (character, function, expected) in [("#4C4C50", "#000000", 0.35), ("#4C4C50", "#010101", 0.6), ("#000000", "#303030", 0.6)] {
+            let palette = ThemeSpec.Palette(keyboardBackground: "#000000", characterKey: character, functionKey: function, keyText: "#FFFFFF", accent: "#0000FF")
+            let probe = ThemeSpec(id: "probe", displayName: "probe", light: palette, dark: palette)
+            #expect(ResolvedTheme(spec: probe, appearance: mode, systemColorScheme: .dark, paintsBackground: false).functionKeyPressedOpacity == expected)
+            // 배경을 칠하면 검은 기능 키를 가진 테마라도 그대로다 — 지금 싣는 테마에는 없는 조합이다
+            #expect(ResolvedTheme(spec: probe, appearance: mode, systemColorScheme: .dark).functionKeyPressedOpacity == 0.6)
+        }
+    }
+
+    @Test("★ 퓨어 다크의 검은 기능 키를 누르면 35%로 그려지고, 문자 키는 60% 그대로다")
+    func pressedBlackKey() throws {
+        func draw(pressed: String?) throws -> ScreenPicture {
+            let state = try KeyboardScreen.tools.state(theme: try ShippedThemes.theme("pure-dark"))
+            state.themeColorsKeysOnly = true
+            return try ScreenPicture.draw(
+                KeyboardScreen.root(state).environment(\.keyPreviewPinnedKeyIDForTesting, pressed), size: Self.size, dark: true)
+        }
+        /// 바탕색이 `value`(불투명도를 곱한 무채색)이고 불투명도가 `alpha`인 자리 — 반투명한 바탕 밑에는 키 그림자가 비쳐 불투명도가 조금 더 높다
+        func count(_ value: Int, alpha: ClosedRange<Int>, in picture: ScreenPicture) -> Int {
+            picture.count { x, y in
+                let pixel = picture.rgba(x, y)
+                return pixel.prefix(3).allSatisfy { abs($0 - value) <= 1 } && alpha.contains(pixel[3])
+            }
+        }
+        let keys = try KeyboardScreen.tools.state(theme: try ShippedThemes.theme("pure-dark")).layout.rows.joined()
+        let function = try draw(pressed: try #require(keys.first { $0.isFunctionKey }).id)
+        // 35%와 밑에 비치는 키 그림자 = 37%(95). 60%였다면 64%(163)
+        #expect(count(0, alpha: 90...100, in: function) > 4_000)
+        #expect(count(0, alpha: 150...190, in: function) < 200)
+        let character = try draw(pressed: try #require(keys.first { !$0.isFunctionKey && $0.event != .spacer }).id)
+        #expect(count(31, alpha: 31...45, in: character) > 4_000, "흰색 20%의 60%")
+        #expect(count(0, alpha: 90...100, in: character) < 200)
+    }
+
+    /// 앱은 KeyboardUI를 쓰지 않아 모형 키보드가 규칙을 베껴 쓴다. 앱 타깃은 패키지 시험이 못 돌리므로 소스로 본다
+    @Test("설정 앱의 모형 키보드도 누르는 동안의 진하기를 같은 조건으로 고른다")
+    func mockKeyboardMirrorsPressedOpacity() throws {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("../../../../App/Settings/MockKeyboardView.swift").standardizedFileURL
+        let source = try String(contentsOf: url, encoding: .utf8)
+        #expect(source.contains(##"functionKeyPressedOpacity = keysOnly && isDarkPanel && functionKeySurface == Color(themeHex: "#000000") ? 0.35 : 0.6"##))
+        #expect(source.contains("base.opacity(key.isFunctionKey ? palette.functionKeyPressedOpacity : 0.6)"))
+    }
+
     @Test("★ 확대 미리보기는 불투명하다 — 키와 글자 위에 뜨므로 비치면 안 읽힌다")
     func previewIsOpaque() throws {
         func bubble(_ surface: String) throws -> ScreenPicture {

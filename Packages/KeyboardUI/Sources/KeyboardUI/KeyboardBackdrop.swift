@@ -37,17 +37,6 @@ public enum KeyboardBackdrop: Equatable, Sendable {
 
     public var cornerRadius: CGFloat { self == .rounded ? Self.roundedRadius : 0 }
 
-    /// 툴바 페이지 그림자(`ToolPagesRow`)의 **바깥쪽** 위·아래 모서리 반지름.
-    /// - 둥근 배경: 툴바 위 모서리가 곧 배경의 위 모서리라 위만 깎는다 — 안 그러면 비운 모서리에 그림자가 네모로 남는다
-    /// - 칠하지 않음: 기댈 배경이 없어 각진 그림자가 판 위에 뜬 네모 조각처럼 보인다 — 위아래를 다 깎는다(2026-12-18 비교 그림으로 정함)
-    var pageShadowRadii: (top: CGFloat, bottom: CGFloat) {
-        switch self {
-        case .square: (0, 0)
-        case .rounded: (Self.roundedRadius, 0)
-        case .clear: (Self.roundedRadius, Self.roundedRadius)
-        }
-    }
-
     /// 칠하지 않을 때 입력 뷰에 까는 색 — 눈에는 안 보인다(0.5%).
     ///
     /// **완전히 투명하면 누름이 사라진다.** 키보드 익스텐션에서는 투명한 자리의 터치가 우리 프로세스에 오기 전에 걸러지는 것을 확인했다

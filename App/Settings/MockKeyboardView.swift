@@ -6,7 +6,7 @@ import TadakDomain
 // KeyboardUI의 칩·키 스타일이 바뀌면 여기도 맞춘다 (CLAUDE.md 채움글 단락, release-and-review 체크리스트).
 //
 // mirror: KeyboardUI/ResolvedTheme.swift        ResolvedTheme(팔레트 선택 규칙, 배경 위 글자색, 키 표면 색) · KeyCapSurface(단색 + 1pt 그림자)
-// mirror: KeyboardUI/KeyCapView.swift           faceFontSize(22/16, 심볼 medium) · keyBackground(키 표면 색, 눌림 60%) · preview(34pt 풍선)
+// mirror: KeyboardUI/KeyCapView.swift           faceFontSize(22/16, 심볼 medium) · keyBackground(키 표면 색, 눌림 60%, 어두운 판의 검은 기능 키만 35%) · preview(34pt 풍선)
 //                                               · 힌트(10pt, keyText 55%)
 // mirror: KeyboardUI/KeyboardRootView.swift     toolbarHeight 46 · SuggestionToolbar(spacing 10, 좌우 10, 도구 20pt/85%,
 //                                               ✕ 30×38) · KeyboardLayoutView(행 간격 7, 키 간격 5, 좌우 3, 아래 4)
@@ -35,6 +35,8 @@ struct MockKeyboardPalette: Equatable {
     /// 키캡 표면에만 쓰는 색 — 어두운 iOS 판 위에서는 반투명일 수 있다 (mirror: ResolvedTheme.characterKeySurface · functionKeySurface)
     let characterKeySurface: Color
     let functionKeySurface: Color
+    /// 누르는 동안 기능 키 표면에 곱하는 진하기 (mirror: ResolvedTheme.functionKeyPressedOpacity)
+    let functionKeyPressedOpacity: Double
     let keyText: Color
     let accent: Color
     let keyCornerRadius: CGFloat
@@ -59,6 +61,7 @@ struct MockKeyboardPalette: Equatable {
         let surfaces = themePalette.keySurfaces(onDarkPanel: isDarkPanel)
         characterKeySurface = keysOnly ? Color(themeHex: surfaces.character) : characterKey
         functionKeySurface = keysOnly ? Color(themeHex: surfaces.function) : functionKey
+        functionKeyPressedOpacity = keysOnly && isDarkPanel && functionKeySurface == Color(themeHex: "#000000") ? 0.35 : 0.6
         keyText = Color(themeHex: palette.keyText)
         backdrop = keysOnly ? Color(themeHex: isDarkPanel ? ThemeSpec.systemPanelDark : ThemeSpec.systemPanelLight) : keyboardBackground
         backdropText = keysOnly ? (isDarkPanel ? .white : .black) : keyText
@@ -485,7 +488,7 @@ private struct MockKeyCap: View {
 
     private var background: Color {
         let base = key.isFunctionKey ? palette.functionKeySurface : palette.characterKeySurface
-        return isPressed ? base.opacity(0.6) : base
+        return isPressed ? base.opacity(key.isFunctionKey ? palette.functionKeyPressedOpacity : 0.6) : base
     }
 
     /// mirror: KeyCapView.preview — 34pt, 최소 46×52, characterKey 모서리 8, 그림자 2, 위로 56

@@ -523,7 +523,7 @@ struct SuggestionToolbar: View {
                     ToolPagesRow(pages: state.toolPages, currentPage: Bindable(state).toolPage,
                                  shadowColor: theme.backdropText,
                                  pageInset: KeyboardRootView.toolbarHorizontalPadding,
-                                 shadowRadii: state.backdrop.pageShadowRadii) { tools in
+                                 backdrop: state.backdrop) { tools in
                         toolButtons(tools)
                     }
                     .padding(.horizontal, -KeyboardRootView.toolbarHorizontalPadding)
