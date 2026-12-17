@@ -286,7 +286,7 @@ final class KeyboardViewController: UIInputViewController {
         // 여기서 기본 상태를 먼저 렌더하면 입력란 특성·툴바가 확정될 때 다시 그리게 된다.
         // 학습 연결 — secure 필드·막는 칸(아이디·비밀번호·이름·주소 등, v1.5.0)은 학습에서 뺀다 (보안 규칙)
         controller.onWordCommitted = { [weak self] word in
-            guard let self, self.textDocumentProxy.isSecureTextEntry != true,
+            guard let self, !self.isSecureField,
                   LearningFieldGate.allowsLearning(textContentType: self.textDocumentProxy.textContentType?.rawValue,
                                                    isEmailOrURLField: self.englishFieldTraits.isEmailOrURL),
                   self.learningResetTokenIsCurrent() else { return }
@@ -295,7 +295,7 @@ final class KeyboardViewController: UIInputViewController {
         // 영어 학습(v1.5.0) — 영어 추천을 끄는 입력란·막는 칸에서는 0이고, 그 사이의 메모리 관측도 버린다(두 번 확정 규칙이 칸을 건너 합쳐지지 않게)
         controller.onLatinWordCommitted = { [weak self] run in
             guard let self else { return }
-            let secure = self.textDocumentProxy.isSecureTextEntry == true
+            let secure = self.isSecureField
             guard EnglishLearningGate.allows(
                 field: self.englishFieldTraits, textContentType: self.textDocumentProxy.textContentType?.rawValue,
                 settingEnabled: self.settings.allowsEnglishSuggestions(isSecureTextEntry: secure))
@@ -449,6 +449,7 @@ final class KeyboardViewController: UIInputViewController {
         }
         // 키보드가 내려갔다 다시 뜨는 사이 앱이 텍스트를 바꿨을 수 있다 —
         // 이전 세션의 꼬리·후보를 문서 기준으로 다시 세운다 (textDidChange가 안 오는 호스트 방어)
+        readFieldTraits(isAppearing: true)   // 문서를 읽기 전 — 비밀번호 칸이면 읽지 않는다
         inputController?.syncWithDocument(documentTail: documentTailForSync)
         // 함께 살아 있던 다른 컨트롤러가 그 사이 언어를 저장했을 수 있다 — 화면을 붙이기 전에 한 번 더 읽는다
         startLanguageRule.remember(lastLanguageStore.load())
@@ -484,33 +485,90 @@ final class KeyboardViewController: UIInputViewController {
     /// viewWillAppear가 오지 않으므로 textDidChange에서 서명 변화로 감지한다.
     private var appliedFieldSignature: String?
 
+    /// 앱이 알려 준 칸 정보 한 벌
+    private struct FieldTraits {
+        var kind: UIKeyboardType?
+        var returnKey: UIReturnKeyType?
+        var capitalization: UITextAutocapitalizationType?
+        var autocorrection: UITextAutocorrectionType?
+        var isSecure = false
+    }
+
+    /// 화면에 보일 칸 정보 — 칸을 옮기는 사이(문서 번호가 빈 동안)에는 앞 칸의 것이다(판정은 KeyboardCore `FieldTraitsTracker`)
+    private var fieldTraits = FieldTraitsTracker(FieldTraits())
+    private var fieldTraitsWaitTask: Task<Void, Never>?
+
+    /// 지금 칸이 비밀번호 칸인가 — 칸을 옮기는 사이에는 앞 칸의 답도 남긴다(확대 미리보기·문서 읽기가 그 사이 풀리지 않게)
+    fileprivate var isSecureField: Bool { textDocumentProxy.isSecureTextEntry == true || fieldTraits.shown.isSecure }
+
+    /// 칸 정보를 읽는다 — **문서와 맞추기(`syncWithDocument`) 전에** 부른다. 새 칸을 기다리면 거기서부터 자동 대문자를 멈춘다
+    private func readFieldTraits(isAppearing: Bool) {
+        let proxy = textDocumentProxy
+        fieldTraits.update(FieldTraits(kind: proxy.keyboardType, returnKey: proxy.returnKeyType, capitalization: proxy.autocapitalizationType,
+                                       autocorrection: proxy.autocorrectionType, isSecure: proxy.isSecureTextEntry == true),
+                           hasDocument: documentIdentifier != nil, isAppearing: isAppearing)
+        if fieldTraits.isWaiting {
+            inputController?.holdsAutoCapitalization = true
+            scheduleFieldTraitsWaitLimit()
+        } else {
+            fieldTraitsWaitTask?.cancel()
+            fieldTraitsWaitTask = nil
+            if isAppearing { inputController?.holdsAutoCapitalization = false }
+        }
+    }
+
+    /// 떠 있는 채로 칸과 문서를 따라간다 — 자동 대문자는 새 칸의 규칙을 **건 뒤에** 푼다(먼저 풀면 앞 칸의 규칙으로 판정한다)
+    private func followField() {
+        readFieldTraits(isAppearing: false)
+        inputController?.syncWithDocument(documentTail: documentTailForSync)
+        // 같은 앱 안에서 필드가 바뀌면 여기로만 온다 — 입력란 특성 서명이 바뀐 경우만 적용
+        applyFieldTraits(force: false)
+        inputController?.holdsAutoCapitalization = fieldTraits.isWaiting
+        refreshLayout()  // sync·칸 정보가 자동 대문자 시프트를 바꿨을 수 있다 (바뀐 경우만 통지)
+        updateSuggestionBar()
+    }
+
+    /// 새 칸이 끝내 안 오면 그만 기다린다. 기다리는 동안 한 번만 돈다(주기 확인 아님)
+    private func scheduleFieldTraitsWaitLimit() {
+        guard fieldTraitsWaitTask == nil else { return }
+        fieldTraitsWaitTask = Task { [weak self] in
+            try? await Task.sleep(for: FieldTraitsWait.limit)
+            guard !Task.isCancelled, let self else { return }
+            self.fieldTraitsWaitTask = nil
+            guard self.view.window != nil else { return }   // 내려갔으면 다음 등장이 새로 읽는다
+            self.fieldTraits.stopWaiting()
+            self.followField()
+        }
+    }
+
     /// - Parameter force: 키보드가 새로 떴다(`viewWillAppear`) — 서명이 같아도 다시 적용하고, 시작 언어도 새로 정한다
     private func applyFieldTraits(force: Bool) {
         guard let inputController, let viewState else { return }
-        let proxy = textDocumentProxy
-        let keyboardType = proxy.keyboardType ?? .default
-        let returnKeyType = proxy.returnKeyType ?? .default
-        let autocapitalizationType = proxy.autocapitalizationType ?? .sentences
+        // 칸을 옮기는 사이에는 앞 칸의 값이다 — 그래서 아래 서명도 그대로라 문장부호 키·리턴 키·숫자 패드가 안 바뀐다
+        let shown = fieldTraits.shown
+        let keyboardType = shown.kind ?? .default
+        let returnKeyType = shown.returnKey ?? .default
+        let autocapitalizationType = shown.capitalization ?? .sentences
         // secure도 서명에 넣는다 — 같은 앱 안에서 아이디 → 비밀번호로 필드만 바뀌면
         // viewWillAppear가 오지 않는데, 확대 미리보기는 그 즉시 꺼져야 한다 (QA N-4)
         let signature = "\(keyboardType.rawValue)/\(returnKeyType.rawValue)"
-            + "/\(autocapitalizationType.rawValue)/\(proxy.isSecureTextEntry == true)"
+            + "/\(autocapitalizationType.rawValue)/\(isSecureField)"
         // B2-A — ⏎ 직전 줄 끝을 자동 대문자용으로 기억해도 되는 입력란인가(PDR return-backspace-context). nil은 「모름」 → 거짓.
         // 서명 가드 **앞**에서 매번 넣는다 — 서명은 nil을 `.default`로 채운 값이라 nil ↔ `.default` 필드 전환을 못 본다(검증 R2)
-        inputController.returnKeyIsDefault = proxy.returnKeyType == .default
+        inputController.returnKeyIsDefault = shown.returnKey == .default
         // B5 C13 — 영어 후보 입력란 끔(제품 선택: 이메일·URL·ASCII 전용·secure·자동 교정 끔). 판정식은 `EnglishSuggestionGate`
         englishFieldTraits = EnglishFieldTraits(
             isEmailOrURL: keyboardType == .emailAddress || keyboardType == .URL,
             isASCIICapable: keyboardType == .asciiCapable || keyboardType == .asciiCapableNumberPad,
-            isSecure: proxy.isSecureTextEntry == true,
-            autocorrectionDisabled: proxy.autocorrectionType == .no)
+            isSecure: isSecureField,
+            autocorrectionDisabled: shown.autocorrection == .no)
         // v1.5.0 영어 학습 — 막는 칸에 들어오면 메모리 관측(한 번 본 단어)을 버린다. 칸을 건너 「두 번」이 합쳐지지 않게
-        if !EnglishLearningGate.allows(field: englishFieldTraits, textContentType: proxy.textContentType?.rawValue, settingEnabled: true) {
+        if !EnglishLearningGate.allows(field: englishFieldTraits, textContentType: textDocumentProxy.textContentType?.rawValue, settingEnabled: true) {
             englishSuggestionEngine?.discardPendingObservations()
         }
         // 시작 언어 — 서명 가드 **앞**에서 `keyboardType` 원래 값으로 묻는다. 서명은 nil을 `.default`로 채운 값이라 이메일 → nil → `.default`로
-        // 오면 같은 칸으로 보고 돌아가 영어로 남는다. 화면 반영은 아래 `refreshLayout`이나 부르는 쪽(`textDidChange`)의 `refreshLayout`이 한다
-        if let language = startLanguageRule.language(entering: Self.startLanguageField(for: proxy.keyboardType), isAppearing: force) {
+        // 오면 같은 칸으로 보고 돌아가 영어로 남는다. 화면 반영은 아래 `refreshLayout`이나 부르는 쪽(`followField`)의 `refreshLayout`이 한다.
+        if let language = startLanguageRule.language(entering: Self.startLanguageField(for: shown.kind), isAppearing: force) {
             inputController.setLetterLanguage(language)
         }
         guard force || signature != appliedFieldSignature else { return }
@@ -680,7 +738,7 @@ final class KeyboardViewController: UIInputViewController {
     /// 즉 사용자가 방금 새로 복사했을 때만 `probePasteboard()`가 평소와 같은 1회 읽기를 한다.
     /// 주기 폴링이 아니다(등장당 최대 한 번, 타이머 없음).
     private func reprobePasteboardIfChanged() {
-        guard hasFullAccess, textDocumentProxy.isSecureTextEntry != true else { return }
+        guard hasFullAccess, !isSecureField else { return }
         guard settings.verificationCodeSuggestionsEnabled
                 || settings.pasteSuggestionEnabled
                 || settings.clipboardHistoryEnabled else { return }
@@ -698,6 +756,8 @@ final class KeyboardViewController: UIInputViewController {
                                             // 사라진 칩의 클립보드를 소비하지 못하게 한다
         viewState?.pasteSuggestion = nil
         if viewState?.clipboardEntries.isEmpty == false { viewState?.clipboardEntries = [] }
+        fieldTraitsWaitTask?.cancel()       // 내려가는 도중 일반 칸 모양으로 바뀌지 않게
+        fieldTraitsWaitTask = nil
         // 예약된 성경 검색은 버린다 — 내려간 키보드를 위해 본문을 훑을 이유가 없고,
         // 다음 등장에서 꼬리가 다시 서면 그때 새로 예약된다.
         bibleSearchScheduler?.cancel()
@@ -736,17 +796,13 @@ final class KeyboardViewController: UIInputViewController {
         super.textDidChange(textInput)
         // 커서 이동·필드 전환 — 조합 상태를 문서와 맞춘다. 호스트에 따라 우리 백스페이스의
         // 메아리로도 오므로 꼬리는 문서 문맥에서 다시 세운다 (버리면 "…3절" 재입력이 안 잡힌다)
-        inputController?.syncWithDocument(documentTail: documentTailForSync)
-        // 같은 앱 안에서 필드가 바뀌면 여기로만 온다 — 입력란 특성 서명이 바뀐 경우만 적용
-        applyFieldTraits(force: false)
-        refreshLayout()  // sync가 자동 대문자 시프트를 바꿨을 수 있다 (바뀐 경우만 통지)
-        updateSuggestionBar()
+        followField()
     }
 
     /// 커서 앞 문서 텍스트 — 꼬리 재구성용. secure 필드에서는 읽지 않는다 (추천·학습·기록
     /// 제외 규칙). 메모리에만 머물고 로그·파일·네트워크로 나가지 않는다 (보안 규칙).
     private var documentTailForSync: String? {
-        guard textDocumentProxy.isSecureTextEntry != true else { return nil }
+        guard !isSecureField else { return nil }
         return textDocumentProxy.documentContextBeforeInput
     }
 
@@ -773,7 +829,7 @@ final class KeyboardViewController: UIInputViewController {
     private func saveToggledLanguage() {
         guard let inputController,
               let language = startLanguageRule.languageToSave(afterTogglingTo: inputController.letterLanguage,
-                                                              isSecure: textDocumentProxy.isSecureTextEntry == true)
+                                                              isSecure: isSecureField)
         else { return }
         lastLanguageStore.save(language)
     }
@@ -792,7 +848,7 @@ final class KeyboardViewController: UIInputViewController {
         guard let inputController else { return false }
         inputController.beginBackspaceHold(hold, documentIdentifier: documentIdentifier)
         return BackspaceWordPhasePolicy.allows(
-            isSecureTextEntry: textDocumentProxy.isSecureTextEntry == true,
+            isSecureTextEntry: isSecureField,
             isVoiceOverRunning: UIAccessibility.isVoiceOverRunning,
             isSwitchControlRunning: UIAccessibility.isSwitchControlRunning)
     }
@@ -965,7 +1021,7 @@ final class KeyboardViewController: UIInputViewController {
         guard let viewState, let inputController else { return }
         exitTrace.observe(mode: exitTraceMode, panel: exitTracePanel)   // 패널 열기·닫기 뒤에 불린다 — 바뀐 경우만 기록
         // 비밀번호 필드에서는 매칭·표시·학습 모두 하지 않는다 (보안 규칙)
-        let secure = textDocumentProxy.isSecureTextEntry == true
+        let secure = isSecureField
 
         // secure 게이트는 매처 안에 있다 — 날짜 팩 수용 기준 8을 `swift test`로 잠그려고 옮겼다(규칙은 같다).
         // 꼬리 잘림은 단어 경계용 — 후보 목록(`openSnippetCandidatesPanel`)에도 같은 값을 넘긴다
@@ -1091,7 +1147,7 @@ final class KeyboardViewController: UIInputViewController {
         // 닫은 뒤에는 아래 분기가 지금 상태대로 이어 간다(켜졌으면 예약까지 — 다음 탭이 결과 판이나 단어 없음 판을 연다).
         if viewState.showsBibleSearchPanel, viewState.bibleSearchPanelContent == .featureOff,
            !BibleSearchToolTap.keepsFeatureOffPanel(isFeatureOn: settings.isBibleSearchFeatureOn,
-                                                    isSecureTextEntry: textDocumentProxy.isSecureTextEntry) {
+                                                    isSecureTextEntry: isSecureField) {
             closeBibleSearchPanel()
         }
         if !canSearchBible {
@@ -1248,7 +1304,7 @@ final class KeyboardViewController: UIInputViewController {
     /// **익스텐션 타깃은 `swift test`가 닿지 않아서** 여기 두면 테스트가 식을 복제하게 되고,
     /// 그러면 프로덕션을 고쳐도 테스트가 전부 통과한다(검증자 2절). 도메인에서 24조합을 돈다.
     private var canSearchBible: Bool {
-        settings.allowsBibleSearch(isSecureTextEntry: textDocumentProxy.isSecureTextEntry)
+        settings.allowsBibleSearch(isSecureTextEntry: isSecureField)
     }
 
     private func canSearchBibleNow(tail: String) -> Bool {
@@ -1498,7 +1554,7 @@ final class KeyboardViewController: UIInputViewController {
         let tail = inputController.textTail
         guard SnippetCandidateGate.canArm(pressed: pressed, current: viewState.snippetSuggestion, tail: tail) else { return }
         let candidates = snippetMatcher.candidates(
-            forTail: tail, isSecureTextEntry: textDocumentProxy.isSecureTextEntry == true,
+            forTail: tail, isSecureTextEntry: isSecureField,
             tailIsTruncated: inputController.textTailIsTruncated)   // 칩(`updateSuggestionBar`)과 같은 단어 경계 판정
         guard SnippetCandidateGate.canOpen(candidateCount: candidates.count), let first = candidates.first else { return }
         // 패널은 한 번에 하나 — 다른 패널을 닫고 연다(`openBibleSearchPanel` 선례)
@@ -1571,7 +1627,7 @@ final class KeyboardViewController: UIInputViewController {
     private func handleSnippetSearchToolTap() {
         guard let viewState, let inputController else { return }
         // 비밀번호 칸이면 선택 영역이 있는지도 보지 않는다
-        let secure = textDocumentProxy.isSecureTextEntry == true
+        let secure = isSecureField
         inputController.commitComposition()
         let action = SnippetSearchGate.toolTap(
             panel: viewState.snippetSearchPanel, isSecureTextEntry: secure,
@@ -1655,7 +1711,7 @@ final class KeyboardViewController: UIInputViewController {
     /// 무장 순간·VoiceOver 「다른 이모지 고르기」 — 묶음을 **한 번** 조회해 자판 자리에 연다. 툴바(칩)는 그대로 둬 진행 중인 누름이 이어진다.
     /// VoiceOver 동작은 무장을 거치지 않으므로 같은 판정을 **다시** 본다
     private func openEmojiAlternativesPanel(pressed: WordSuggestionCandidate) {
-        guard let viewState, let inputController, textDocumentProxy.isSecureTextEntry != true,
+        guard let viewState, let inputController, !isSecureField,
               EmojiAlternativesGate.canArm(
                 pressed: pressed, current: viewState.wordSuggestions, currentWord: inputController.currentWord),
               let panel = EmojiAlternativesGate.panel(
@@ -1725,7 +1781,7 @@ final class KeyboardViewController: UIInputViewController {
         probedPasteboardConsumption = nil     // 칩과 함께 지운다 (위 불변식)
         // 재시도는 **등장이 아니다** — 그 사이 사용자가 키를 눌렀으면 억제를 유지한다
         if !isRetry { pasteChipSuppressedByTyping = false }   // 등장마다 다시 띄운다
-        guard hasFullAccess, textDocumentProxy.isSecureTextEntry != true else { return }
+        guard hasFullAccess, !isSecureField else { return }
         let pasteboard = UIPasteboard.general
         let changeCount = pasteboard.changeCount   // 정수 — 내용을 가져오지 않는다
         seenPasteboardChangeCount = changeCount
@@ -1859,7 +1915,7 @@ final class KeyboardViewController: UIInputViewController {
             // B5 C5·C6 — 지금 떠 있는 칩 ∧ 게이트 재판정 ∧ 꼬리 run == 표시 당시 run일 때만. 아니면 문서를 건드리지 않고 후보만 다시.
             // 학습하지 않는다(C2 — `completeLatinWord`는 학습 콜백을 부르지 않는다)
             guard let inputController, viewState?.wordSuggestions.contains(candidate) == true,
-                  englishSuggestionsAllowedNow(secure: textDocumentProxy.isSecureTextEntry == true)
+                  englishSuggestionsAllowedNow(secure: isSecureField)
             else {
                 updateSuggestionBar()
                 return
@@ -1915,7 +1971,7 @@ final class KeyboardViewController: UIInputViewController {
         // 합성 게이트와 **같은 이유**로 도메인에 둔다(익스텐션 타깃은 `swift test`가 닿지 않는다).
         // 전체 접근은 보지 않는다 — 클립보드도 툴바에 두면 늘 보이고, 없으면 누를 때 안내 판(2026-12-09, `handleToolTap`)
         let pages = settings.toolPages(
-            isSecureTextEntry: textDocumentProxy.isSecureTextEntry,
+            isSecureTextEntry: isSecureField,
             // 구절 찾기는 툴바에 두면 개수·기능 켜짐과 무관하게 칸이 있다(2026-12-07·08) — 개수는 뷰가 배지냐 아이콘이냐로만 쓴다
             // 한 손 키보드 도구는 이 화면이 한쪽 위치를 쓸 수 있을 때만(v1.5.0 14절 R1 — 아이폰 가로·플로팅에서는 숨김)
             keypadPositionAvailable: viewState.keypadPlacement.kind != .full
@@ -1960,7 +2016,7 @@ final class KeyboardViewController: UIInputViewController {
             let opensPanel = viewState?.showsEmojiPanel != true
             let recommended = opensPanel && viewState?.emojiBadgeCount != nil
                 ? emojiToolRecommendations(
-                    word: inputController?.currentWord ?? "", secure: textDocumentProxy.isSecureTextEntry == true)
+                    word: inputController?.currentWord ?? "", secure: isSecureField)
                 : []
             // 도구 사용 = 조합 확정 (천지인 연타·pending 상태가 패널을 관통하지 않게)
             inputController?.commitComposition()
@@ -2030,7 +2086,7 @@ final class KeyboardViewController: UIInputViewController {
             stored: emojiHistoryRepository.load(),
             enabled: latest.emojiHistoryEnabled,
             resetToken: latest.emojiHistoryResetToken,
-            isSecureTextEntry: textDocumentProxy.isSecureTextEntry == true
+            isSecureTextEntry: isSecureField
         ) {
             emojiHistoryRepository.save(updated)
             viewState?.recentEmojis = updated.entries
@@ -2067,7 +2123,7 @@ final class KeyboardViewController: UIInputViewController {
     private func openClipboardPanel() {
         guard let viewState, hasFullAccess else { return }
         let pasteboard = UIPasteboard.general
-        let secure = textDocumentProxy.isSecureTextEntry == true
+        let secure = isSecureField
         let historyEnabled = clipboardHistoryEnabledNow()
         var stored: [String] = []
         // `changeCount`·`hasStrings`는 내용을 가져오지 않는다 — 실제 읽기는 `string` 한 번뿐이고,
@@ -2622,7 +2678,7 @@ final class KeyboardViewController: UIInputViewController {
     /// (보안 감사 MEDIUM-3 · QA N-4). 키캡 구조는 그대로 두고 이 플래그만 내린다 —
     /// 누르는 도중 서브트리를 바꾸면 진행 중인 터치가 제스처에서 떨어진다 (CLAUDE.md 하드 룰).
     private var showsKeyPreview: Bool {
-        settings.showsKeyPreview && textDocumentProxy.isSecureTextEntry != true
+        settings.showsKeyPreview && !isSecureField
     }
 
     /// 자판 영역 높이 — 기준 높이 × 배율(0.8~1.2), 숫자 줄이 켜져 있으면 한 행만큼 가산.
@@ -3138,9 +3194,9 @@ private final class ClickableInputView: UIInputView, UIInputViewAudioFeedback {
 
 /// `UITextDocumentProxy` → `TextOutput`. KeyboardCore가 UIKit을 모르게 하는 경계.
 private final class ProxyTextOutput: TextOutput {
-    private weak var controller: UIInputViewController?
+    private weak var controller: KeyboardViewController?
 
-    init(controller: UIInputViewController) {
+    init(controller: KeyboardViewController) {
         self.controller = controller
     }
 
@@ -3162,8 +3218,8 @@ private final class ProxyTextOutput: TextOutput {
     /// B2-C — ⏎·⌫ 앞뒤 관찰 읽기. `InputController`가 메모리에서 비교만 한다(로그·파일·네트워크 없음 — 보안 규칙).
     /// secure 입력란은 읽지 않는다(`documentTailForSync`와 같은 규칙)
     var documentContextBeforeInput: String? {
-        guard let proxy = controller?.textDocumentProxy, proxy.isSecureTextEntry != true else { return nil }
-        return proxy.documentContextBeforeInput
+        guard let controller, !controller.isSecureField else { return nil }
+        return controller.textDocumentProxy.documentContextBeforeInput
     }
 }
 

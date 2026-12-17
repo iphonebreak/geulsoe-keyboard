@@ -119,6 +119,11 @@ public final class InputController {
     public var autoCapitalization: AutoCapitalization = .none {
         didSet { if autoCapitalization != oldValue { updateAutoCapitalization() } }
     }
+    /// 자동 대문자를 멈춰 둔다 — 새 칸의 정보를 기다리는 동안(`FieldTraitsTracker.isWaiting`)에는 새로 켜지도, 켜 둔 것을 끄지도 않는다.
+    /// 그 사이 커서 앞 글이 비어 오는데 규칙은 아직 앞 칸의 것이라, 판정하면 대문자 자판이 스친다. 풀면 바로 다시 판정한다
+    public var holdsAutoCapitalization = false {
+        didSet { if oldValue, !holdsAutoCapitalization { updateAutoCapitalization() } }
+    }
     /// 지금의 `.once`가 자동 규칙이 켠 것인가. 사용자가 켠 시프트는 규칙이 끄지 않고,
     /// 자동으로 켠 것은 시프트 한 번 탭으로 꺼진다(캡스락으로 가지 않는다) — Apple과 동일.
     private var isAutoShifted = false
@@ -1149,7 +1154,7 @@ public final class InputController {
     /// 캡스락은 건드리지 않는다. 한글 모드는 대상이 아니다 (한글 시프트 = 쌍자음).
     private func updateAutoCapitalization() {
         if shift != .once { isAutoShifted = false }
-        guard mode == .english, shift != .capsLock else { return }
+        guard !holdsAutoCapitalization, mode == .english, shift != .capsLock else { return }
         // B2-A — ⏎⌫로 되살린 줄 앞부분이 있으면 꼬리 앞에 이어 붙여 판정한다. 판정에 앞부분을 쓰는 곳은 여기 하나다(C7)
         let context = capitalizationPrefix.map { $0 + committedTail } ?? committedTail
         let wantsCapital = Self.wantsCapital(after: context, rule: autoCapitalization)

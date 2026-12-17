@@ -149,6 +149,63 @@ struct KeyboardControllerWiringTests {
         #expect(code.contains("inputController.handleBackspaceRepeat(hold, phase: phase, documentIdentifier: documentIdentifier)"))
     }
 
+    @Test("★ 칸을 옮길 때의 차례 — 읽고, 문서와 맞추고, 새 칸의 규칙을 건 뒤에 자동 대문자를 푼다. 어긋나면 이메일 칸으로 들어갈 때 대문자 자판이 스친다")
+    func fieldTraitsOrder() throws {
+        #expect(try Self.block("override func textDidChange(_ textInput: UITextInput?) {") == " super.textDidChange(textInput) followField() ")
+        #expect(try Self.block("private func followField() {")
+            == " readFieldTraits(isAppearing: false) inputController?.syncWithDocument(documentTail: documentTailForSync)"
+            + " applyFieldTraits(force: false) inputController?.holdsAutoCapitalization = fieldTraits.isWaiting refreshLayout() updateSuggestionBar() ")
+        // 새로 뜰 때는 기다리지 않는다 — 문서를 읽기 전에 부른다
+        #expect(try Self.block("override func viewWillAppear(_ animated: Bool) {")
+            .contains("readFieldTraits(isAppearing: true) inputController?.syncWithDocument(documentTail: documentTailForSync)"))
+    }
+
+    @Test("★ 칸 정보 읽기 — 새 칸인지는 문서 번호로 안다. 다 오면 타이머를 거두고, 새로 뜨면 자동 대문자 멈춤을 푼다")
+    func readsFieldTraits() throws {
+        #expect(try Self.block("private func readFieldTraits(isAppearing: Bool) {")
+            == " let proxy = textDocumentProxy"
+            + " fieldTraits.update(FieldTraits(kind: proxy.keyboardType, returnKey: proxy.returnKeyType, capitalization: proxy.autocapitalizationType,"
+            + " autocorrection: proxy.autocorrectionType, isSecure: proxy.isSecureTextEntry == true),"
+            + " hasDocument: documentIdentifier != nil, isAppearing: isAppearing)"
+            + " if fieldTraits.isWaiting { inputController?.holdsAutoCapitalization = true scheduleFieldTraitsWaitLimit() }"
+            + " else { fieldTraitsWaitTask?.cancel() fieldTraitsWaitTask = nil if isAppearing { inputController?.holdsAutoCapitalization = false } } ")
+    }
+
+    @Test("★ 화면에 거는 칸 정보는 앱이 준 값이 아니라 보여 줄 값이다 — 앱 값을 바로 쓰면 칸 사이에 일반 칸 모양이 스친다")
+    func appliesShownTraits() throws {
+        let body = try Self.block("private func applyFieldTraits(force: Bool) {")
+        #expect(body.contains("let shown = fieldTraits.shown let keyboardType = shown.kind ?? .default let returnKeyType = shown.returnKey ?? .default let autocapitalizationType = shown.capitalization ?? .sentences "))
+        #expect(body.contains("returnKeyIsDefault = shown.returnKey == .default "))
+        #expect(body.contains("autocorrectionDisabled: shown.autocorrection == .no)"))
+        #expect(body.contains("Self.startLanguageField(for: shown.kind)"))
+        // 칸 모양이 같으면 여기서 돌아간다 — `FieldTraitsTrackerTests`의 흉내도 이것을 따른다
+        #expect(body.contains("guard force || signature != appliedFieldSignature else { return } appliedFieldSignature = signature "))
+        // 앱 값을 바로 읽는 자리는 학습을 막는 칸 종류 하나다
+        #expect(body.components(separatedBy: "textDocumentProxy").count == 2)
+        #expect(body.contains("textContentType: textDocumentProxy.textContentType?.rawValue"))
+    }
+
+    @Test("★ 기다림의 끝 — 시간이 다 되면 그만두고, 키보드가 내려가면 거두고, 내려간 뒤에는 아무 일도 하지 않는다")
+    func fieldTraitsWaitEnds() throws {
+        #expect(try Self.block("private func scheduleFieldTraitsWaitLimit() {")
+            == " guard fieldTraitsWaitTask == nil else { return } fieldTraitsWaitTask = Task { [weak self] in"
+            + " try? await Task.sleep(for: FieldTraitsWait.limit) guard !Task.isCancelled, let self else { return }"
+            + " self.fieldTraitsWaitTask = nil guard self.view.window != nil else { return } self.fieldTraits.stopWaiting() self.followField() } ")
+        #expect(try Self.block("override func viewWillDisappear(_ animated: Bool) {").contains("fieldTraitsWaitTask?.cancel() fieldTraitsWaitTask = nil "))
+    }
+
+    @Test("★ 비밀번호 칸 판정은 한 곳이다 — 앱 값을 바로 읽으면 칸을 옮기는 사이에 확대 미리보기와 문서 읽기가 풀린다")
+    func secureFieldHasOneSource() throws {
+        let code = try Self.controller()
+        #expect(code.contains("fileprivate var isSecureField: Bool { textDocumentProxy.isSecureTextEntry == true || fieldTraits.shown.isSecure }"))
+        // 앱 값을 읽는 곳은 위 판정과 `readFieldTraits` 둘뿐이다 — 어떤 이름의 프록시로 읽든 센다
+        #expect(code.components(separatedBy: ".isSecureTextEntry").count == 3)
+        #expect(code.contains("settings.showsKeyPreview && !isSecureField "))
+        #expect(code.contains("guard let self, !self.isSecureField, LearningFieldGate.allowsLearning("))
+        #expect(code.contains("private var documentTailForSync: String? { guard !isSecureField else { return nil } return textDocumentProxy.documentContextBeforeInput }"))
+        #expect(code.contains("var documentContextBeforeInput: String? { guard let controller, !controller.isSecureField else { return nil } return controller.textDocumentProxy.documentContextBeforeInput }"))
+    }
+
     @Test("★ 숫자 패드 지구본 — 받은 키 글자색을 그림에 넣는다. 시스템 글자색이면 어두운 테마를 밝은 화면에 쓸 때 검게 묻힌다")
     func globeUsesGivenColor() throws {
         #expect(try Self.block("private func installKeyboardView(state: KeyboardViewState) {")
