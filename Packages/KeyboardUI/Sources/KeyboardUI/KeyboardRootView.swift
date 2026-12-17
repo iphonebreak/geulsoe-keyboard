@@ -60,7 +60,7 @@ public struct KeyboardRootView: View {
     private let onBackspaceHoldBegan: ((UInt64) -> Bool)?
     private let onBackspaceHoldEnded: ((UInt64) -> Void)?
     private let onBackspaceTick: ((UInt64, BackspaceRepeatPhase) -> Void)?
-    private let inputModeSwitchButton: AnyView?
+    private let inputModeSwitchButton: ((Color) -> AnyView)?
     /// 한영 키에 지구본을 합친 배열에서 한영 키의 터치를 시스템 키보드 목록으로 넘기는 통로 — iOS 조립 지점만 만든다
     private let inputModeListHandler: InputModeListHandler?
 
@@ -88,7 +88,7 @@ public struct KeyboardRootView: View {
 
     /// - Parameters:
     ///   - inputModeSwitchButton: `needsInputModeSwitchKey`가 참일 때
-    ///     지구본 자리에 들어갈 UIKit 버튼 래퍼. 조립 지점이 만들어 준다.
+    ///     지구본 자리에 들어갈 UIKit 버튼 래퍼. 그림 색(키 글자색)을 받아 조립 지점이 만들어 준다.
     ///   - onSnippetTap: 툴바 채움글 칩을 탭했을 때. nil이면 칩을 그리지 않는다.
     ///   - onWordTap: 추천단어 후보(단어 칩·이모지 칩)를 탭했을 때. nil이면 후보를 그리지 않는다.
     ///   - onPasteboardCodeTap: 인증번호 붙여넣기 칩을 탭했을 때. nil이면 칩을 그리지 않는다.
@@ -120,7 +120,7 @@ public struct KeyboardRootView: View {
     ///   - transparentAbove: 배경을 **내용 뒤에만** 칠하고 그 위는 투명하게 둔다 (16차). 기본 `false` = 기존 동작.
     public init(
         state: KeyboardViewState,
-        inputModeSwitchButton: AnyView? = nil,
+        inputModeSwitchButton: ((Color) -> AnyView)? = nil,
         inputModeListHandler: InputModeListHandler? = nil,
         onEvent: @escaping (KeyEvent) -> Void,
         onSnippetTap: ((SnippetSuggestion) -> Void)? = nil,
@@ -1022,7 +1022,8 @@ struct KeyboardLayoutView: View {
 
     let state: KeyboardViewState
     let theme: ResolvedTheme
-    let inputModeSwitchButton: AnyView?
+    /// 지구본 단추 — 그림 색(키 글자색)을 받아 만든다. 만들어진 단추를 받으면 테마를 바꿔도 색이 안 따라온다
+    let inputModeSwitchButton: ((Color) -> AnyView)?
     let onEvent: (KeyEvent) -> Void
     var onKeyPress: (() -> Void)? = nil
     /// 스페이스 트랙패드 모드의 문자 단위 커서 이동 (nil이면 기능 없음)
@@ -1066,7 +1067,7 @@ struct KeyboardLayoutView: View {
             // 조립 지점이 `layout(inputModeSwitchKey: false)`로 지구본 없는 하단 행을 넣으므로
             // 여기 오지 않는다 — 아래 빈 칸은 상태 갱신 사이의 과도기 방어용
             if state.needsInputModeSwitchKey, let button = inputModeSwitchButton {
-                button
+                button(theme.keyText)
                     .modifier(KeyCapSurface(background: theme.functionKey, cornerRadius: theme.keyCornerRadius))
             } else {
                 Color.clear.frame(width: 0)

@@ -2338,7 +2338,7 @@ final class KeyboardViewController: UIInputViewController {
     private func installKeyboardView(state: KeyboardViewState) {
         let root = KeyboardRootView(
             state: state,
-            inputModeSwitchButton: AnyView(InputModeSwitchButton(controller: self)),
+            inputModeSwitchButton: { [weak self] color in AnyView(InputModeSwitchButton(controller: self, color: color)) },
             inputModeListHandler: InputModeListHandler(
                 forward: { [weak self] view, event in self?.forwardLanguageKeyTouch(from: view, with: event) },
                 advance: { [weak self] in self?.advanceToNextKeyboardFromLanguageKey() }
@@ -3154,11 +3154,12 @@ private final class ProxyTextOutput: TextOutput {
 /// 길게 눌러 키보드 목록을 띄우는 표준 동작이 나온다.
 private struct InputModeSwitchButton: UIViewRepresentable {
     weak var controller: UIInputViewController?
+    /// 그림 색 — 다른 키와 같은 테마의 키 글자색. 테마나 화면 밝기가 바뀌면 `updateUIView`로 다시 온다
+    let color: Color
 
     func makeUIView(context: Context) -> UIButton {
         let button = UIButton(type: .system)
         button.setImage(UIImage(systemName: "globe"), for: .normal)
-        button.tintColor = .label
         if let controller {
             button.addTarget(controller,
                              action: #selector(UIInputViewController.handleInputModeList(from:with:)),
@@ -3167,7 +3168,9 @@ private struct InputModeSwitchButton: UIViewRepresentable {
         return button
     }
 
-    func updateUIView(_ uiView: UIButton, context: Context) {}
+    func updateUIView(_ uiView: UIButton, context: Context) {
+        uiView.tintColor = UIColor(color)
+    }
 }
 
 /// 외부 채움글 읽기 결과의 캐시 키 — 세대 둘 + 켜진 내장(baseline에 든다)

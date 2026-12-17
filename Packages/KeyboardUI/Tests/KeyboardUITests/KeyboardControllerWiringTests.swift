@@ -120,4 +120,15 @@ struct KeyboardControllerWiringTests {
         #expect(try Self.block("private var keyboardBaseHeight: CGFloat {")
             .contains("KeypadPlacementRule.compactBaseHeight(for: keypadPlacement, fullHeight: Double(full))"))
     }
+
+    @Test("★ 숫자 패드 지구본 — 받은 키 글자색을 그림에 넣는다. 시스템 글자색이면 어두운 테마를 밝은 화면에 쓸 때 검게 묻힌다")
+    func globeUsesGivenColor() throws {
+        #expect(try Self.block("private func installKeyboardView(state: KeyboardViewState) {")
+            .contains("inputModeSwitchButton: { [weak self] color in AnyView(InputModeSwitchButton(controller: self, color: color)) }"))
+        #expect(try Self.block("func updateUIView(_ uiView: UIButton, context: Context) {").contains("uiView.tintColor = UIColor(color) "))
+        let button = try Self.block("private struct InputModeSwitchButton: UIViewRepresentable {")
+        #expect(!button.contains(".label"))
+        // 시스템 키보드 목록을 여는 연결은 그대로다
+        #expect(button.contains("button.addTarget(controller, action: #selector(UIInputViewController.handleInputModeList(from:with:)), for: .allTouchEvents)"))
+    }
 }
