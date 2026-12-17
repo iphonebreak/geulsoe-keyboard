@@ -138,6 +138,17 @@ struct KeyboardControllerWiringTests {
             .contains("KeypadPlacementRule.compactBaseHeight(for: keypadPlacement, fullHeight: Double(full))"))
     }
 
+    @Test("★ 문서 번호는 안전한 읽기 한 곳으로만 읽는다 — 프록시에서 바로 읽으면 칸에 이어지지 않은 동안 키보드가 죽는다")
+    func documentIdentifierIsReadSafely() throws {
+        let code = try Self.controller()
+        #expect(try Self.block("private var documentIdentifier: UUID? {")
+            == " DocumentIdentifier.read(from: textDocumentProxy, getter: #selector(getter: UITextDocumentProxy.documentIdentifier)) ")
+        // 점으로 읽는 자리는 위의 이름 확인(`#selector`) 하나뿐이다 — 어떤 이름의 프록시로 읽든 센다
+        #expect(code.components(separatedBy: ".documentIdentifier").count == 2)
+        #expect(code.contains("inputController.beginBackspaceHold(hold, documentIdentifier: documentIdentifier)"))
+        #expect(code.contains("inputController.handleBackspaceRepeat(hold, phase: phase, documentIdentifier: documentIdentifier)"))
+    }
+
     @Test("★ 숫자 패드 지구본 — 받은 키 글자색을 그림에 넣는다. 시스템 글자색이면 어두운 테마를 밝은 화면에 쓸 때 검게 묻힌다")
     func globeUsesGivenColor() throws {
         #expect(try Self.block("private func installKeyboardView(state: KeyboardViewState) {")

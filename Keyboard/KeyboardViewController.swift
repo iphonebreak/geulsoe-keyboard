@@ -778,6 +778,11 @@ final class KeyboardViewController: UIInputViewController {
         lastLanguageStore.save(language)
     }
 
+    /// 커서가 있는 문서의 번호 — 칸에 이어지지 않은 동안에는 nil. **프록시에서 바로 읽지 않는다**(비어 있으면 키보드가 죽는다)
+    private var documentIdentifier: UUID? {
+        DocumentIdentifier.read(from: textDocumentProxy, getter: #selector(getter: UITextDocumentProxy.documentIdentifier))
+    }
+
     // MARK: - ⌫ 길게 누르기 단어 단계 (PDR `docs/v1.3.2/design-reviews/backspace-word-acceleration.md`)
 
     /// ⌫ 터치다운(동기) — 누름 세대와 문서 식별자를 둔다. 돌려주는 값 = 이 누름에서 단어 단계를 써도 되나:
@@ -785,7 +790,7 @@ final class KeyboardViewController: UIInputViewController {
     /// 식별자·접근성 값은 여기서만 읽어 값으로 넘긴다
     private func beginBackspaceHold(_ hold: UInt64) -> Bool {
         guard let inputController else { return false }
-        inputController.beginBackspaceHold(hold, documentIdentifier: textDocumentProxy.documentIdentifier)
+        inputController.beginBackspaceHold(hold, documentIdentifier: documentIdentifier)
         return BackspaceWordPhasePolicy.allows(
             isSecureTextEntry: textDocumentProxy.isSecureTextEntry == true,
             isVoiceOverRunning: UIAccessibility.isVoiceOverRunning,
@@ -801,7 +806,7 @@ final class KeyboardViewController: UIInputViewController {
             return
         }
         let revision = inputController.documentRevision
-        _ = inputController.handleBackspaceRepeat(hold, phase: phase, documentIdentifier: textDocumentProxy.documentIdentifier)
+        _ = inputController.handleBackspaceRepeat(hold, phase: phase, documentIdentifier: documentIdentifier)
         guard inputController.documentRevision != revision else { return }
         playKeyFeedback()
         refreshLayout()
