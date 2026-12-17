@@ -59,6 +59,13 @@ public enum KeyboardBackdrop: Equatable, Sendable {
     /// UIKit 입력 뷰에 깔 색 — **어느 기기든** 칠하지 않는 배경이면 위의 안 보이는 색이다
     public func inputViewColor(theme: Color) -> Color { self == .clear ? Self.touchCatchingColor : theme }
 
+    /// 시스템이 입력 뷰를 우리 높이보다 **작게** 잡은 동안에도 `inputViewColor`를 까나(아이패드 Slide Over로 알려진 길).
+    /// 테마 색은 예전처럼 깔지 않는다. 안 보이는 색은 깔아야 빈자리 누름이 안 사라진다 — 이때는 SwiftUI 쪽 배경도 투명하다.
+    /// 크게 잡힌 구간과 우리 높이를 아직 모를 때(0)는 여기 해당하지 않는다.
+    public func fillsUndersizedInputView(height: CGFloat, preferredHeight: CGFloat) -> Bool {
+        self == .clear && height < preferredHeight
+    }
+
     /// 입력 뷰가 자기 네모를 빈틈없이 덮는가 — 아니면 불투명이라고 알리지 않는다(알리면 뒤의 시스템 판을 안 그려도 되는 것으로 안다)
     public var isOpaque: Bool { self == .square }
 }

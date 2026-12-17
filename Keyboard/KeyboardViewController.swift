@@ -416,6 +416,7 @@ final class KeyboardViewController: UIInputViewController {
         inputView?.themeBackground = UIColor(backdrop.inputViewColor(theme: theme.keyboardBackground))
         inputView?.backgroundCornerRadius = backdrop.cornerRadius
         inputView?.isBackdropOpaque = backdrop.isOpaque
+        inputView?.backdrop = backdrop
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -3002,7 +3003,7 @@ private final class ClickableInputView: UIInputView, UIInputViewAudioFeedback {
 
     /// 자판 사각형에 칠할 테마 색. **크기가 맞을 때만** 실제로 칠한다 — 시스템이 이 뷰를
     /// 화면 전체 높이로 잡는 구간(실기 852pt·30~70ms)에 칠하면 화면을 덮는 판이 된다.
-    /// 칠하지 않는 배경이면 눈에 안 보이는 색이 온다(`KeyboardBackdrop.inputViewColor`).
+    /// 칠하지 않는 배경이면 눈에 안 보이는 색이 오고(`KeyboardBackdrop.inputViewColor`), 그 색은 작게 잡힌 때에도 깐다.
     var themeBackground: UIColor? {
         didSet { setNeedsLayout() }
     }
@@ -3015,6 +3016,11 @@ private final class ClickableInputView: UIInputView, UIInputViewAudioFeedback {
             layer.cornerRadius = backgroundCornerRadius
             setNeedsLayout()
         }
+    }
+
+    /// 배경 모양 — 작게 잡힌 때에도 색을 깔지 묻는다(`KeyboardBackdrop.fillsUndersizedInputView`)
+    var backdrop: KeyboardBackdrop = .square {
+        didSet { if backdrop != oldValue { setNeedsLayout() } }
     }
 
     /// 칠한 색이 이 뷰의 네모를 빈틈없이 덮는가(`KeyboardBackdrop.isOpaque`)
@@ -3098,9 +3104,11 @@ private final class ClickableInputView: UIInputView, UIInputViewAudioFeedback {
             if isOpaque != reallyOpaque { isOpaque = reallyOpaque }
             return
         }
-        // 크기가 맞을 때만 칠한다. 마스크와 중복이지만 의도적이다 — 한 겹에만 기대지 않는다.
+        // 테마 색은 크기가 맞을 때만 칠한다. 마스크와 중복이지만 의도적이다 — 한 겹에만 기대지 않는다.
+        // 안 보이는 색은 작게 잡힌 때에도 깐다 — 이때 투명하면 빈자리 누름이 사라진다.
         // 한 번 정하고 읽기만 한다 — `var`일 이유가 없다(`let`).
-        let wanted: UIColor = sized ? (themeBackground ?? .clear) : .clear
+        let filled = sized || backdrop.fillsUndersizedInputView(height: bounds.height, preferredHeight: preferredHeight)
+        let wanted: UIColor = filled ? (themeBackground ?? .clear) : .clear
         if backgroundColor != wanted { backgroundColor = wanted }
         // `UIInputView`는 자기를 불투명으로 표시한다. 마스크를 건 채 불투명이라고 말하는 것은
         // 모순이라 합성기가 잘려 나간 자리를 어떻게 그릴지 보장하지 못한다 — 크기가 어긋난

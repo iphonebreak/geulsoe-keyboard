@@ -151,6 +151,48 @@ struct KeysOnlyThemeTests {
         #expect(opaqueKeys(try ScreenPicture.draw(KeyboardScreen.root(painted), size: Self.size, dark: true)) > 10_000)
     }
 
+    /// 여섯 색이 모두 다른 테마 — 키가 어느 색을 썼는지 그림에서 바로 갈린다
+    private static let pressedProbe: ThemeSpec = {
+        let palette = ThemeSpec.Palette(
+            keyboardBackground: "#000000", characterKey: "#C80000", functionKey: "#00C800", keyText: "#FFFFFF", accent: "#0000FF",
+            characterKeyOnSystemPanel: "#C8C800", functionKeyOnSystemPanel: "#00C8C8",
+            characterKeyOnDarkPanel: "#FFFFFF66", functionKeyOnDarkPanel: "#FF00FF66")
+        return ThemeSpec(id: "pressed", displayName: "pressed", light: palette, dark: palette)
+    }()
+
+    @Test("★ 누르는 중인 키 — 가만히 있을 때와 같은 색이 60%로 옅어질 뿐이다(칠함, 밝은 판, 어두운 판)", arguments: [false, true], [false, true])
+    func pressedKeyKeepsSurface(keysOnly: Bool, dark: Bool) throws {
+        let theme = ResolvedTheme(spec: Self.pressedProbe, appearance: .system, systemColorScheme: dark ? .dark : .light, paintsBackground: !keysOnly)
+        /// 색의 빨강, 초록, 파랑에 불투명도를 곱한 값 — 밑에 깔린 검정 그림자는 이 셋을 바꾸지 않는다
+        func channels(_ color: Color) -> [Int] {
+            let color = NSColor(color).usingColorSpace(.sRGB) ?? .black
+            return [color.redComponent, color.greenComponent, color.blueComponent].map { Int(($0 * color.alphaComponent * 255).rounded()) }
+        }
+        func draw(pressed: String?) throws -> ScreenPicture {
+            let state = try KeyboardScreen.tools.state(theme: Self.pressedProbe)
+            state.themeColorsKeysOnly = keysOnly
+            state.showsKeyPreview = false
+            return try ScreenPicture.draw(
+                KeyboardScreen.root(state).environment(\.keyPreviewPinnedKeyIDForTesting, pressed), size: Self.size, dark: dark)
+        }
+        func count(_ color: Color, in picture: ScreenPicture) -> Int {
+            let wanted = channels(color)
+            return picture.count { x, y in zip(picture.rgba(x, y), wanted).allSatisfy { abs($0 - $1) <= 1 } }
+        }
+        let keys = try KeyboardScreen.tools.state(theme: Self.pressedProbe).layout.rows.joined()
+        let resting = try draw(pressed: nil)
+        for isFunctionKey in [false, true] {
+            let key = try #require(keys.first { $0.isFunctionKey == isFunctionKey && $0.event != .spacer })
+            let surface = isFunctionKey ? theme.functionKeySurface : theme.characterKeySurface
+            let pressed = try draw(pressed: key.id)
+            // 키 하나의 바탕이 통째로(글자와 모서리만 빼고) 옮겨 간다
+            let faded = count(surface.opacity(0.6), in: pressed) - count(surface.opacity(0.6), in: resting)
+            let left = count(surface, in: resting) - count(surface, in: pressed)
+            #expect(faded > 4_000, "\(key.id)")
+            #expect(abs(faded - left) < 400, "\(key.id) \(faded) \(left)")
+        }
+    }
+
     @Test("★ 확대 미리보기는 불투명하다 — 키와 글자 위에 뜨므로 비치면 안 읽힌다")
     func previewIsOpaque() throws {
         func bubble(_ surface: String) throws -> ScreenPicture {

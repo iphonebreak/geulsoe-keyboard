@@ -66,6 +66,22 @@ struct KeyboardBackdropTests {
         #expect(KeyboardBackdrop.square.isOpaque && !KeyboardBackdrop.rounded.isOpaque && !KeyboardBackdrop.clear.isOpaque)
     }
 
+    @Test("★ 작게 잡힌 입력 뷰 — 칠하지 않는 배경이면 안 보이는 색을 그대로 깔고, 테마 색은 깔지 않는다. 크게 잡히거나 높이를 아직 모르면 무엇도 안 깐다")
+    func undersizedInputView() {
+        let wanted: CGFloat = 375
+        for height in [0, 187.5, 365, 374, 374.4] as [CGFloat] {
+            #expect(KeyboardBackdrop.clear.fillsUndersizedInputView(height: height, preferredHeight: wanted), "\(height)")
+            #expect(!KeyboardBackdrop.square.fillsUndersizedInputView(height: height, preferredHeight: wanted), "\(height)")
+            #expect(!KeyboardBackdrop.rounded.fillsUndersizedInputView(height: height, preferredHeight: wanted), "\(height)")
+        }
+        for backdrop in [KeyboardBackdrop.clear, .square, .rounded] {
+            for height in [375, 375.6, 603, 852] as [CGFloat] {
+                #expect(!backdrop.fillsUndersizedInputView(height: height, preferredHeight: wanted), "\(backdrop) \(height)")
+            }
+            #expect(!backdrop.fillsUndersizedInputView(height: 852, preferredHeight: 0), "우리 높이를 아직 모른다")
+        }
+    }
+
     @Test("상태 — 펼치지 않음이 기본이고, 모양은 펼침·테마·모드에서 바로 나온다")
     func stateDerivesBackdrop() throws {
         let state = KeyboardViewState(layout: Scene.dubeolsik.layout, themeSpec: try Self.theme("system"))

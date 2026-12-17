@@ -42,8 +42,8 @@ struct KeyCapView: View {
     #endif
     /// 키의 실측 크기 — 확대 미리보기 크기를 여기서 낸다 (REQ-5).
     @State private var keySize: CGSize = .zero
-    /// [시험 전용] 이 id의 키가 눌린 것처럼 미리보기를 띄운다 — 렌더 시험이 루트 뷰를 그려 상자 자리·겹침을 보려고(`KeyPreviewRootRenderTests`).
-    /// 제품 경로는 이 값을 넣지 않는다(기본 nil — 그러면 아래 판정은 `press.isPressed` 그대로다)
+    /// [시험 전용] 이 id의 키를 눌린 모습으로 그린다(미리보기와 옅어진 바탕) — 렌더 시험이 루트 뷰를 그려 상자 자리·겹침과 눌린 색을
+    /// 보려고(`KeyPreviewRootRenderTests`·`KeysOnlyThemeTests`). 제품 경로는 이 값을 넣지 않는다(기본 nil — 그러면 `looksPressed`는 `press.isPressed` 그대로다)
     @Environment(\.keyPreviewPinnedKeyIDForTesting) private var pinnedPreviewKeyID
     @State private var repeatTask: Task<Void, Never>?
 
@@ -179,11 +179,15 @@ struct KeyCapView: View {
             .zIndex(isShowingPreview ? 1 : 0)
     }
 
+    /// 눌린 모습으로 그리나 — 제품에서는 `press.isPressed`와 늘 같다
+    private var looksPressed: Bool {
+        press.isPressed || (pinnedPreviewKeyID != nil && pinnedPreviewKeyID == key.id)
+    }
+
     /// 확대 미리보기를 띄우나 — 대상 판정은 `KeyCapPreviewRule` 한 곳(스페이스는 띄우지 않는다, 사용자 요청 2026-09-03).
     /// 오버레이와 그리기 순서(`zIndex`)가 같은 값을 본다
     private var isShowingPreview: Bool {
-        let pressed = press.isPressed || (pinnedPreviewKeyID != nil && pinnedPreviewKeyID == key.id)
-        return pressed && showsPreview && KeyCapPreviewRule.isPreviewable(key)
+        looksPressed && showsPreview && KeyCapPreviewRule.isPreviewable(key)
     }
 
     /// 키 표면 — 심볼이 있으면 아이콘, 없으면 라벨. 리턴 키의 한글 라벨(검색·보내기)은 살짝 작게.
@@ -227,7 +231,7 @@ struct KeyCapView: View {
 
     private var keyBackground: Color {
         let base = key.isFunctionKey ? theme.functionKeySurface : theme.characterKeySurface
-        return press.isPressed ? base.opacity(0.6) : base
+        return looksPressed ? base.opacity(0.6) : base
     }
 
     /// **아이폰 문자 키 폭의 천장.** 아이폰은 가장 넓은 기기(440pt)에서도 문자 키가 38.9pt다

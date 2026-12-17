@@ -40,6 +40,13 @@ struct KeyboardControllerWiringTests {
         #expect(try Self.block("override func viewWillLayoutSubviews() {").contains("applyBackdropColor()"))
     }
 
+    @Test("★ 떠 있는 채 설정을 다시 읽으면 배경도 다시 칠한다 — 빠지면 테마, 모드, '키만 테마 색'을 바꿔도 입력 뷰의 색이 옛 값으로 남는다")
+    func settingsReloadRepaintsBackdrop() throws {
+        // 새 값을 모두 넣은 뒤, 조건문 밖의 마지막 줄이어야 한다
+        #expect(try Self.block("private func reloadSettingsIfChanged() {").hasSuffix(" } applyBackdropColor() "))
+        #expect(try Self.block("private func applySettingsLive() {").contains("reloadSettingsIfChanged()"))
+    }
+
     @Test("★ SwiftUI 루트가 '키만 테마 색'을 받는다 — 처음 만들 때 빠지면 켜 둔 채 띄울 때 배경이 칠해지고, 다시 읽을 때 빠지면 켜도 안 바뀐다")
     func viewStateGetsKeysOnly() throws {
         let code = try Self.controller()
@@ -62,13 +69,15 @@ struct KeyboardControllerWiringTests {
         #expect(body.contains("inputView?.themeBackground = UIColor(backdrop.inputViewColor(theme: theme.keyboardBackground))"))
         #expect(body.contains("inputView?.backgroundCornerRadius = backdrop.cornerRadius "))
         #expect(body.contains("inputView?.isBackdropOpaque = backdrop.isOpaque "))
+        #expect(body.contains("inputView?.backdrop = backdrop "))
         #expect(try Self.block("var backgroundCornerRadius: CGFloat = 0 {").contains("layer.cornerRadius = backgroundCornerRadius "))
     }
 
-    @Test("★ 입력 뷰는 크기가 맞을 때만 칠하고, 네모로 빈틈없이 덮을 때만 불투명이라고 알린다")
+    @Test("★ 입력 뷰는 크기가 맞을 때만 칠하고(안 보이는 색은 작게 잡혀도), 네모로 빈틈없이 덮을 때만 불투명이라고 알린다")
     func opaqueOnlyWhenFilled() throws {
         let body = try Self.block("override func layoutSubviews() {")
-        #expect(body.contains("let wanted: UIColor = sized ? (themeBackground ?? .clear) : .clear "))
+        #expect(body.contains("let filled = sized || backdrop.fillsUndersizedInputView(height: bounds.height, preferredHeight: preferredHeight) "))
+        #expect(body.contains("let wanted: UIColor = filled ? (themeBackground ?? .clear) : .clear if backgroundColor != wanted { backgroundColor = wanted } "))
         #expect(body.contains("let opaque = sized && isBackdropOpaque if isOpaque != opaque { isOpaque = opaque }"))
         // 시스템이 뷰를 크게 잡는 동안 — 안 보이는 색도 깔지 않는다
         #expect(body.contains("if KeyboardViewController.transparentAboveContent { paint = nil } else {"))
