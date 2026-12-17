@@ -268,7 +268,9 @@ struct KeypadPlacementRuleTests {
         #expect(abs((height(320, full: 287) ?? 0) - 175.877) < 0.01)
         #expect(height(560, full: 287) == 287, "11인치 세로 — 꽉 채운 높이에서 멈춘다")
         #expect(abs((height(560, full: 325) ?? 0) - 307.786) < 0.01, "11인치 가로 — 상한 아래")
-        #expect(height(560, full: 216) == 216, "펼친 듀오 — 아이폰 높이 규칙이라 216에서 멈춘다")
+        #expect(height(393, full: 194) == 194, "펼친 듀오 — 꽉 찬 높이 194에서 멈춘다(보통)")
+        #expect(height(560, full: 194) == 194, "펼친 듀오 — 꽉 찬 높이 194에서 멈춘다(넓게)")
+        #expect(abs((height(320, full: 194) ?? 0) - 175.877) < 0.01, "펼친 듀오 좁게 — 상한 아래라 예전과 같다")
         // 가운데도 같다
         #expect(KeypadPlacementRule.compactBaseHeight(
             for: KeypadPlacement(position: .middle, kind: .wideScreen, keypadWidth: 393), fullHeight: 287) == 216)
@@ -282,5 +284,208 @@ struct KeypadPlacementRuleTests {
             for: KeypadPlacement(position: .full, kind: .wideScreen, keypadWidth: nil), fullHeight: 287) == nil)
         #expect(KeypadPlacementRule.compactBaseHeight(
             for: KeypadPlacement(position: .full, kind: .full, keypadWidth: nil), fullHeight: 216) == nil)
+    }
+
+    // MARK: 펼친 듀오 (v1.6.0 — 설정 100%를 애플 키보드와 비슷하게)
+
+    @Test("★ 꽉 찬 자판 기준 높이 — 펼친 듀오 194, 그 밖의 아이폰 216")
+    func phoneBaseHeights() {
+        #expect(KeypadPlacementRule.phoneBaseHeight(isUnfolded: true) == 194)
+        #expect(KeypadPlacementRule.phoneBaseHeight(isUnfolded: false) == 216)
+    }
+
+    @Test("★ 펼친 듀오만 참 — 화면 짧은 변만 본다(키보드 폭은 늦게 온다). 접은 듀오·일반 아이폰·아이패드는 거짓",
+          arguments: [
+            // (아이폰인가, 화면 짧은 변, 펼친 듀오인가)
+            (true, 669.0, true),      // 듀오 펼침(실측 951x669)
+            (true, 600, true),        // 경계
+            (true, 599.9, false),
+            (true, 466, false),       // 듀오 접음(실측 466x678)
+            (true, 375, false),       // SE
+            (true, 402, false),       // 18 Pro
+            (true, 440, false),       // Pro Max
+            (false, 744, false),      // 아이패드 mini
+            (false, 820, false)       // 아이패드 11인치
+          ])
+    func unfoldedPhoneScreens(isPhone: Bool, shortSide: Double, expected: Bool) {
+        // 화면을 믿을 수 있으면 기억은 보지 않는다
+        for lastKnown in [false, true] {
+            #expect(KeypadPlacementRule.isUnfoldedPhone(
+                isPhone: isPhone, screenShortSide: shortSide, hasBegunAppearing: true, lastKnown: lastKnown) == expected)
+        }
+    }
+
+    @Test("★ 화면을 믿을 수 없을 때(등장 시작 전 · 창 없음)는 마지막에 안 값 — 처음이면 거짓, 아이패드는 언제나 거짓")
+    func unfoldedPhoneBeforeAppearing() {
+        for (shortSide, hasBegunAppearing) in [(nil, false), (nil, true), (466.0, false), (669.0, false)] as [(Double?, Bool)] {
+            func judge(isPhone: Bool, lastKnown: Bool) -> Bool {
+                KeypadPlacementRule.isUnfoldedPhone(
+                    isPhone: isPhone, screenShortSide: shortSide, hasBegunAppearing: hasBegunAppearing, lastKnown: lastKnown)
+            }
+            #expect(!judge(isPhone: true, lastKnown: false))
+            #expect(judge(isPhone: true, lastKnown: true))
+            #expect(!judge(isPhone: false, lastKnown: true))
+        }
+    }
+
+    /// 등장하는 동안 들어오는 레이아웃 한 번
+    struct AppearanceStep: Sendable {
+        let screenShortSide: Double?
+        let hasBegunAppearing: Bool
+    }
+
+    /// 시뮬레이터에서 잰 차례(`docs/v1.6.0/release/verify-duo-height.md` '펼친 채 뜰 때 첫 레이아웃의 폭'). 펼친 채 떠도 화면 크기가
+    /// **접은 값(466x678)으로 먼저** 온다. 키보드 폭은 그보다 더 늦게 맞지만(466 → 801) 판정이 보지 않아 차례에 없다
+    @Test("★ 등장하는 동안의 판정 — 펼친 채 다시 뜨면 높이가 흔들리지 않고, 접고 편 뒤에는 한 번만 바로잡는다",
+          arguments: [
+            // 이름, 지난 등장의 판정, 등장 차례, 차례마다 나올 자판 높이
+            ("펼친 채 다시 등장", true,
+             [.init(screenShortSide: nil, hasBegunAppearing: false),    // viewDidLoad — 창 없음
+              .init(screenShortSide: 466, hasBegunAppearing: false),    // 첫 레이아웃 — 접은 화면 값
+              .init(screenShortSide: 669, hasBegunAppearing: true),     // viewWillAppear — 화면만 펼친 값, 폭은 466
+              .init(screenShortSide: 669, hasBegunAppearing: true)],    // 폭까지 801
+             [194, 194, 194, 194]),
+            ("프로세스 첫 등장 — 기억이 없어 한 번 바로잡는다", false,
+             [.init(screenShortSide: nil, hasBegunAppearing: false), .init(screenShortSide: 466, hasBegunAppearing: false),
+              .init(screenShortSide: 669, hasBegunAppearing: true), .init(screenShortSide: 669, hasBegunAppearing: true)],
+             [216, 216, 194, 194]),
+            ("내린 채 접고 등장", true,
+             [.init(screenShortSide: nil, hasBegunAppearing: false), .init(screenShortSide: 466, hasBegunAppearing: false),
+              .init(screenShortSide: 466, hasBegunAppearing: true)],
+             [194, 194, 216]),
+            ("내린 채 펴고 등장", false,
+             [.init(screenShortSide: 466, hasBegunAppearing: false), .init(screenShortSide: 669, hasBegunAppearing: true)],
+             [216, 194]),
+            ("띄운 채 접었다 펴기", true,
+             [.init(screenShortSide: 669, hasBegunAppearing: true), .init(screenShortSide: 466, hasBegunAppearing: true),
+              .init(screenShortSide: 669, hasBegunAppearing: true)],
+             [194, 216, 194]),
+            ("일반 아이폰", false,
+             [.init(screenShortSide: nil, hasBegunAppearing: false), .init(screenShortSide: 402, hasBegunAppearing: false),
+              .init(screenShortSide: 402, hasBegunAppearing: true)],
+             [216, 216, 216])
+          ] as [(String, Bool, [AppearanceStep], [Double])])
+    func appearanceSequence(name: String, remembered: Bool, steps: [AppearanceStep], heights: [Double]) {
+        // 조립 지점처럼 나온 값을 바로 기억한다 — 화면을 믿을 수 없는 동안은 기억이 그대로 나오므로 덮어써도 바뀌지 않는다
+        var lastKnown = remembered
+        let result = steps.map { step in
+            lastKnown = KeypadPlacementRule.isUnfoldedPhone(
+                isPhone: true, screenShortSide: step.screenShortSide, hasBegunAppearing: step.hasBegunAppearing, lastKnown: lastKnown)
+            return KeypadPlacementRule.phoneBaseHeight(isUnfolded: lastKnown)
+        }
+        #expect(result == heights, "\(name)")
+    }
+
+    /// 등장하는 동안의 레이아웃 한 번 — 배치는 키보드 폭까지 본다
+    struct PlacementStep: Sendable {
+        let screenShortSide: Double?
+        let hasBegunAppearing: Bool
+        let width: Double
+    }
+
+    private static let staleStep = PlacementStep(screenShortSide: 466, hasBegunAppearing: false, width: 466)
+
+    /// 위와 같은 실측 차례에 폭을 더했다. 펼쳐서 뜰 때 아이폰 세로 → 꽉 채움 → 넓은 화면으로 바뀌던 것을 막는다
+    /// (추천단어 개수와 한 손 키보드 도구가 갈래를, 높이가 폭을 본다)
+    @Test("★ 등장하는 동안의 한 손 키보드 배치 — 펼친 채 다시 뜨면 처음부터 끝까지 그대로다",
+          arguments: [
+            // 이름, 지난 등장의 (판정, 펼친 화면), 차례, 차례마다의 갈래, 차례마다의 키패드 폭(왼쪽 좁게)
+            ("펼친 채 다시 등장", KeypadScreen(shortSide: 669, viewWidth: 801), true,
+             [.init(screenShortSide: nil, hasBegunAppearing: false, width: 0), staleStep,
+              .init(screenShortSide: 669, hasBegunAppearing: true, width: 466), .init(screenShortSide: 669, hasBegunAppearing: true, width: 801)],
+             [.wideScreen, .wideScreen, .wideScreen, .wideScreen], [320, 320, 320, 320]),
+            ("프로세스 첫 등장 — 기억이 없어 폭이 오면 바로잡는다", nil, false,
+             [staleStep, .init(screenShortSide: 669, hasBegunAppearing: true, width: 466),
+              .init(screenShortSide: 669, hasBegunAppearing: true, width: 801)],
+             [.phonePortrait, .full, .wideScreen], [280, nil, 320]),
+            ("내린 채 접고 등장 — 한 번 바로잡는다", KeypadScreen(shortSide: 669, viewWidth: 801), true,
+             [staleStep, .init(screenShortSide: 466, hasBegunAppearing: true, width: 466)],
+             [.wideScreen, .phonePortrait], [320, 280]),
+            ("띄운 채 접었다 펴기 — 화면이 먼저 온다", nil, true,
+             [.init(screenShortSide: 669, hasBegunAppearing: true, width: 801), .init(screenShortSide: 466, hasBegunAppearing: true, width: 801),
+              .init(screenShortSide: 466, hasBegunAppearing: true, width: 466), .init(screenShortSide: 669, hasBegunAppearing: true, width: 466),
+              .init(screenShortSide: 669, hasBegunAppearing: true, width: 801)],
+             [.wideScreen, .full, .phonePortrait, .wideScreen, .wideScreen], [320, nil, 280, 320, 320])
+          ] as [(String, KeypadScreen?, Bool, [PlacementStep], [KeypadPlacement.Kind], [Double?])])
+    func placementSequence(name: String, remembered: KeypadScreen?, wasUnfolded: Bool, steps: [PlacementStep],
+                           kinds: [KeypadPlacement.Kind], widths: [Double?]) {
+        var lastKnown = wasUnfolded
+        var lastUnfolded = remembered
+        let result = steps.map { step in
+            let current = KeypadScreen(shortSide: step.screenShortSide, viewWidth: step.width)
+            lastKnown = KeypadPlacementRule.isUnfoldedPhone(
+                isPhone: true, screenShortSide: step.screenShortSide, hasBegunAppearing: step.hasBegunAppearing, lastKnown: lastKnown)
+            let screen = KeypadPlacementRule.placementScreen(current: current, isUnfolded: lastKnown, lastUnfolded: lastUnfolded)
+            lastUnfolded = KeypadPlacementRule.rememberedUnfoldedScreen(current: current, isUnfolded: lastKnown, last: lastUnfolded)
+            return KeypadPlacementRule.placement(stored: .left, widthLevel: .narrow, screenShortSide: screen.shortSide, viewWidth: screen.viewWidth)
+        }
+        #expect(result.map(\.kind) == kinds, "\(name)")
+        #expect(result.map(\.keypadWidth) == widths, "\(name)")
+    }
+
+    @Test("★ 펼친 듀오가 아니면 기억이 있어도 언제나 지금 화면 그대로 — 기억도 바뀌지 않는다",
+          arguments: [(nil, 0.0), (375, 375), (402, 874), (466, 466), (744, 320), (820, 1180), (1024, 375)] as [(Double?, Double)])
+    func placementScreenStaysCurrent(shortSide: Double?, width: Double) {
+        let current = KeypadScreen(shortSide: shortSide, viewWidth: width)
+        let last = KeypadScreen(shortSide: 669, viewWidth: 801)
+        #expect(KeypadPlacementRule.placementScreen(current: current, isUnfolded: false, lastUnfolded: last) == current)
+        #expect(KeypadPlacementRule.rememberedUnfoldedScreen(current: current, isUnfolded: false, last: last) == last)
+        #expect(KeypadPlacementRule.rememberedUnfoldedScreen(current: current, isUnfolded: false, last: nil) == nil)
+    }
+
+    @Test("★ 펼친 화면의 기억 — 화면과 폭이 둘 다 펼친 값일 때만 적고, 폭이 넓으면 기억보다 지금 값을 쓴다")
+    func rememberedUnfoldedScreen() {
+        let last = KeypadScreen(shortSide: 669, viewWidth: 801)
+        for (shortSide, width) in [(nil, 801), (466, 801), (669, 466), (669, 599.9), (599.9, 801)] as [(Double?, Double)] {
+            let current = KeypadScreen(shortSide: shortSide, viewWidth: width)
+            #expect(KeypadPlacementRule.rememberedUnfoldedScreen(current: current, isUnfolded: true, last: last) == last)
+        }
+        let edge = KeypadScreen(shortSide: 600, viewWidth: 600)
+        #expect(KeypadPlacementRule.rememberedUnfoldedScreen(current: edge, isUnfolded: true, last: last) == edge)
+        #expect(KeypadPlacementRule.placementScreen(current: edge, isUnfolded: true, lastUnfolded: last) == edge)
+        let narrow = KeypadScreen(shortSide: 669, viewWidth: 599.9)
+        #expect(KeypadPlacementRule.placementScreen(current: narrow, isUnfolded: true, lastUnfolded: last) == last)
+        #expect(KeypadPlacementRule.placementScreen(current: narrow, isUnfolded: true, lastUnfolded: nil) == narrow)
+    }
+
+    @Test("★ 펼친 듀오에서 그리는 폭 — 기억한 폭보다 뷰가 좁아도 빈자리 44pt를 남기고 화면 안에 든다. 위치·갈래·높이는 그대로",
+          arguments: [(320, [276, 276, 276]), (400, [320, 356, 356]), (466, [320, 393, 422]),
+                      (519, [320, 393, 475]), (655, [320, 393, 560]), (801, [320, 393, 560])] as [(Double, [Double])],
+          [KeypadPosition.left, .right, .middle])
+    func drawnWidthFitsView(row: (viewWidth: Double, widths: [Double]), stored: KeypadPosition) {
+        let current = KeypadScreen(shortSide: 669, viewWidth: row.viewWidth)
+        let screen = KeypadPlacementRule.placementScreen(
+            current: current, isUnfolded: true, lastUnfolded: KeypadScreen(shortSide: 669, viewWidth: 801))
+        for (level, expected) in zip([KeypadWidthLevel.narrow, .standard, .wide], row.widths) {
+            let placement = KeypadPlacementRule.placement(
+                stored: stored, widthLevel: level, screenShortSide: screen.shortSide, viewWidth: screen.viewWidth)
+            let drawn = KeypadPlacementRule.drawnPlacement(placement, isUnfolded: true, viewWidth: row.viewWidth)
+            #expect(drawn == KeypadPlacement(position: stored, kind: .wideScreen, keypadWidth: expected), "\(level)")
+            #expect(expected + KeypadPlacementRule.minimumEmptyWidth <= row.viewWidth)
+            // 높이를 내는 배치(자르기 전)는 뷰 폭과 무관하다
+            #expect(placement.keypadWidth == KeypadPlacementRule.keypadWidth(kind: .wideScreen, level: level))
+        }
+    }
+
+    @Test("★ 그리는 폭을 자르지 않는 경우 — 펼친 듀오가 아닌 기기, 레이아웃 전(폭 0), 꽉 찬 자판")
+    func drawnWidthUntouched() {
+        let wide = KeypadPlacement(position: .left, kind: .wideScreen, keypadWidth: 560)
+        let phone = KeypadPlacement(position: .right, kind: .phonePortrait, keypadWidth: 360)
+        for viewWidth in [0, 320, 400, 466, 519, 655, 801] as [Double] {
+            #expect(KeypadPlacementRule.drawnPlacement(wide, isUnfolded: false, viewWidth: viewWidth) == wide)
+            #expect(KeypadPlacementRule.drawnPlacement(phone, isUnfolded: false, viewWidth: viewWidth) == phone)
+            let full = KeypadPlacement(position: .full, kind: .wideScreen, keypadWidth: nil)
+            #expect(KeypadPlacementRule.drawnPlacement(full, isUnfolded: true, viewWidth: viewWidth) == full)
+        }
+        #expect(KeypadPlacementRule.drawnPlacement(wide, isUnfolded: true, viewWidth: 0) == wide)
+        #expect(KeypadPlacementRule.drawnPlacement(wide, isUnfolded: true, viewWidth: 30).keypadWidth == 0, "음수 폭은 내지 않는다")
+    }
+
+    @Test("★ 아이폰 기기인가 — 아이패드에서 아이폰 전용 앱을 쓸 때는 idiom이 아이폰이어도 기기 이름으로 거른다")
+    func phoneHardware() {
+        #expect(KeypadPlacementRule.isPhoneHardware(isPhoneIdiom: true, deviceModel: "iPhone"))
+        #expect(!KeypadPlacementRule.isPhoneHardware(isPhoneIdiom: true, deviceModel: "iPad"))
+        #expect(!KeypadPlacementRule.isPhoneHardware(isPhoneIdiom: false, deviceModel: "iPad"))
+        #expect(!KeypadPlacementRule.isPhoneHardware(isPhoneIdiom: false, deviceModel: "iPhone"))
     }
 }

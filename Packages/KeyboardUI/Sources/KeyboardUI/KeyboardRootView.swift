@@ -214,7 +214,7 @@ public struct KeyboardRootView: View {
                 Spacer(minLength: 0)
                 // **16차** — 칠은 여기(내용 뒤)까지다. 위쪽은 아래 `.background`가 정한다.
                 content(theme: theme)
-                    .background(theme.keyboardBackground)
+                    .modifier(KeyboardBackdropPaint(backdrop: state.backdrop, color: theme.keyboardBackground))
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             // `transparentAbove`면 상자 위쪽은 **투명** — 그 자리에 시스템 백드롭이 그려진다.
@@ -222,7 +222,7 @@ public struct KeyboardRootView: View {
             .background(transparentAbove ? Color.clear : theme.keyboardBackground)
         } else {
             content(theme: theme)
-                .background(theme.keyboardBackground)
+                .modifier(KeyboardBackdropPaint(backdrop: state.backdrop, color: theme.keyboardBackground))
         }
     }
 
@@ -521,7 +521,8 @@ struct SuggestionToolbar: View {
                     // 툴바 좌우 여백까지 넓혀 그린다 — 그림자가 화면 끝에 닿고 밀 때 아이콘이 여백 앞에서 잘리지 않는다
                     ToolPagesRow(pages: state.toolPages, currentPage: Bindable(state).toolPage,
                                  shadowColor: theme.keyText,
-                                 pageInset: KeyboardRootView.toolbarHorizontalPadding) { tools in
+                                 pageInset: KeyboardRootView.toolbarHorizontalPadding,
+                                 shadowRadii: state.backdrop.pageShadowRadii) { tools in
                         toolButtons(tools)
                     }
                     .padding(.horizontal, -KeyboardRootView.toolbarHorizontalPadding)

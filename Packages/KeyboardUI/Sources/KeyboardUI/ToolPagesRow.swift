@@ -74,6 +74,8 @@ struct ToolPagesRow<Content: View>: View {
     /// 페이지 안쪽 좌우 여백 — 조립 지점이 이 행을 툴바 여백까지 넓혀 놓고(`padding(-여백)`) 같은 값을 넘긴다.
     /// 도구 배치는 한 페이지 줄과 같고, 그림자와 넘김 잘림은 화면 끝에서 일어난다.
     var pageInset: CGFloat = 0
+    /// 그림자의 바깥쪽 위·아래 모서리 반지름 — 배경 모양이 정한다(`KeyboardBackdrop.pageShadowRadii`)
+    var shadowRadii: (top: CGFloat, bottom: CGFloat) = (0, 0)
     @ViewBuilder let content: ([ToolbarTool?]) -> Content
 
     /// 미는 중인 가로 거리 — 손을 떼거나 터치가 취소되면 저절로 0으로 돌아간다
@@ -148,8 +150,12 @@ struct ToolPagesRow<Content: View>: View {
         let visible = ToolPageSwipe.showsShadow(edge, page: shown, pageCount: pages.count)
         let outer: UnitPoint = edge == .leading ? .leading : .trailing
         let inner: UnitPoint = edge == .leading ? .trailing : .leading
-        return LinearGradient(colors: [shadowColor.opacity(ToolPageEdgeShadow.edgeOpacity), shadowColor.opacity(0)],
-                              startPoint: outer, endPoint: inner)
+        let isLeading = edge == .leading
+        return UnevenRoundedRectangle(
+            topLeadingRadius: isLeading ? shadowRadii.top : 0, bottomLeadingRadius: isLeading ? shadowRadii.bottom : 0,
+            bottomTrailingRadius: isLeading ? 0 : shadowRadii.bottom, topTrailingRadius: isLeading ? 0 : shadowRadii.top, style: .circular)
+            .fill(LinearGradient(colors: [shadowColor.opacity(ToolPageEdgeShadow.edgeOpacity), shadowColor.opacity(0)],
+                                 startPoint: outer, endPoint: inner))
             .frame(width: ToolPageEdgeShadow.width)
             .opacity(visible ? 1 : 0)
             .allowsHitTesting(false)

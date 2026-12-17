@@ -216,6 +216,13 @@ final class KeyboardViewController: UIInputViewController {
     /// 직전 등장에서 본 자판 폭. 창이 붙기 전 `presizeFreshHostIfNeeded`가 프레임을 미리 잡을 때 쓴다
     /// (익스텐션이 프로세스로 상주하므로 두 번째 등장부터는 항상 안다).
     nonisolated(unsafe) private static var lastKnownHostWidth: CGFloat = 0
+    /// 마지막에 화면을 알았을 때 펼친 듀오였나(v1.6.0) — 등장이 시작되기 전에는 화면을 믿을 수 없어 이 값으로 높이를 정한다.
+    /// 없으면 펼친 화면에서 뜰 때마다 266pt로 시작했다 244pt로 바로잡힌다. 듀오가 아니면 늘 거짓이라 아무것도 바뀌지 않는다
+    private static var lastKnownUnfoldedPhone = false
+    /// 마지막으로 본 펼친 화면(짧은 변과 키보드 폭) — 펼쳐서 뜰 때 폭이 올 때까지 한 손 키보드 배치와 추천단어 개수를 이 값으로 정한다
+    private static var lastUnfoldedScreen: KeypadScreen?
+    /// 이번 등장에서 `viewWillAppear`가 왔는가 — 그 전의 레이아웃은 화면 크기가 틀리게 온다(펼친 듀오에서도 접은 화면 값, 실측 2026-12-18)
+    private var hasBegunAppearing = false
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -345,6 +352,8 @@ final class KeyboardViewController: UIInputViewController {
         }
         // 자판 위치 — 회전·Split View·플로팅으로 화면 판정이 바뀌면 배치도 바뀐다(높이도 — 아래에서 같이 건다)
         syncKeypadPlacement()
+        // 접고 펴면 화면이 바뀐다 — 아래 높이 판정과 강제 레이아웃보다 **먼저** 맞춘다
+        syncUnfoldedPhone()
         // 높이를 다시 걸어야 하는 두 경우를 **계산 결과로** 판정한다 —
         //  (1) `viewDidLoad`에서는 창이 없어 화면 높이·폭을 몰라 보수값으로 걸어 뒀다.
         //      창이 붙는 이 시점이 첫 프레임 **전**이라, 여기서 바로잡으면 사용자는 못 본다.
@@ -367,13 +376,18 @@ final class KeyboardViewController: UIInputViewController {
 
     private func applyBackdropColor() {
         let style = traitCollection.userInterfaceStyle
-        let key = "\(settings.selectedThemeID)/\(settings.appearance)/\(style.rawValue)"
+        // 펼친 듀오는 배경 모양이 달라진다(v1.6.0, PDR `duo-unfolded.md`) — 띄운 채 접거나 펴도 다시 칠하게 펼침 여부도 열쇠에 넣는다
+        let unfolded = isUnfoldedPhone
+        let key = "\(settings.selectedThemeID)/\(settings.appearance)/\(style.rawValue)/\(unfolded)"
         guard key != appliedBackdropKey else { return }
         appliedBackdropKey = key
         let spec = viewState?.themeSpec ?? themeRepository.theme(id: settings.selectedThemeID)
         let theme = ResolvedTheme(spec: spec, appearance: settings.appearance,
                                   systemColorScheme: style == .dark ? .dark : .light)
         let color = UIColor(theme.keyboardBackground)
+        // 배경 모양 — SwiftUI 루트는 이 상태에서, 입력 뷰는 같은 함수에서 낸다. 한 겹만 바뀌면 네모가 그대로 남는다
+        if let viewState, viewState.isUnfoldedPhone != unfolded { viewState.isUnfoldedPhone = unfolded }
+        let backdrop = KeyboardBackdrop.style(isUnfoldedPhone: unfolded, themeID: spec.id, appearance: settings.appearance)
         // 호스트 뷰 배경.
         //
         // **2026-09-11 정정:** 예전 주석은 "호스트 뷰는 **자판 사각형 그 자체**라 언제나 테마 색으로
@@ -394,11 +408,16 @@ final class KeyboardViewController: UIInputViewController {
         // 입력 뷰는 시스템이 화면 전체 높이로 잡는 구간이 있다(실기 852pt·30~70ms).
         // 그 구간에 이 색을 칠하면 화면을 덮는 판이 된다 — 색을 넘겨만 두고 **칠할지 말지는
         // 크기를 아는 쪽(`layoutSubviews`)이 정한다.**
-        (view as? ClickableInputView)?.themeBackground = color
+        // 칠하지 않는 배경도 완전히 투명하게 두지 않는다 — 누름이 사라진다(`KeyboardBackdrop.inputViewColor`).
+        let inputView = view as? ClickableInputView
+        inputView?.themeBackground = UIColor(backdrop.inputViewColor(theme: theme.keyboardBackground))
+        inputView?.backgroundCornerRadius = backdrop.cornerRadius
+        inputView?.isBackdropOpaque = backdrop.isOpaque
     }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        hasBegunAppearing = true   // 여기부터 화면 크기가 맞다 — 아래 높이·안전 여백·배경이 이 값을 본다
         // 최초 등장·재등장 모두 화면을 붙이기 전에 설정과 입력란 상태를 준비한다.
         // 재사용 호스트는 viewWillDisappear에서 떼어 둔 채로 갱신해 중간 상태를 렌더하지 않는다.
         clearSystemContainerBackground()
@@ -632,10 +651,12 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
+        hasBegunAppearing = false
     }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        hasBegunAppearing = true   // 지난 등장의 `viewDidDisappear`가 `viewWillAppear` 뒤에 늦게 와 꺼 놓았을 수 있다
         reprobePasteboardIfChanged()
     }
 
@@ -2452,6 +2473,7 @@ final class KeyboardViewController: UIInputViewController {
         }
         // 최초 강제 레이아웃부터 투명도·테마가 맞아야 한다. 새 호스트에도 배경을 다시 적용한다.
         hostingController = host
+        syncUnfoldedPhone()   // 첫 강제 레이아웃부터 맞는 안전 여백으로
         appliedBackdropKey = nil
         applyBackdropColor()
         // **presize 여부는 여기서 정한다** — 아래 `preAdd` 단계가 이 값을 보기 때문이다.
@@ -2688,7 +2710,8 @@ final class KeyboardViewController: UIInputViewController {
     // MARK: - 기기별 기준 높이 (PDR ipad-support)
 
     /// 아이폰 기준 높이 — 지금까지의 고정값. 아이폰에서는 이 값이 그대로 나와야 한다(회귀 금지).
-    private static let phoneBaseHeight: CGFloat = 216
+    /// 수는 KeyboardCore 한 곳에서 온다. 펼친 듀오만 꽉 찬 높이가 194다(`fullBaseHeight`).
+    private static let phoneBaseHeight = CGFloat(KeypadPlacementRule.phoneBaseHeight)
     /// 아이패드 행 높이 하한·상한.
     ///
     /// 상한 76은 **v1.5.0 꽉 채우기(A1)로 다시 걸린다** — 아이패드 가로에서 폭 상한이 풀려 키 폭이
@@ -2723,9 +2746,11 @@ final class KeyboardViewController: UIInputViewController {
         return full
     }
 
-    /// 꽉 채운(넓게) 자판의 기준 높이 — 아이폰 216 고정, 아이패드는 키 폭에서 되짚는다(위 `keyboardBaseHeight` 설명)
+    /// 꽉 채운(넓게) 자판의 기준 높이 — 아이폰 216·펼친 듀오 194 고정, 아이패드는 키 폭에서 되짚는다(위 `keyboardBaseHeight` 설명)
     private var fullBaseHeight: CGFloat {
-        guard traitCollection.userInterfaceIdiom == .pad else { return Self.phoneBaseHeight }
+        guard traitCollection.userInterfaceIdiom == .pad else {
+            return CGFloat(KeypadPlacementRule.phoneBaseHeight(isUnfolded: isUnfoldedPhone))
+        }
         let units = viewState?.layout.referenceUnits ?? 10
         // KeyboardUI가 자판 영역을 그리는 폭과 같은 함수로 되짚는다 — 아이패드는 꽉 채운다(v1.5.0 A1, 숫자 패드만 1.4.0 폭 상한 그대로 — N4)
         let width = KeyboardMetrics.areaWidth(viewWidth: layoutWidth, units: units, fills: fillsAvailableWidth)
@@ -2748,12 +2773,51 @@ final class KeyboardViewController: UIInputViewController {
     /// 자판 위치 배치 — 화면 판정(`KeypadPlacementRule`, idiom 안 봄)과 기억한 위치에서 낸다(PDR `wide-screen-keypad.md` 3절).
     /// **높이(`keyboardBaseHeight`)와 SwiftUI 상태(`syncKeypadPlacement`)가 이 값 하나를 본다** — 갈라지면 넓은 화면에서
     /// 아이폰 크기 키패드가 아이패드 높이로 그려진다. 창이 붙기 전이면 화면을 몰라 꽉 채운다.
+    /// 펼친 듀오만 그리는 폭을 지금 뷰에 맞춰 한 번 더 자른다(`KeypadPlacementRule.drawnPlacement`).
     private var keypadPlacement: KeypadPlacement {
-        let screen = view.window?.windowScene?.screen.bounds
-        let shortSide = screen.map { Double(min($0.width, $0.height)) }
+        // 펼쳐서 뜰 때는 폭이 늦게 온다 — 그동안 마지막으로 본 펼친 화면으로 정한다(펼친 듀오가 아니면 지금 값 그대로)
+        let screen = KeypadPlacementRule.placementScreen(current: keypadScreen, isUnfolded: isUnfoldedPhone,
+                                                         lastUnfolded: Self.lastUnfoldedScreen)
         return KeypadPlacementRule.placement(stored: keypadPositionCoordinator.position,
                                              widthLevel: settings.keypadWidthLevel,
-                                             screenShortSide: shortSide, viewWidth: Double(layoutWidth))
+                                             screenShortSide: screen.shortSide, viewWidth: screen.viewWidth)
+    }
+
+    private var keypadScreen: KeypadScreen {
+        KeypadScreen(shortSide: screenShortSide, viewWidth: Double(layoutWidth))
+    }
+
+    /// 화면 짧은 변(방향과 무관) — 창이 붙기 전이면 nil
+    private var screenShortSide: Double? {
+        (view.window?.windowScene?.screen.bounds).map { Double(min($0.width, $0.height)) }
+    }
+
+    // MARK: - 펼친 듀오 (v1.6.0, 잰 값 `docs/v1.6.0/release/verify-duo-edge-band.md`)
+
+    /// 펼친 듀오인가 — 높이(`fullBaseHeight`)·안전 여백(`syncUnfoldedPhone`)·배경 모양(`applyBackdropColor`)이 이 값 하나를 본다. 판정은 KeyboardCore.
+    private var isUnfoldedPhone: Bool {
+        KeypadPlacementRule.isUnfoldedPhone(
+            isPhone: KeypadPlacementRule.isPhoneHardware(isPhoneIdiom: traitCollection.userInterfaceIdiom == .phone,
+                                                         deviceModel: UIDevice.current.model),
+            screenShortSide: screenShortSide, hasBegunAppearing: hasBegunAppearing, lastKnown: Self.lastKnownUnfoldedPhone)
+    }
+
+    /// 펼친 듀오에서만 SwiftUI 호스트가 안전 여백을 무시하게 하고, 다른 화면에서는 기본값으로 되돌린다.
+    ///
+    /// 펼친 화면은 아래 안전 여백이 18pt다. 호스트가 그만큼 뺀 자리에 같은 높이의 내용을 놓으면 넘친 만큼 위아래로 갈려 9pt 위로
+    /// 밀린다 — 툴바가 판 위 끝에 붙고 마지막 줄 아래가 빈다. 일반 아이폰의 값은 잰 적이 없어 건드리지 않는다.
+    ///
+    /// **등장 깜빡임:** 값은 `viewWillLayoutSubviews`에서 바꾼다 — 호스트 레이아웃은 그 패스의 뒤쪽이라 패스가 늘지 않고 첫 렌더보다
+    /// 앞선다. `viewWillAppear` 전에는 마지막 판정이 나온다: 재사용된 호스트가 지난 등장의 값을 들고 있어 펼친 채 다시 뜰 때는 바꿀 것이 없다.
+    private func syncUnfoldedPhone() {
+        let unfolded = isUnfoldedPhone
+        // 화면을 믿을 수 있을 때만 기억한다 — 그 전의 값으로 덮어쓰면 다음 등장이 틀린 높이로 시작한다
+        if hasBegunAppearing, screenShortSide != nil { Self.lastKnownUnfoldedPhone = unfolded }
+        Self.lastUnfoldedScreen = KeypadPlacementRule.rememberedUnfoldedScreen(
+            current: keypadScreen, isUnfolded: unfolded, last: Self.lastUnfoldedScreen)
+        guard let host = hostingController else { return }
+        let regions: SafeAreaRegions = unfolded ? [] : .all
+        if host.safeAreaRegions != regions { host.safeAreaRegions = regions }
     }
 
     /// 배치와 꽉 채우기를 SwiftUI 상태에 싣는다(바뀐 때만 — Observation은 같은 값 대입도 통지한다). 높이는 부르는 쪽이 건다.
@@ -2762,7 +2826,9 @@ final class KeyboardViewController: UIInputViewController {
     /// 높이(`keyboardBaseHeight`)는 레이아웃 때 값을 본다. 둘이 갈라지면 아이패드 키 종횡비가 어긋난다(리뷰 M1).
     private func syncKeypadPlacement() {
         guard let viewState else { return }
-        let placement = keypadPlacement
+        // 펼친 듀오는 폭이 늦게 오거나 좁을 수 있다 — 양 끝 키가 화면 밖으로 나가지 않게 그리는 폭만 지금 뷰에 맞춘다
+        let placement = KeypadPlacementRule.drawnPlacement(keypadPlacement, isUnfolded: isUnfoldedPhone,
+                                                           viewWidth: Double(view.bounds.width))
         if viewState.keypadPlacement != placement {
             let screenKindChanged = viewState.keypadPlacement.kind != placement.kind
             viewState.keypadPlacement = placement
@@ -2932,8 +2998,24 @@ private final class ClickableInputView: UIInputView, UIInputViewAudioFeedback {
 
     /// 자판 사각형에 칠할 테마 색. **크기가 맞을 때만** 실제로 칠한다 — 시스템이 이 뷰를
     /// 화면 전체 높이로 잡는 구간(실기 852pt·30~70ms)에 칠하면 화면을 덮는 판이 된다.
+    /// 칠하지 않는 배경이면 눈에 안 보이는 색이 온다(`KeyboardBackdrop.inputViewColor`).
     var themeBackground: UIColor? {
         didSet { setNeedsLayout() }
+    }
+
+    /// 배경색의 모서리 반지름(`KeyboardBackdrop.cornerRadius`). SwiftUI 배경과 같은 원호(`.circular`)다.
+    /// 배경 층만 둥글어진다: `masksToBounds`를 켜지 않으므로 키·확대 미리보기는 잘리지 않고 따로 그리는 비용도 없다.
+    var backgroundCornerRadius: CGFloat = 0 {
+        didSet {
+            guard backgroundCornerRadius != oldValue else { return }
+            layer.cornerRadius = backgroundCornerRadius
+            setNeedsLayout()
+        }
+    }
+
+    /// 칠한 색이 이 뷰의 네모를 빈틈없이 덮는가(`KeyboardBackdrop.isOpaque`)
+    var isBackdropOpaque = false {
+        didSet { if isBackdropOpaque != oldValue { setNeedsLayout() } }
     }
 
     private let bottomMask = CALayer()
@@ -2942,7 +3024,7 @@ private final class ClickableInputView: UIInputView, UIInputViewAudioFeedback {
     /// 알파를 못 읽으면 `nil`을 돌려 **거짓으로 불투명을 선언하지 않게** 한다
     /// (검증자가 본 "opq=1인데 bgA=−1" 모순을 만들지 않는다).
     private var opaqueThemePaint: UIColor? {
-        guard let base = themeBackground else { return nil }
+        guard isBackdropOpaque, let base = themeBackground else { return nil }
         let resolved = base.resolvedColor(with: traitCollection)
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
         guard resolved.getRed(&r, green: &g, blue: &b, alpha: &a), a > 0 else { return nil }
@@ -3018,8 +3100,9 @@ private final class ClickableInputView: UIInputView, UIInputViewAudioFeedback {
         if backgroundColor != wanted { backgroundColor = wanted }
         // `UIInputView`는 자기를 불투명으로 표시한다. 마스크를 건 채 불투명이라고 말하는 것은
         // 모순이라 합성기가 잘려 나간 자리를 어떻게 그릴지 보장하지 못한다 — 크기가 어긋난
-        // 동안에는 불투명 주장을 내린다.
-        if isOpaque != sized { isOpaque = sized }
+        // 동안에는 불투명 주장을 내린다. 칠하지 않거나 모서리를 비울 때도 마찬가지다.
+        let opaque = sized && isBackdropOpaque
+        if isOpaque != opaque { isOpaque = opaque }
         guard preferredHeight > 0, !sized else {
             if layer.mask != nil { layer.mask = nil }
             return

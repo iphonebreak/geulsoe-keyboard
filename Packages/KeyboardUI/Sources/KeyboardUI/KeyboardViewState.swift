@@ -122,6 +122,15 @@ public final class KeyboardViewState {
     /// 높이(`keyboardHeight`)는 조립 지점이 **같은 값**으로 다시 건다 — 넓은 화면 작은 키패드면 216 × 폭 / 393(PDR 4-2·14절 R6).
     public var keypadPlacement: KeypadPlacement
 
+    // MARK: - 배경 모양 (v1.6.0 펼친 듀오, PDR `duo-unfolded.md`)
+
+    /// 펼친 듀오인가 — 조립 지점이 높이·안전 여백과 같은 판정으로 넣는다(바뀔 때만)
+    public var isUnfoldedPhone: Bool = false
+    /// 배경을 어떤 모양으로 칠하나 — 펼침·테마·모드에서 바로 낸다. 따로 담지 않아 셋 중 하나만 바뀌어도 어긋나지 않는다
+    public var backdrop: KeyboardBackdrop {
+        .style(isUnfoldedPhone: isUnfoldedPhone, themeID: themeSpec.id, appearance: appearance)
+    }
+
     public init(
         layout: LayoutDefinition,
         isShifted: Bool = false,
