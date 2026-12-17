@@ -275,7 +275,9 @@ struct BibleSearchPanelView: View {
     ///
     /// ★ **고정 노란색은 쓰지 않았다.** 어두운 팔레트(미드나이트 `characterKey` #303462) 위의
     /// 노랑은 글자색 `keyText`와 대비가 무너진다. 테마의 `accent`를 쓰면 팔레트가 스스로 보증한다.
-    private var highlightOpacity: Double { theme.isDark ? 0.45 : 0.38 }
+    ///
+    /// 채움글 찾기 판의 줄도 이 색을 쓴다(v1.6.0).
+    static func highlightColor(_ theme: ResolvedTheme) -> Color { theme.accent.opacity(theme.isDark ? 0.45 : 0.38) }
 
     /// 미리보기 줄에서 검색어 글자에만 배경을 깐다.
     ///
@@ -290,7 +292,7 @@ struct BibleSearchPanelView: View {
             guard let lower = AttributedString.Index(range.lowerBound, within: attributed),
                   let upper = AttributedString.Index(range.upperBound, within: attributed)
             else { continue }
-            attributed[lower..<upper].backgroundColor = theme.accent.opacity(highlightOpacity)
+            attributed[lower..<upper].backgroundColor = Self.highlightColor(theme)
         }
         return attributed
     }

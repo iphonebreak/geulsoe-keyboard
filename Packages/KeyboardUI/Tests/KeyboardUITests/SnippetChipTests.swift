@@ -217,6 +217,7 @@ struct SnippetChipTextTests {
     func previewLine() {
         #expect(SnippetChipTitle.previewLine("\n\n첫 줄\n둘째 줄") == "첫 줄")
         #expect(SnippetChipTitle.previewLine("") == "")
+        #expect(SnippetChipTitle.previewLine("\n   \n첫 줄\n둘째 줄") == "첫 줄", "공백뿐인 줄도 건너뛴다")
     }
 
     private func candidate(_ title: String, origin: SnippetOrigin, trigger: String = "새해인사") -> SnippetCandidate {

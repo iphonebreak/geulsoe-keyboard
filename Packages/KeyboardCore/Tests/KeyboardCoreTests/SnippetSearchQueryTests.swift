@@ -1,0 +1,125 @@
+import Foundation
+import Testing
+@testable import KeyboardCore
+
+/// 채움글 찾기 — 커서 앞 글에서 찾을 말과 지울 글을 만든다(PDR `docs/v1.6.0/design-reviews/snippet-search-tool.md` 2절)
+@Suite("채움글 찾기 — 찾을 말")
+struct SnippetSearchQueryTests {
+
+    private func windows(_ tail: String, truncated: Bool = false) -> [SnippetSearchQuery] {
+        SnippetSearchQuery.windows(inTail: tail, isTruncated: truncated)
+    }
+
+    private func pairs(_ tail: String, truncated: Bool = false) -> [String] {
+        windows(tail, truncated: truncated).map { "\($0.text)|\($0.deletion)" }
+    }
+
+    @Test("한 낱말 — 뒤에 띄어쓰기를 몇 번 쳤든 모두 지울 글에 든다", arguments: ["사랑", "사랑 ", "사랑   ", "사랑. ", "사랑ㅎ", "사랑 ㅅ", "사랑🙂", "사랑ㆍ"])
+    func singleWord(tail: String) {
+        #expect(pairs(tail) == ["사랑|\(tail)"])
+    }
+
+    @Test("앞 괄호는 남는다")
+    func leadingPunctuationStays() {
+        #expect(pairs("(사랑") == ["사랑|사랑"])
+        #expect(pairs("🙂사랑 ") == ["사랑|사랑 "])
+        #expect(pairs("ㅎ사랑") == ["사랑|사랑"], "낱자는 경계다")
+    }
+
+    @Test("쉼표로 이은 두 낱말 — 긴 것부터")
+    func commaJoined() {
+        #expect(pairs("사랑,은혜 ") == ["사랑,은혜|사랑,은혜 ", "은혜|은혜 "])
+    }
+
+    @Test("여러 낱말 — 셋 → 둘 → 하나")
+    func threeWords() {
+        #expect(pairs("나 같은 죄인") == ["나 같은 죄인|나 같은 죄인", "같은 죄인|같은 죄인", "죄인|죄인"])
+        #expect(windows("나 같은 죄인").map(\.wordCount) == [3, 2, 1])
+    }
+
+    @Test("찾을 말 안의 이어진 띄어쓰기는 한 칸 — 지울 글은 친 그대로")
+    func collapsesInnerSpaces() {
+        #expect(pairs("같은   죄인 ").first == "같은 죄인|같은   죄인 ")
+    }
+
+    @Test("다섯 낱말까지만 본다")
+    func atMostFiveWords() {
+        let result = windows("하나 둘 셋 넷 다섯 여섯 일곱")
+        #expect(result.map(\.wordCount) == [5, 4, 3, 2, 1])
+        #expect(result.first?.text == "셋 넷 다섯 여섯 일곱")
+    }
+
+    @Test("낱말이 없으면 빈 목록(훑어보기)", arguments: ["", " ", "ㅋㅋ", "!!", "ㆍ", "ㅏ", "🙂", "... "])
+    func noWords(tail: String) {
+        #expect(windows(tail).isEmpty)
+    }
+
+    @Test("줄바꿈 앞은 보지 않는다 — 붙여넣은 여러 줄이 꼬리에 남아 있어도")
+    func ignoresPreviousLines() {
+        #expect(pairs("사랑\n").isEmpty)
+        #expect(pairs("사랑\n은혜") == ["은혜|은혜"])
+    }
+
+    @Test("영문·숫자는 친 그대로 — 대소문자는 찾기가 무시한다")
+    func latinAndDigits() {
+        #expect(pairs("love ") == ["love|love "])
+        #expect(pairs("Love") == ["Love|Love"])
+        #expect(pairs("405") == ["405|405"])
+        #expect(windows("405").first?.number == 405)
+        #expect(windows("0405").first?.number == nil, "번호와 똑같지 않다")
+        #expect(windows("405장").first?.number == nil)
+        #expect(windows("찬송 405").first?.number == nil)
+        #expect(windows("찬송 405").last?.number == 405)
+        #expect(windows("99999999999999999999999").first?.number == nil)
+    }
+
+    @Test("앞이 잘린 꼬리 — 맨 앞에서 시작하는 낱말은 버린다")
+    func truncatedTail() {
+        #expect(pairs("랑 은혜", truncated: true) == ["은혜|은혜"])
+        #expect(pairs(" 사랑 은혜", truncated: true).first == "사랑 은혜|사랑 은혜")
+        #expect(pairs(String(repeating: "가", count: 48), truncated: true).isEmpty)
+        #expect(pairs("랑\n은혜", truncated: true) == ["은혜|은혜"])
+    }
+
+    @Test("찾을 말은 NFC — 자모를 풀어 쓴 문맥이어도. 지울 글은 원문이다")
+    func normalizesQueryOnly() {
+        let decomposed = "사랑".decomposedStringWithCanonicalMapping
+        let query = windows(decomposed + " ").first
+        #expect(query.map { Array($0.text.utf8) } == Array("사랑".utf8))
+        #expect(query.map { Array($0.deletion.utf8) } == Array((decomposed + " ").utf8))
+    }
+
+    @Test("옛 결합형 아래아가 음절에 붙어 한 글자가 돼도 낱말은 음절까지")
+    func conjoiningAraeA() {
+        #expect(windows("사랑\u{11A2}").first?.text == "사랑")
+    }
+
+    @Test("★ 지울 글은 언제나 꼬리의 끝이다 — 무작위 꼬리 5,000개")
+    func deletionIsAlwaysSuffix() {
+        let pieces = ["사랑", "은", "a", "Love", "7", " ", "  ", ",", ". ", "ㅅ", "ㆍ", "🙂", "👨‍👩‍👧", "(", "\n", "é", "e\u{301}", "\u{11A2}", "1️⃣"]
+        var random = SplitMix(seed: 20_261_217)
+        for _ in 0..<5_000 {
+            let tail = (0..<Int.random(in: 0...12, using: &random)).map { _ in pieces.randomElement(using: &random)! }.joined()
+            let queries = windows(tail, truncated: Bool.random(using: &random))
+            #expect(queries.count <= SnippetSearchQuery.maximumWordCount)
+            for query in queries {
+                #expect(tail.hasSuffix(query.deletion) && !query.deletion.isEmpty)
+                #expect(!query.text.isEmpty && !query.deletion.contains(where: \.isNewline))
+            }
+            #expect(queries.map(\.wordCount) == Array((1...max(1, queries.count)).reversed()).prefix(queries.count).map { $0 })
+        }
+    }
+}
+
+/// 씨앗이 고정된 난수 — 실패를 다시 만들 수 있게
+struct SplitMix: RandomNumberGenerator {
+    private var state: UInt64
+    init(seed: UInt64) { state = seed }
+    mutating func next() -> UInt64 {
+        state &+= 0x9E37_79B9_7F4A_7C15
+        var z = state
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        return z ^ (z >> 31)
+    }
+}

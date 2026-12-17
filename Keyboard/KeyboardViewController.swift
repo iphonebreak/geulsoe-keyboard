@@ -80,6 +80,8 @@ final class KeyboardViewController: UIInputViewController {
     private var inputController: InputController?
     private var viewState: KeyboardViewState?
     private var snippetMatcher: SnippetMatcher?
+    /// 채움글 찾기(v1.6.0)의 재료 — 매처와 같은 자리에서 만들고 같은 자리에서 놓는다(`rebuildSnippetMatcher`). 채움글이 꺼져 있으면 nil
+    private var snippetSearchCatalog: SnippetSearchCatalog?
     /// 날짜·시간 채움글의 달력 — 그레고리력·`autoupdatingCurrent`·월요일 시작(PDR `date-snippet-pack.md` 4-5·4-6·6-2절).
     /// 계산(파서)과 탭 시점 신선도 판정(`handleSnippetTap`)이 **같은 달력**을 쓴다.
     private let dateSnippetCalendar = DateSnippetParser.makeCalendar()
@@ -438,6 +440,7 @@ final class KeyboardViewController: UIInputViewController {
         if viewState?.showsBibleSearchPanel == true { closeBibleSearchPanel() }
         closeSnippetCandidatesPanel()   // U7 후보 패널도 같은 이유(열린 상태·목록을 다음 등장으로 넘기지 않는다)
         closeEmojiAlternativesPanel()   // v1.5.0 이모지 고르는 패널도 같다
+        closeSnippetSearchPanel()       // v1.6.0 채움글 찾기 판도 같다
         dismissedSuggestionWord = nil  // ✕ 억제는 그 표시 세션에서만 (채움글 칩은 예외 — 편집 전까지 유지)
         suppressesWordSuggestionsAfterCursorMove = false
         updateVisibleTools()
@@ -674,6 +677,7 @@ final class KeyboardViewController: UIInputViewController {
         // U7 후보 패널 — 내려갈 때 닫고 목록(채움글 본문)을 놓는다. 등장(`viewWillAppear`)에서도 한 번 더 닫는다
         closeSnippetCandidatesPanel()
         closeEmojiAlternativesPanel()   // v1.5.0 이모지 고르는 패널도 같다
+        closeSnippetSearchPanel()       // v1.6.0 채움글 찾기 판 — 찾은 말·목록을 놓는다
         // ⌫ 길게 누르기 — 내려간 키보드에 큐로 남은 반복 박자가 지우지 않게 누름을 끝낸다(PDR backspace-word-acceleration 3-4)
         inputController?.endAllBackspaceHolds()
         exitTrace.willDisappear()           // 끝에서 지운다 — 퇴장 처리 중 크래시도 센다
@@ -698,7 +702,7 @@ final class KeyboardViewController: UIInputViewController {
     private var exitTracePanel: ExitTracePanel {
         ExitTracePanel(emoji: viewState?.showsEmojiPanel == true, clipboard: viewState?.showsClipboardPanel == true,
                        other: viewState?.showsBibleSearchPanel == true || viewState?.showsSnippetCandidatesPanel == true
-                           || viewState?.emojiAlternatives != nil)
+                           || viewState?.emojiAlternatives != nil || viewState?.snippetSearchPanel != nil)
     }
 
     override func textDidChange(_ textInput: UITextInput?) {
@@ -806,6 +810,9 @@ final class KeyboardViewController: UIInputViewController {
         snippetMatcher = nil   // R17 — 키가 바뀌어 실제로 다시 만들 때만 여기 온다. 옛 매처부터 놓는다
         // U7 — 열린 후보 목록은 옛 매처가 만든 것이다(꺼진 팩·바뀐 순서의 행이 남을 수 있다). 매처를 갈 때만 닫는다(같은 키면 위에서 끝)
         closeSnippetCandidatesPanel()
+        // v1.6.0 채움글 찾기 — 판과 재료도 옛 배열을 함께 쥐고 있다. 새로 읽기 전에 놓아야 R17이 그대로다
+        closeSnippetSearchPanel()
+        snippetSearchCatalog = nil
         guard settings.snippetsEnabled else {
             snippetMatcherKey = key
             Self.snippetSourcesCache = nil   // 채움글을 끄면 읽어 둔 외부 팩(최대 약 3.5MB)도 놓는다(검증 F6)
@@ -836,6 +843,7 @@ final class KeyboardViewController: UIInputViewController {
             // U7 — 후보 목록 행의 출처(줄 구간 표). 칩 판정에는 쓰이지 않는다. 화면 표시 전용 — 로그·분석 금지(10-6 ⑧)
             origins: composed.origins
         )
+        snippetSearchCatalog = composed.searchCatalog   // 매처와 같은 배열을 나눠 쓴다(복사 없음)
     }
 
     /// 외부 채움글 순차 로드(9-4) — 사용자 문구·snapshot을 **일관되게** 읽고(8절), 예산 안의 팩만 돌려준다. 세대와 켜진 내장이
@@ -1001,6 +1009,12 @@ final class KeyboardViewController: UIInputViewController {
         if let panelTrigger = snippetCandidatesPanelTrigger,
            !SnippetCandidateGate.keepsPanelOpen(panelTrigger: panelTrigger, chip: snippet, tail: inputController.textTail) {
             closeSnippetCandidatesPanel()
+        }
+        // v1.6.0 채움글 찾기 — 목록은 눌러도 거절될 상태가 되면, 모든 판은 비밀번호 칸이면 닫는다
+        if let searchPanel = viewState.snippetSearchPanel,
+           !SnippetSearchGate.keepsOpen(searchPanel, tail: inputController.textTail, allowsInsertion: allowsSnippetInsertion,
+                                        isSecureTextEntry: secure) {
+            closeSnippetSearchPanel()
         }
 
         // MARK: 성경 검색 배지 (계획서 2-1·2-6)
@@ -1251,6 +1265,7 @@ final class KeyboardViewController: UIInputViewController {
         if viewState.showsClipboardPanel { viewState.showsClipboardPanel = false }
         closeSnippetCandidatesPanel()   // 패널 분기에서 구절 판보다 앞이다
         closeEmojiAlternativesPanel()
+        closeSnippetSearchPanel()
         viewState.bibleSearchPanelContent = content
         viewState.showsBibleSearchPanel = true
         UIAccessibility.post(notification: .announcement, argument: announcement)
@@ -1273,6 +1288,7 @@ final class KeyboardViewController: UIInputViewController {
         if viewState.showsClipboardPanel { viewState.showsClipboardPanel = false }
         closeSnippetCandidatesPanel()   // U7 — 후보 패널이 패널 분기 맨 앞이다
         closeEmojiAlternativesPanel()   // v1.5.0 — 이모지 고르는 패널도 성경 패널보다 앞이다
+        closeSnippetSearchPanel()
         viewState.bibleSearchPanelContent = .results
         viewState.showsBibleSearchPanel = true
     }
@@ -1384,6 +1400,7 @@ final class KeyboardViewController: UIInputViewController {
         // 구절 개수는 내리지 않는다(2026-12-07 사장님 결정 — 도구 줄의 구절 찾기 칸에 그대로 보인다, 이모지 도구 배지와 같다).
         // 열려 있던 구절 판만 닫는다 — ✕는 내리는 버튼이다
         if viewState.showsBibleSearchPanel { closeBibleSearchPanel() }
+        closeSnippetSearchPanel()
         updateSuggestionBar()
     }
 
@@ -1457,6 +1474,7 @@ final class KeyboardViewController: UIInputViewController {
         if viewState.showsClipboardPanel { viewState.showsClipboardPanel = false }
         if viewState.showsBibleSearchPanel { closeBibleSearchPanel() }
         closeEmojiAlternativesPanel()
+        closeSnippetSearchPanel()
         snippetCandidatesPanelTrigger = first.suggestion.trigger
         // 열린 채 칩을 다시 길게 누를 수 있다(칩은 툴바에 그대로) — 같은 값 대입도 통지되므로 바뀐 것만 싣는다
         if viewState.snippetCandidates != candidates { viewState.snippetCandidates = candidates }
@@ -1512,6 +1530,84 @@ final class KeyboardViewController: UIInputViewController {
         finishSnippetInsertion(since: revision)
     }
 
+    // MARK: - 채움글 찾기 (v1.6.0 — PDR snippet-search-tool)
+    //
+    // 판정은 KeyboardCore `SnippetSearchGate`에 있다 — 여기는 배선만. 찾기는 도구를 누른 그때 한 번뿐이고(글자를 칠 때 찾지 않는다),
+    // 찾은 말·목록·넣은 글은 사용자 유래라 화면에만 싣는다(저장·로그·분석 금지). 전체 접근과 무관하다(진동만 FA 게이트).
+
+    /// 도구 탭 — 진동은 `handleToolTap`이 냈다. 조합을 확정한 **뒤**의 꼬리로 찾는다(천지인 미확정·나랏글 보류 자음까지 들어간 글)
+    private func handleSnippetSearchToolTap() {
+        guard let viewState, let inputController else { return }
+        // 비밀번호 칸이면 선택 영역이 있는지도 보지 않는다
+        let secure = textDocumentProxy.isSecureTextEntry == true
+        inputController.commitComposition()
+        let action = SnippetSearchGate.toolTap(
+            panel: viewState.snippetSearchPanel, isSecureTextEntry: secure,
+            isSnippetsEnabled: settings.snippetsEnabled, catalog: snippetSearchCatalog, tail: inputController.textTail,
+            tailIsTruncated: inputController.textTailIsTruncated, hasSelectedText: !secure && inputController.hasSelectedText,
+            isHeldAfterInsertion: inputController.holdsSnippetsAfterInsertion)
+        switch action {
+        case .none: break
+        case .closePanel: closeSnippetSearchPanel()
+        case .open(let panel): openSnippetSearchPanel(panel)
+        }
+        updateSuggestionBar()
+    }
+
+    /// 다른 다섯 판을 닫고 연다. 판이 자판을 대신해도 VoiceOver 초점은 누른 도구에 남으므로 개수나 안내를 한 번 읽는다
+    private func openSnippetSearchPanel(_ panel: SnippetSearchPanel) {
+        guard let viewState else { return }
+        if viewState.showsEmojiPanel { viewState.showsEmojiPanel = false }
+        if viewState.showsClipboardPanel { viewState.showsClipboardPanel = false }
+        if viewState.showsBibleSearchPanel { closeBibleSearchPanel() }
+        closeSnippetCandidatesPanel()
+        closeEmojiAlternativesPanel()
+        viewState.snippetSearchPanel = panel
+        UIAccessibility.post(notification: .announcement, argument: panel.announcement)
+    }
+
+    /// 판을 닫고 찾은 말·목록을 버린다 — 정리 지점 어디서 불러도 된다(이미 닫혀 있으면 통지 없음)
+    private func closeSnippetSearchPanel() {
+        guard let viewState, viewState.snippetSearchPanel != nil else { return }
+        viewState.snippetSearchPanel = nil
+    }
+
+    private func handleSnippetSearchClose() {
+        playToolbarHaptic()
+        closeSnippetSearchPanel()
+        updateSuggestionBar()
+    }
+
+    /// 줄 탭 — 두 번 누르면 첫 탭이 판을 닫아 둘째는 `.none`이다. 거절(꼬리 어긋남 등)이면 문서는 그대로 두고 판만 닫는다
+    private func handleSnippetSearchRowTap(_ id: SnippetSearchItemID) {
+        guard let viewState, let inputController else { return }
+        let insertion = SnippetSearchGate.rowTap(id, panel: viewState.snippetSearchPanel)
+        guard insertion != .none else { return }
+        playToolbarHaptic()
+        let revision = inputController.documentRevision
+        let inserted = inputController.insertSearched(insertion)
+        closeSnippetSearchPanel()
+        guard inserted else {
+            updateSuggestionBar()
+            return
+        }
+        finishSnippetInsertion(since: revision)
+    }
+
+    private func handleSnippetSearchSelect(_ scope: SnippetSearchScope) {
+        guard let viewState, let panel = viewState.snippetSearchPanel else { return }
+        playToolbarHaptic()
+        viewState.snippetSearchPanel = panel.selecting(scope)
+    }
+
+    /// 다시 찾기 칩 — 마지막 낱말의 목록으로 바꾸고 개수를 한 번 읽는다
+    private func handleSnippetSearchNarrow() {
+        guard let viewState, let panel = viewState.snippetSearchPanel?.narrowed() else { return }
+        playToolbarHaptic()
+        viewState.snippetSearchPanel = panel
+        UIAccessibility.post(notification: .announcement, argument: panel.announcement)
+    }
+
     // MARK: - 이모지 칩 고르는 패널 (v1.5.0 — PDR emoji-chip-alternatives)
     //
     // 판정은 KeyboardCore `EmojiAlternativesGate`에 있다 — 여기는 배선만. 묶음은 칩을 뽑은 그 묶음이고(새 데이터 없음),
@@ -1538,6 +1634,7 @@ final class KeyboardViewController: UIInputViewController {
         if viewState.showsClipboardPanel { viewState.showsClipboardPanel = false }
         if viewState.showsBibleSearchPanel { closeBibleSearchPanel() }
         closeSnippetCandidatesPanel()
+        closeSnippetSearchPanel()
         if viewState.emojiAlternatives != panel { viewState.emojiAlternatives = panel }
     }
 
@@ -1816,6 +1913,7 @@ final class KeyboardViewController: UIInputViewController {
             if viewState?.showsBibleSearchPanel == true { closeBibleSearchPanel() }
             closeSnippetCandidatesPanel()
             closeEmojiAlternativesPanel()
+            closeSnippetSearchPanel()
             // 판정은 `ClipboardToolTap`(TadakDomain — 시험이 닿는다). 전체 접근이 없으면 기록 판 대신 안내 판(2026-12-09 사장님 결정)
             switch ClipboardToolTap.action(isPanelOpen: viewState?.showsClipboardPanel == true, hasFullAccess: hasFullAccess) {
             case .closePanel: viewState?.showsClipboardPanel = false
@@ -1837,10 +1935,13 @@ final class KeyboardViewController: UIInputViewController {
             if viewState?.showsBibleSearchPanel == true { closeBibleSearchPanel() }
             closeSnippetCandidatesPanel()   // U7 — 패널 분기 맨 앞이라 안 닫으면 이모지 판이 가려진다
             closeEmojiAlternativesPanel()   // v1.5.0 — 같은 이유
+            closeSnippetSearchPanel()
             if viewState?.showsClipboardPanel == true { viewState?.showsClipboardPanel = false }
             if opensPanel, viewState?.recommendedEmojis != recommended { viewState?.recommendedEmojis = recommended }
             viewState?.showsEmojiPanel.toggle()
             updateSuggestionBar()
+        case .snippetSearch:
+            handleSnippetSearchToolTap()
         case .oneHanded:
             // 한 손 키보드 순환(v1.5.0 14절 R1·16절) — 넓은 화면은 왼쪽 → 오른쪽 → 가운데, 아이폰 세로는 왼쪽 ↔ 오른쪽.
             // 화면 판정은 아이콘이 그린 것과 같은 `viewState.keypadPlacement.kind`를 넘긴다(아이콘 = 실제로 갈 곳).
@@ -2283,6 +2384,18 @@ final class KeyboardViewController: UIInputViewController {
             },
             onEmojiAlternativesClose: { [weak self] in
                 DispatchQueue.main.async { self?.handleEmojiAlternativesClose() }
+            },
+            onSnippetSearchRowTap: { [weak self] id in
+                DispatchQueue.main.async { self?.handleSnippetSearchRowTap(id) }
+            },
+            onSnippetSearchSelect: { [weak self] scope in
+                DispatchQueue.main.async { self?.handleSnippetSearchSelect(scope) }
+            },
+            onSnippetSearchNarrow: { [weak self] in
+                DispatchQueue.main.async { self?.handleSnippetSearchNarrow() }
+            },
+            onSnippetSearchClose: { [weak self] in
+                DispatchQueue.main.async { self?.handleSnippetSearchClose() }
             },
             // ⌫ 길게 누르기 — 시작·끝은 동기(큐에 남은 박자를 막는다), 박자는 다른 키 이벤트처럼 한 박자 미룬다
             onBackspaceHoldBegan: { [weak self] hold in self?.beginBackspaceHold(hold) ?? false },

@@ -1003,6 +1003,29 @@ public final class InputController {
         output.insertText(inserted)
 
         committedTail.removeLast(min(suggestion.triggerLength, committedTail.count))
+        settleAfterSnippetInsertion(inserted)
+        return true
+    }
+
+    /// 훑어보기에서 고른 채움글(v1.6.0, PDR `snippet-search-tool.md` 5-2절) — **지우는 글 없이** 커서 자리에 넣는다.
+    ///
+    /// `insertSnippet`의 두 거절을 일부러 걸지 않는다: 방금 채움글을 넣은 뒤에도 이어 넣을 수 있고(지우는 글이 없어 본문을 깎지 못한다),
+    /// 선택 영역이 있으면 호스트가 그 글을 바꾼다(붙여넣기와 같다 — 지우기 횟수가 어긋날 일이 없다). 같은 줄을 빨리 두 번
+    /// 누르는 것은 판이 막는다(`SnippetSearchGate.rowTap` — 첫 누름이 판을 닫는다). 넣은 뒤 처리는 `insertSnippet`과 같은 함수다.
+    /// - Returns: 본문이 비어 있지 않아 넣었으면 true.
+    @discardableResult
+    public func insertBrowsedSnippet(_ body: String) -> Bool {
+        guard !body.isEmpty else { return false }
+        lastSpaceTimestamp = nil
+        commitComposition()
+        output.insertText(body)
+        settleAfterSnippetInsertion(body)
+        return true
+    }
+
+    /// 채움글 본문을 넣은 **뒤** — 꼬리를 다시 세우고, 학습을 막고, 보류를 적는다. 두 넣기(`insertSnippet`·`insertBrowsedSnippet`)가 함께 쓴다.
+    /// 지운 단축어는 부르는 쪽이 꼬리에서 이미 뺐다
+    private func settleAfterSnippetInsertion(_ inserted: String) {
         // 본문 마지막 줄만 꼬리에 남긴다 — 단축어는 줄을 넘지 않는다는 규칙과 일치.
         // 본문에 줄바꿈이 있으면 문서의 마지막 줄은 본문 뒤쪽뿐이므로 **앞에 남아 있던 꼬리는
         // 버린다** — 남겨 두면 꼬리가 문서와 어긋나 다음 매칭이 엉뚱한 길이를 지운다
@@ -1025,7 +1048,6 @@ public final class InputController {
         // K1 — 이 삽입 뒤 문서가 바뀌기 전까지 다음 채움글을 보류한다(방금 넣은 글 끝에서 다시 맞은 구간)
         revisionAfterSnippetInsertion = documentRevision
         updateAutoCapitalization()
-        return true
     }
 
     // MARK: - 추천단어

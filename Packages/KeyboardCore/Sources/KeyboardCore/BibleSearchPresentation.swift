@@ -134,7 +134,7 @@ public enum BibleVersePreview {
 
     /// 행 안에서 본문이 못 쓰는 폭(pt) — 고정 36(패널 좌우 4·4, 행 좌우 10·10, 주소와 본문 사이 8)에
     /// 주소 표기 몫(13pt 굵게 — 실측 「13:30」 27.6 ~ 「전체」 탭 「창 13:30」 62.4)을 넉넉히 더한 값.
-    static let reservedRowWidth = 100.0
+    public static let reservedRowWidth = 100.0
     /// 창 **끝**을 정할 때 글자 하나에 잡는 폭(pt) — 성경 본문 14pt의 평균(한글 12.1·공백 3.8 → 10.06,
     /// macOS 시스템 글꼴 실측 2026-11-25 리뷰). 창이 실제 들어갈 양보다 조금 길면 화면 끝은 SwiftUI 말줄임
     /// (`truncationMode(.tail)`)이 자르고, 짧으면 빈자리를 두고 「...」로 끊긴다(백로그 21의 그 모습).
@@ -164,12 +164,14 @@ public enum BibleVersePreview {
             self.visibleLength = visibleLength
         }
 
-        public init(panelWidth: Double) {
-            guard panelWidth.isFinite, panelWidth > reservedRowWidth else {
+        /// - Parameter reservedWidth: 줄 안에서 본문이 못 쓰는 폭 — 기본은 절 주소가 앞에 서는 구절 줄,
+        ///   채움글 찾기 줄은 주소가 없어 더 작다(`SnippetSearchRowComposer`)
+        public init(panelWidth: Double, reservedWidth: Double = BibleVersePreview.reservedRowWidth) {
+            guard panelWidth.isFinite, panelWidth > reservedWidth else {
                 self = .minimum
                 return
             }
-            let textWidth = panelWidth - reservedRowWidth
+            let textWidth = panelWidth - reservedWidth
             let window = min(maximumWindowLength, max(BibleVersePreview.windowLength, Int(textWidth / averageCharacterWidth)))
             self.windowLength = window
             self.visibleLength = min(window, max(1, Int(textWidth / widestCharacterWidth)))
@@ -202,18 +204,27 @@ public enum BibleVersePreview {
         let matchStart = firstIndex(of: Array(query.filter { !$0.isWhitespace }), in: characters)
             ?? firstIndex(of: Array(query), in: characters)
             ?? 0
-        // 절 전체가 창에 들어가고 검색어도 보이는 앞쪽 안이면 그대로 — 창(평균 폭)에는 들어가도
-        // 검색어가 보이는 앞쪽(가장 넓은 폭) 밖이면 화면 말줄임 뒤로 숨을 수 있어 아래에서 당긴다
-        let matchEnd = matchStart + query.count
-        if characters.count <= windowLength, matchEnd <= pullLength { return text }
-        // 끝 가까운 검색어는 창을 당겨 **보이는 앞쪽(`pullLength`) 안**에 들인다 — 창 끝은 그대로 본문 끝까지
-        let start = max(0, min(matchStart - leadingContext, characters.count - pullLength))
-        let end = min(characters.count, start + windowLength)
+        let bounds = windowBounds(characterCount: characters.count, match: matchStart..<(matchStart + query.count),
+                                  leadingContext: leadingContext, windowLength: windowLength, pullLength: pullLength)
+        let (start, end) = (bounds.lowerBound, bounds.upperBound)
+        if bounds == characters.indices { return text }
 
         var window = String(characters[start..<end])
         if start > 0 { window = "..." + window }
         if end < characters.count { window += "..." }
         return window
+    }
+
+    /// 걸린 자리가 보이는 창(글자 자리) — 채움글 찾기 줄도 같은 식을 쓴다(걸린 자리를 스스로 낸다)
+    static func windowBounds(
+        characterCount: Int, match: Range<Int>, leadingContext: Int = leadingContext, windowLength: Int, pullLength: Int
+    ) -> Range<Int> {
+        // 전체가 창에 들어가고 검색어도 보이는 앞쪽 안이면 그대로 — 창(평균 폭)에는 들어가도
+        // 검색어가 보이는 앞쪽(가장 넓은 폭) 밖이면 화면 말줄임 뒤로 숨을 수 있어 아래에서 당긴다
+        if characterCount <= windowLength, match.upperBound <= pullLength { return 0..<characterCount }
+        // 끝 가까운 검색어는 창을 당겨 **보이는 앞쪽(`pullLength`) 안**에 들인다 — 창 끝은 그대로 본문 끝까지
+        let start = max(0, min(match.lowerBound - leadingContext, characterCount - pullLength))
+        return start..<min(characterCount, start + windowLength)
     }
 
     /// 미리보기 창 안에서 검색어가 **나오는 자리 전부** — 형광펜 칠할 구간이다.

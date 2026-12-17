@@ -153,7 +153,8 @@ public struct KeyboardSettings: Codable, Equatable, Sendable {
     /// 같은 날 「구절 찾기도 … 기본적으로 도구에서는 빠져있도록 하자」). 새 설치가 이 값으로 시작한다(1.4.x 이하 저장분은 디코더가 따로 정한다).
     /// 설정 앱 도구 편집의 아래 목록에는 보이고(툴바에 없어 흐리지 않음), 칸에 놓으면 켜진다.
     /// 그래서 새 설치의 1페이지는 `[◀ ▶ 클립보드 이모지 내리기 빈칸]`, 2페이지는 비어 키보드는 한 페이지다.
-    public static let defaultDisabledTools: [ToolbarTool] = [.bibleSearch, .oneHanded]
+    /// 채움글 찾기(v1.6.0)도 처음에는 빼 둔다(사장님 결정 2026-12-17).
+    public static let defaultDisabledTools: [ToolbarTool] = [.bibleSearch, .snippetSearch, .oneHanded]
     /// v1.0.1 툴바 순서 1회성 전환을 마쳤는가.
     ///
     /// **한 번 `true`가 되면 `toolOrder`를 다시는 자동으로 건드리지 않는다.** 값 비교만으로
@@ -247,6 +248,18 @@ public struct KeyboardSettings: Codable, Equatable, Sendable {
             result.append(.oneHanded)
         }
         return result
+    }
+
+    /// 구 저장분의 `toolOrder`에 `.snippetSearch`(채움글 찾기)를 **구절 찾기 바로 뒤**로 끼운다(v1.6.0, PDR `snippet-search-tool.md` 7-3절).
+    /// 앵커와 물러나는 순서는 `insertingOneHanded`와 같다. 한 손 키보드를 끼운 **뒤에** 부르면 `allCases`와 같은 순서가 된다.
+    /// 켜고 끄는 판정은 여기가 아니라 디코더가 끼우기 **전에** 한다
+    public static func insertingSnippetSearch(into order: [ToolbarTool]) -> [ToolbarTool] {
+        guard !order.contains(.snippetSearch) else { return order }
+        let index = order.firstIndex(of: .bibleSearch).map { $0 + 1 }
+            ?? order.firstIndex(of: .emoji).map { $0 + 1 }
+            ?? order.firstIndex(of: .dismiss)
+            ?? order.endIndex
+        return order[..<index] + [.snippetSearch] + order[index...]
     }
 
     /// 저장된 순서 + 누락된 도구(신규) 보정. 중복은 첫 등장만 남긴다.
@@ -476,8 +489,8 @@ public struct KeyboardSettings: Codable, Equatable, Sendable {
             .map(ToolbarTool.decodeList) ?? base.enabledTools
         disabledTools = try container.decodeIfPresent([String].self, forKey: .disabledTools)
             .map(ToolbarTool.decodeList) ?? base.disabledTools
-        toolOrder = try container.decodeIfPresent([String].self, forKey: .toolOrder)
-            .map(ToolbarTool.decodeList) ?? base.toolOrder
+        let storedToolOrder = try container.decodeIfPresent([String].self, forKey: .toolOrder)
+        toolOrder = storedToolOrder.map(ToolbarTool.decodeList) ?? base.toolOrder
         // v1.5.0 툴바 2페이지 — 키가 없으면(옛 저장분) 기본값 = 한 손 키보드만 2페이지. 빈 배열은 「2페이지 비움」 그대로.
         // 모양이 틀린 값(배열이 아님·원소 타입 섞임)은 **이 필드만** 기본값이다(`try?` — 위 자판 필드와 같은 이유)
         secondPageTools = (try? container.decodeIfPresent([String].self, forKey: .secondPageTools))
@@ -509,6 +522,17 @@ public struct KeyboardSettings: Codable, Equatable, Sendable {
                 disabledTools.append(.oneHanded)
             }
         }
+        // ★ v1.6.0 채움글 찾기 — **저장된 `toolOrder` 문자열에 이름이 없으면** 이 도구를 모르던 판의 저장분이라 꺼짐으로 읽는다.
+        //   그냥 두면 `effectiveToolSlots`가 첫 빈칸에 넣어 업데이트한 사람의 툴바에 저절로 생긴다.
+        //   위 1.4.x 판정으로는 못 거른다 — 1.5.0 저장분에는 툴바 키가 이미 있다. 1.6.0부터는 켜졌든 꺼졌든 모든 도구가
+        //   `toolOrder`에 적히므로 플래그가 필요 없다(한 번 저장하면 이름이 생겨 그 뒤로는 `disabledTools`를 그대로 믿는다).
+        //   ★ 풀어낸 `toolOrder`가 아니라 **문자열 배열**로, 아래 전환·끼우기보다 **먼저** 본다 — 키가 없으면 풀어낸 값이
+        //   `allCases`이고 1.0.1 전환도 `allCases`로 바꿔, 둘 다 「아는 저장분」으로 잘못 읽힌다.
+        //   새 도구를 더할 때 이 방식을 쓴다. PDR `docs/v1.6.0/design-reviews/snippet-search-tool.md` 7절
+        let knowsSnippetSearch = storedToolOrder?.contains(ToolbarTool.snippetSearch.rawValue) ?? false
+        if !knowsSnippetSearch, !disabledTools.contains(.snippetSearch) {
+            disabledTools.append(.snippetSearch)
+        }
         // v1.0.1 툴바 순서 1회성 전환.
         //
         // 기본값이 `base`가 아니라 **리터럴 `false`**인 것이 핵심이다. `base`(= `.default`)는
@@ -536,6 +560,8 @@ public struct KeyboardSettings: Codable, Equatable, Sendable {
         // v1.5.0 — 「한 손 키보드」 도구를 구절 찾기 바로 뒤로 끼운다(`insertingOneHanded`).
         //   구절 찾기와 같은 존재 판정이라 플래그를 두지 않는다 — 한 번 끼우면 다시 발동하지 않는다.
         toolOrder = KeyboardSettings.insertingOneHanded(into: toolOrder)
+        // v1.6.0 — 채움글 찾기를 구절 찾기 바로 뒤로(위에서 켜고 끄기 판정이 끝난 뒤)
+        toolOrder = KeyboardSettings.insertingSnippetSearch(into: toolOrder)
         hapticEnabled = try container.decodeIfPresent(Bool.self, forKey: .hapticEnabled) ?? base.hapticEnabled
         hapticIntensity = try container.decodeIfPresent(Double.self, forKey: .hapticIntensity) ?? base.hapticIntensity
         keySoundEnabled = try container.decodeIfPresent(Bool.self, forKey: .keySoundEnabled) ?? base.keySoundEnabled
@@ -610,6 +636,10 @@ public enum ToolbarTool: String, Codable, CaseIterable, Sendable {
     /// 기능이 꺼진 채 도구를 누르면 꺼짐 판이 열린다(`BibleSearchToolTap`). 칸이 접히는 것은 비밀번호 칸뿐이다.
     /// (2026-09-21~12-07에는 이 케이스만 `disabledTools`를 타지 않고 스위치가 칸을 정했다 — `isToggleableInSettings`, 지금은 없다.)
     case bibleSearch
+    /// 「채움글 찾기」(v1.6.0) — 누르면 커서 앞 낱말로 채움글을 찾는다. 기본 꺼짐, 설정 스위치 없음(툴바에 두면 켜짐).
+    /// 저장 이름 `"snippetSearch"`는 바꾸지 않는다 — 옛 저장분을 가르는 기준이다(디코더 주석).
+    /// PDR `docs/v1.6.0/design-reviews/snippet-search-tool.md`
+    case snippetSearch
     /// 「한 손 키보드」 — 누르면 왼쪽 → 오른쪽 → 가운데 순환(v1.5.0, PDR `wide-screen-keypad.md` 14절 R1).
     /// **이 화면이 한쪽 위치를 쓸 수 있을 때만** 보인다(`visibleTools`의 `keypadPositionAvailable`). 기존 사용자는
     /// `KeyboardSettings.insertingOneHanded(into:)`가 구절 찾기 바로 뒤에 끼운다. 전체 접근 무관.
@@ -672,6 +702,7 @@ public enum ToolbarTool: String, Codable, CaseIterable, Sendable {
         //   단축어와 구분이 안 됐다** — 이 기능의 정체는 「단어로」다.
         //   「성경」을 넣지 않는다: 도구 목록에서는 📖 아이콘이, 성경 화면에서는 제목이 그 몫을 한다.
         case .bibleSearch: "단어로 구절 찾기"
+        case .snippetSearch: "채움글 찾기"
         // 애플 설정과 같은 말 — 설정 앱 「한 손 키보드」 줄과 같은 이름이다(v1.5.0)
         case .oneHanded: "한 손 키보드"
         }
@@ -687,6 +718,7 @@ public enum ToolbarTool: String, Codable, CaseIterable, Sendable {
         case .emoji: "face.smiling"
         // 툴바 배지(`KeyboardRootView.badgeCapsule`)와 같은 기호
         case .bibleSearch: "book"
+        case .snippetSearch: "text.magnifyingglass"
         // 설정 앱 순서 편집의 고정 아이콘. 키보드 툴바는 지금 위치를 그린다(KeyboardUI — 14-4절)
         case .oneHanded: "keyboard.onehanded.left"
         }
@@ -804,7 +836,7 @@ public extension KeyboardSettings {
     /// | 필터 | 적용 대상 |
     /// |---|---|
     /// | `disabledTools` | 모든 도구 (옵트아웃 — 2026-12-08부터 구절 찾기도) |
-    /// | 비밀번호 칸 | `.bibleSearch` **전용** |
+    /// | 비밀번호 칸 | `.bibleSearch`·`.snippetSearch` **전용** |
     /// | 한쪽 위치를 쓸 수 있는 화면 | `.oneHanded` **전용** |
     ///
     /// ## ★ 전체 접근은 보지 않는다 — 클립보드도 늘 보인다 (2026-12-09 사장님 결정)
@@ -843,7 +875,8 @@ public extension KeyboardSettings {
     private func showsOnKeyboard(_ tool: ToolbarTool, isSecureTextEntry: Bool?, keypadPositionAvailable: Bool) -> Bool {
         guard tool != .oneHanded || keypadPositionAvailable else { return false }
         // 구절 찾기는 비밀번호 칸에서만 접는다 — 기능이 꺼져 있어도 칸은 있다(누르면 꺼짐 판, 2026-12-08)
-        guard tool != .bibleSearch || isSecureTextEntry != true else { return false }
+        // 채움글 찾기도 같다(v1.6.0 — 채움글 사용이 꺼져 있으면 꺼짐 판)
+        guard (tool != .bibleSearch && tool != .snippetSearch) || isSecureTextEntry != true else { return false }
         return !disabledTools.contains(tool)
     }
 

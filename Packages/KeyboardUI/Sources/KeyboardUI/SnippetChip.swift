@@ -125,7 +125,7 @@ enum SnippetChipTitle {
 
     /// 본문 첫 줄(빈 줄 건너뜀) — 칩 미리보기·패널 행 둘째 줄
     static func previewLine(_ body: String) -> String {
-        body.split(separator: "\n", omittingEmptySubsequences: true).first.map(String.init) ?? ""
+        SnippetPreviewLine.firstLine(of: body)
     }
 }
 

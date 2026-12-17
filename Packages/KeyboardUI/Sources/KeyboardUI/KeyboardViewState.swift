@@ -107,6 +107,12 @@ public final class KeyboardViewState {
     /// 다른 패널과 동시에 켜지 않는다(조립 지점이 닫고 연다)
     public var emojiAlternatives: EmojiAlternativesPanel?
 
+    // MARK: - 채움글 찾기 (v1.6.0, PDR `snippet-search-tool.md`)
+
+    /// 자판 대신 채움글 찾기 판 — nil이면 닫힘. 판 종류·고른 칩·줄이 모두 이 값 안에 있다. 다른 패널과 동시에 켜지 않는다(조립 지점이 닫고 연다).
+    /// ★ 찾은 말은 사용자 입력에서 왔다 — 화면에만 쓰고 저장·기록하지 않는다
+    public var snippetSearchPanel: SnippetSearchPanel?
+
     // MARK: - 자판 위치 (v1.5.0 W·P)
 
     /// 키패드를 어디에 그릴지 — 조립 지점이 `KeypadPlacementRule`(화면 판정)과 기억한 위치로 정해 넣는다.
