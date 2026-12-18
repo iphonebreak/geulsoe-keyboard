@@ -2053,13 +2053,19 @@ final class KeyboardViewController: UIInputViewController {
                 self?.replaceWordWithEmoji(candidate, emoji: emoji)
             }
         } else {
+            // v1.6.0 — 표시 때의 낱말을 들고 간다. 칩과 글자 키를 함께 눌러 글자가 먼저 들어갔으면 낱말이 바뀌어 넣지 않고
+            // 후보만 다시 낸다(영어 추천과 같다). 후보 줄(`WordSuggestionCandidate.row`)은 늘 싣는다 — 없으면 같은 길로 거절
+            guard let hangulRun = candidate.hangulRun else {
+                updateSuggestionBar()
+                return
+            }
             playToolbarHaptic()
             // 칩 확인(v1.6.0) — 겹친 앞부분을 뺀 뒤에도 지울 글자가 남을 때만 확인한다(조합 중이면 한 글자가 남을 수 있다)
-            replaceAfterCursorCheck(.word(candidate.insertionText)) { [weak self] in
+            replaceAfterCursorCheck(.word(candidate.insertionText, typedRun: hangulRun)) { [weak self] in
                 guard let self else { return }
                 let revision = self.inputController?.documentRevision
-                // K4 — 선택 영역이 있으면 거절된다(문서 무변경). 이모지 칩과 같이 후보만 다시 낸다
-                guard self.inputController?.completeWord(candidate.insertionText) == true else {
+                // K4 — 선택 영역이 있거나 낱말이 바뀌었으면 거절된다(문서 무변경). 이모지 칩과 같이 후보만 다시 낸다
+                guard self.inputController?.completeWord(candidate.insertionText, expectingRun: hangulRun) == true else {
                     self.updateSuggestionBar()
                     return
                 }

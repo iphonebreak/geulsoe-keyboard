@@ -181,7 +181,7 @@ struct EnglishInputControllerTests {
         for key in ["d", "k", "s", "s", "u", "d", "g"] { controller.handle(.character(key)) }
         #expect(controller.isEnglishSuggestionContext == false)
         #expect(controller.currentLatinWord == nil)
-        #expect(controller.completeWord("안녕하세요"))
+        #expect(controller.completeWord("안녕하세요", expectingRun: controller.currentWord))
         #expect(learned == ["안녕하세요"])
         #expect(output.text == "안녕하세요")
         // 한글 모드에서 들어온 라틴 글자(붙여넣기 등)에도 영어 run을 내지 않는다(C4)

@@ -1060,10 +1060,18 @@ public final class InputController {
     /// 입력 중인 단어를 후보로 바꾼다 — 채움글과 같은 delete/insert 메커니즘.
     /// 후행 공백은 넣지 않는다 (교착어 — 조사·어미를 이어 치는 흐름, PDR word-suggestions).
     /// 선택 영역이 있으면 아무 것도 하지 않는다(K4 — 채움글과 같은 이유).
+    ///
+    /// **지금 낱말(`currentWord`)이 표시 당시의 낱말(`typedRun`)과 같을 때만** 바꾼다(v1.6.0, 사장님 결정 2026-12-18) — 칩과 글자 키를
+    /// 함께 눌러 글자·스페이스·지우기가 먼저 들어가면 낱말이 바뀌어 거절한다(예전에는 꼬리 끝 한글 낱말이 있기만 하면 바꿔 친 글자가
+    /// 추천단어에 묻혔다). 영어 `completeLatinWord`·이모지 `replaceCurrentWord`와 같은 정합 검사다. 거절은 **조합을 확정하기 전에**
+    /// 하므로 문서도 조합 상태도 건드리지 않는다. 빈 낱말은 여기서 거르지 않고 옛 길(확정 뒤 빈 낱말 거절)을 그대로 탄다 — 칩은
+    /// 낱말이 있을 때만 뜨므로 그 길은 시험 생성기만 밟고, 세 자판 고정 기대값(`ThreeLayoutControllerGoldenTests`)이 그 길을 고정한다
     /// - Returns: 실제로 바꿨으면 true.
     @discardableResult
-    public func completeWord(_ word: String) -> Bool {
-        guard ReplacementGate.allowsReplacement(hasSelectedText: output.hasSelectedText) else { return false }
+    public func completeWord(_ word: String, expectingRun typedRun: String) -> Bool {
+        guard currentWord == typedRun,
+              ReplacementGate.allowsReplacement(hasSelectedText: output.hasSelectedText)
+        else { return false }
         lastSpaceTimestamp = nil
         commitComposition()  // 조합 확정 + 소스 리셋 — 문서 텍스트는 안 변한다
         let current = Self.trailingHangulRun(of: committedTail)
@@ -1146,8 +1154,10 @@ public final class InputController {
                                                          hasSelectedText: output.hasSelectedText)
             else { return nil }
             deletion = suggestion.trigger
-        case .word(let word):
-            guard ReplacementGate.allowsReplacement(hasSelectedText: output.hasSelectedText) else { return nil }
+        case .word(let word, let typedRun):
+            guard currentWord == typedRun,
+                  ReplacementGate.allowsReplacement(hasSelectedText: output.hasSelectedText)
+            else { return nil }
             // `completeWord`가 조합을 확정한 뒤 볼 꼬리와 같다(`appendToTail`의 48자 상한까지)
             let tailAfterCommit = String((committedTail + automaton.composingText + hangulSource.pendingText).suffix(committedTailLimit))
             let current = Self.trailingHangulRun(of: tailAfterCommit)

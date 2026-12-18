@@ -183,7 +183,7 @@ struct InputControllerWordTests {
         #expect(controller.currentWord == "안녕ㅎ")
 
         // 이 상태에서 후보를 골라도 정확히 3글자(안·녕·ㅎ)만 지워진다
-        controller.completeWord("안녕하세요")
+        controller.completeWord("안녕하세요", expectingRun: controller.currentWord)
         #expect(output.operations.suffix(2) == [.delete(3), .insert("안녕하세요")])
         #expect(output.text == "안녕하세요")
     }
@@ -197,7 +197,7 @@ struct InputControllerWordTests {
         controller.onWordCommitted = { committed.append($0) }
 
         for key in ["d", "k", "s", "s", "u", "d", "g", "k"] { controller.handle(.character(key)) }
-        controller.completeWord("안녕하세요")
+        controller.completeWord("안녕하세요", expectingRun: controller.currentWord)
         controller.handle(.space)
         #expect(committed == ["안녕하세요"], "탭 1회 = 학습 1회")
 
@@ -283,7 +283,7 @@ struct InputControllerWordTests {
         for key in ["d", "k", "s", "s", "u", "d", "g", "k"] { controller.handle(.character(key)) }  // 안녕하
         #expect(output.text == "아 안녕하")
 
-        controller.completeWord("안녕하세요")
+        controller.completeWord("안녕하세요", expectingRun: controller.currentWord)
         #expect(output.operations.suffix(2) == [.delete(3), .insert("안녕하세요")])
         #expect(output.text == "아 안녕하세요")
         #expect(controller.textTail == "아 안녕하세요")

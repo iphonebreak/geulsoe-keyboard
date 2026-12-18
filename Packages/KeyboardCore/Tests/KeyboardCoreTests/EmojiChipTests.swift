@@ -367,7 +367,7 @@ struct WordSuggestionCandidateTests {
     @Test("이모지가 없으면 단어 후보 그대로다 — 회귀 0 (수용 기준 2)")
     func rowWithoutEmoji() {
         let row = WordSuggestionCandidate.row(words: ["안녕하세요", "안녕히"], emoji: nil, sourceWord: "안녕")
-        #expect(row == [.word("안녕하세요"), .word("안녕히")])
+        #expect(row == [.word("안녕하세요", hangulRun: "안녕"), .word("안녕히", hangulRun: "안녕")])
     }
 
     @Test("단어 후보가 없어도 이모지 칩 둘은 뜬다")
@@ -680,7 +680,7 @@ struct PasteChipWordRowTests {
         var (harness, _) = try carThenCopyAndReturn()
         harness.type("fmf")                       // 자동차를
         #expect(harness.chip == nil)
-        #expect(harness.row.contains(.word("자동차를")))
+        #expect(harness.row.contains { $0.insertionText == "자동차를" && $0.emoji == nil })
         harness.appear(changeCount: 7, clipboard: Self.copied)
         #expect(harness.chip != nil, "타이핑 억제는 그 등장 동안뿐 — 소비가 아니므로 다음 등장에 다시 뜬다")
     }

@@ -286,11 +286,11 @@ struct SelectionReplacementTests {
     func wordCompletionRefused() {
         output.hasSelectedText = true
         let operations = output.operations
-        #expect(controller.completeWord("주소록") == false)
+        #expect(controller.completeWord("주소록", expectingRun: controller.currentWord) == false)
         #expect(output.operations == operations)
         #expect(controller.isComposing, "조합 상태도 그대로 — 거절은 조합 확정 전이다")
         output.hasSelectedText = false
-        #expect(controller.completeWord("주소록"))
+        #expect(controller.completeWord("주소록", expectingRun: controller.currentWord))
         #expect(output.text == "주소록")
     }
 

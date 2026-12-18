@@ -235,4 +235,12 @@ struct KeyboardControllerWiringTests {
         // 시스템 키보드 목록을 여는 연결은 그대로다
         #expect(button.contains("button.addTarget(controller, action: #selector(UIInputViewController.handleInputModeList(from:with:)), for: .allTouchEvents)"))
     }
+
+    @Test("★ 한글 추천단어 탭은 표시 때의 낱말을 칩 확인과 넣기에 함께 넘긴다 — 빠지면 칩과 글자 키를 함께 눌러 글자가 먼저 들어갈 때 친 글자가 추천단어에 묻힌다")
+    func koreanWordTapCarriesShownRun() throws {
+        let body = try Self.block("private func handleWordTap(_ candidate: WordSuggestionCandidate) {")
+        #expect(body.contains("guard let hangulRun = candidate.hangulRun else { updateSuggestionBar() return }"))
+        #expect(body.contains("replaceAfterCursorCheck(.word(candidate.insertionText, typedRun: hangulRun))"))
+        #expect(body.contains("completeWord(candidate.insertionText, expectingRun: hangulRun) == true else { self.updateSuggestionBar() return }"))
+    }
 }

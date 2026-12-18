@@ -125,7 +125,7 @@ fileprivate final class ScenarioRig {
     func perform(_ r: ReplacementRequest) {
         switch r {
         case .snippet(let s): _ = controller.insertSnippet(s)
-        case .word(let w): _ = controller.completeWord(w)
+        case .word(let w, let run): _ = controller.completeWord(w, expectingRun: run)
         case .latinWord(let w, let run): _ = controller.completeLatinWord(w, expectingRun: run)
         case .emoji(let s, let t): _ = controller.replaceCurrentWord(s, with: t)
         }
@@ -156,7 +156,8 @@ struct CursorCheckScenarioTests {
     @Test("고친 뒤 결과 표 — 웹·메모·iOS 17 숨은 선택·27.1 칸 옮김")
     func afterTable() {
         let web = ScenarioHost.Notify.web(ms(8), ms(50)), memo = ScenarioHost.Notify.single(ms(35))
-        let emoji = ReplacementRequest.emoji(sourceWord: "자동차", text: "🚗"), word = ReplacementRequest.word("자동차를")
+        let emoji = ReplacementRequest.emoji(sourceWord: "자동차", text: "🚗"), word = ReplacementRequest.word("자동차를", typedRun: "자동차")
+        let composingWord = ReplacementRequest.word("자동차를", typedRun: "자동ㅊ")
         func check(_ name: String, notify: ScenarioHost.Notify, nm: Bool = true, prefix: String = "", typed: String,
                    mutate: (ScenarioHost) -> Void = { _ in }, _ request: ReplacementRequest, _ text: String, _ cursor: Int) {
             let after = Self.run(fixed: true, notify: notify, notifiesWhenNotMoved: nm, prefix: prefix, typed: typed, mutate: mutate, request: request)
@@ -165,7 +166,7 @@ struct CursorCheckScenarioTests {
         check("웹 평소 채움글", notify: web, prefix: "앞 ", typed: "togodlstk", .snippet(greet), "앞 새해 복", 6)
         check("메모 평소 채움글", notify: memo, prefix: "앞 ", typed: "togodlstk", .snippet(greet), "앞 새해 복", 6)
         check("웹 평소 이모지", notify: web, prefix: "앞 ", typed: "wkehdck", emoji, "앞 🚗", 3)
-        check("웹 평소 추천(조합 끝 자음)", notify: web, prefix: "앞 ", typed: "wkehdc", word, "앞 자동차를", 6)
+        check("웹 평소 추천(조합 끝 자음)", notify: web, prefix: "앞 ", typed: "wkehdc", composingWord, "앞 자동차를", 6)
         check("17 선택 채움글", notify: web, prefix: "앞글씨 ", typed: "togodlstk", mutate: { $0.selectSilently(4..<8) }, .snippet(greet), "앞글씨 새해 복", 8)
         check("17 선택 이모지", notify: web, prefix: "앞글씨 ", typed: "wkehdck", mutate: { $0.selectSilently(4..<7) }, emoji, "앞글씨 🚗", 5)
         check("17 선택 추천", notify: web, prefix: "앞글씨 ", typed: "wkehdck", mutate: { $0.selectSilently(4..<7) }, word, "앞글씨 를", 5)

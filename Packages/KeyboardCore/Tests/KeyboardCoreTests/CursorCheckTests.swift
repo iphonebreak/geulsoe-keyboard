@@ -228,7 +228,7 @@ final class CheckRig {
     func perform(_ request: ReplacementRequest) {
         switch request {
         case .snippet(let suggestion): _ = controller.insertSnippet(suggestion)
-        case .word(let word): _ = controller.completeWord(word)
+        case .word(let word, let run): _ = controller.completeWord(word, expectingRun: run)
         case .latinWord(let word, let run): _ = controller.completeLatinWord(word, expectingRun: run)
         case .emoji(let source, let text): _ = controller.replaceCurrentWord(source, with: text)
         }
@@ -312,7 +312,7 @@ struct CursorCheckTests {
     func wordWithoutDeletionSkips() {
         let rig = CheckRig()
         rig.type("wkehdck")   // 자동차
-        #expect(rig.tap(.word("자동차를")) == .skipped)
+        #expect(rig.tap(.word("자동차를", typedRun: "자동차")) == .skipped)
         #expect(rig.host.moves.isEmpty)
         #expect(rig.host.text == "자동차를")
     }
@@ -321,7 +321,7 @@ struct CursorCheckTests {
     func wordWithComposingDeletionChecks() {
         let rig = CheckRig()
         rig.type("wkehdc")   // 자동ㅊ
-        #expect(rig.tap(.word("자동차를")) == .started)
+        #expect(rig.tap(.word("자동차를", typedRun: "자동ㅊ")) == .started)
         rig.settle()
         #expect(rig.host.text == "자동차를")
     }
@@ -373,7 +373,7 @@ struct CursorCheckTests {
         let rig = CheckRig()
         rig.type("wkehdck")
         rig.host.switchFieldSilently(text: "abc")
-        rig.tap(.word("자동차를"))
+        rig.tap(.word("자동차를", typedRun: "자동차"))
         #expect(rig.host.text == "abc를")
     }
 

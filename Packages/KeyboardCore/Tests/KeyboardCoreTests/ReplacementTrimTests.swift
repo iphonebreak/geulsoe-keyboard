@@ -67,21 +67,21 @@ struct ReplacementTrimTests {
         let document = CursorDocument()
         let controller = InputController(output: document)
         for key in "wkehdck" { controller.handle(.character(String(key))) }   // 자동차
-        #expect(controller.plannedDeletion(for: .word("자동차를")) == nil)
-        #expect(controller.plannedDeletion(for: .word("자전거")) == "동차")
+        #expect(controller.plannedDeletion(for: .word("자동차를", typedRun: "자동차")) == nil)
+        #expect(controller.plannedDeletion(for: .word("자전거", typedRun: "자동차")) == "동차")
         #expect(controller.plannedDeletion(for: .emoji(sourceWord: "자동차", text: "🚗 자동차")) == "자동차")
         #expect(controller.plannedDeletion(for: .snippet(SnippetSuggestion(trigger: "동차", title: "t", body: "b"))) == "동차")
         // 꼬리에 없는 단축어·선택 영역이 있으면 거절될 치환이라 nil
         #expect(controller.plannedDeletion(for: .snippet(SnippetSuggestion(trigger: "없음", title: "t", body: "b"))) == nil)
         document.hasSelectedText = true
-        #expect(controller.plannedDeletion(for: .word("자전거")) == nil)
+        #expect(controller.plannedDeletion(for: .word("자전거", typedRun: "자동차")) == nil)
     }
 
     @Test("조합 중인 끝 자음은 지울 글로 남는다")
     func plannedComposingDeletion() {
         let controller = InputController(output: CursorDocument())
         for key in "wkehdc" { controller.handle(.character(String(key))) }   // 자동ㅊ
-        #expect(controller.plannedDeletion(for: .word("자동차를")) == "ㅊ")
+        #expect(controller.plannedDeletion(for: .word("자동차를", typedRun: "자동ㅊ")) == "ㅊ")
     }
 
     @Test("추천단어 탭은 실제 출력에서 덧붙은 글자만 넣는다 — 앞 글을 깎지 않는다")
@@ -90,7 +90,7 @@ struct ReplacementTrimTests {
         let controller = InputController(output: document)
         for key in "wkehdck" { controller.handle(.character(String(key))) }   // 자동차
         let before = document.base.operations.count
-        #expect(controller.completeWord("자동차를"))
+        #expect(controller.completeWord("자동차를", expectingRun: "자동차"))
         #expect(Array(document.base.operations.dropFirst(before)) == [.insert("를")])
         #expect(document.base.text == "자동차를")
     }
@@ -164,7 +164,7 @@ struct ReplacementTrimTests {
                 let word = controller.currentWord
                 let candidate = random.int(below: 3) == 0 ? String(word.prefix(random.int(below: word.count + 1))) + "자전거"
                     : word + random.pick(suffixes)
-                if controller.completeWord(candidate) { replacements += 1 }
+                if controller.completeWord(candidate, expectingRun: word) { replacements += 1 }
             case ..<42:
                 if let run = controller.currentLatinWord {
                     let candidate = random.int(below: 2) == 0 ? run + "ing" : String(run.prefix(1)) + "xyz"

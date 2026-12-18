@@ -37,7 +37,8 @@ public enum ReplacementTrim {
 /// 이모지 칩과 이모지 고르는 판은 `emoji`다. 지우지 않는 넣기(붙여넣기·클립보드·이모지 판·채움글 훑어보기)는 여기 없다
 public enum ReplacementRequest: Equatable, Sendable {
     case snippet(SnippetSuggestion)
-    case word(String)
+    /// 한글 추천단어 — `typedRun`은 표시 때의 낱말(`WordSuggestionCandidate.hangulRun`). 지금 낱말과 다르면 거절될 치환이다
+    case word(String, typedRun: String)
     case latinWord(String, typedRun: String)
     case emoji(sourceWord: String, text: String)
 }
