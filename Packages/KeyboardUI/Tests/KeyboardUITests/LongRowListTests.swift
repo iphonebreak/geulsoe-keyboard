@@ -55,14 +55,6 @@ struct LongRowListTests {
         }
     }
 
-    @Test("자리를 재기 전의 첫 그림도 화면을 채운다", arguments: [CGFloat(320), 375, 626], [CGFloat(54), 129, 133, 320])
-    func firstDrawingFillsViewport(width: CGFloat, viewport: CGFloat) {
-        let pitch = KeyboardMetrics.listRowMinHeight(panelWidth: width) + LongRowWindow.spacing
-        let drawn = LongRowWindow.beforeMeasuring(viewportHeight: viewport)
-        #expect(drawn.lowerBound == 0)
-        #expect(drawn.upperBound >= Self.visibleRows(count: Self.manyRows, pitch: pitch, top: 0, viewport: viewport).upperBound)
-    }
-
     /// 한 픽셀이라도 화면에 걸친 줄 — 구간 식과 따로, 줄마다 자리를 따져 센다
     private static func visibleRows(count: Int, pitch: CGFloat, top: CGFloat, viewport: CGFloat) -> Range<Int> {
         let near = max(0, Int(top / pitch) - 3)..<min(count, Int((top + viewport) / pitch) + 3)
@@ -206,6 +198,42 @@ struct LongRowListTests {
             #expect(!visible.isEmpty && visible.allSatisfy { live.contains((2 + CGFloat($0) * pitch).rounded()) }, "\(y)")
         }
         #expect(most > 0 && most <= limit, "가장 많을 때 \(most)줄, 한도 \(limit)줄")
+    }
+
+    // MARK: 같은 배치
+
+    /// SE2(iOS 17.0.3)에서 스크롤 막대를 끌면 목록이 통째로 빈 장이 찍혔다(`docs/v1.6.0/release/verify-se2-v160-final.md` '새로 찾은 것' 1).
+    /// 막대 끌기는 한 장 사이에 수천 pt를 뛴다. 그릴 줄 범위를 상태에 담았다가 다음 갱신에서 그리면, 그 갱신이 늦은 장은 옛 범위의 줄만 있어 빈다.
+    /// 맥은 상태 변화까지 한 번의 배치 안에서 끝내 그림으로는 이 늦음이 안 보인다 — 그래서 범위를 배치가 준 자리에서 바로 계산하는지 소스로 본다
+    @Test("★ 그릴 줄 범위는 이번 배치의 자리에서 바로 정한다 — 상태에 담아 다음 갱신에서 그리지 않는다")
+    func drawsFromThisLayout() throws {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("../../Sources/KeyboardUI/LongRowList.swift").standardizedFileURL
+        // 주석은 빼고 본다
+        let code = try String(contentsOf: url, encoding: .utf8).split(separator: "\n")
+            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
+            .joined(separator: " ").split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        #expect(!code.contains("@State"))
+        #expect(!code.contains("onGeometryChange"))
+        #expect(code.contains("GeometryReader { content in let frame = content.frame(in: .scrollView) let drawn = LongRowWindow.range(count: count,"
+            + " contentHeight: content.size.height, scrolled: -frame.minY, viewportHeight: viewportHeight)"))
+        #expect(code.contains("ForEach(items[drawn], id: id)"))
+    }
+
+    @Test("한 번에 멀리 뛰어도 한 번 배치하면 보이는 줄이 모두 있다", arguments: Panel.allCases)
+    func farJumpInOneLayout(panel: Panel) throws {
+        let stage = try Stage(try Self.view(panel))
+        defer { stage.window.close() }
+        let pitch = (stage.contentHeight + 2) / CGFloat(Self.manyRows)
+        // 막대 끌기 — 한 장 사이에 여유(240pt)보다 훨씬 멀리
+        for y in [stage.bottom / 2, 600, stage.bottom, 0, stage.bottom * 0.3, stage.bottom * 0.31, 9_000] {
+            stage.list.contentView.scroll(to: NSPoint(x: 0, y: y))
+            stage.list.reflectScrolledClipView(stage.list.contentView)
+            stage.host.layout()
+            let live = stage.liveRowTops(rowHeight: pitch - 4)
+            let visible = Self.visibleRows(count: Self.manyRows, pitch: pitch, top: y, viewport: stage.viewport)
+            #expect(!visible.isEmpty && visible.allSatisfy { live.contains((2 + CGFloat($0) * pitch).rounded()) }, "\(y)")
+        }
     }
 
     /// 이 프로세스가 쓰는 물리 메모리(MB) — iOS가 키보드를 끝낼 때 보는 값과 같은 것
