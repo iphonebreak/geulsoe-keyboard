@@ -1068,8 +1068,8 @@ public final class InputController {
         commitComposition()  // 조합 확정 + 소스 리셋 — 문서 텍스트는 안 변한다
         let current = Self.trailingHangulRun(of: committedTail)
         guard !current.isEmpty, !word.isEmpty else { return false }
-        output.deleteBackward(current.count)
-        output.insertText(word)
+        // 겹치는 앞부분은 실제 출력이 남긴다(v1.6.0 `ReplacementTrim`) — 여기 상태 계산은 통째로 바꾼 것과 같다
+        output.replaceBackward(current, with: word)
         committedTail.removeLast(min(current.count, committedTail.count))
         appendToTail(word)
         onWordCommitted?(word)
@@ -1092,8 +1092,7 @@ public final class InputController {
         else { return false }
         lastSpaceTimestamp = nil
         commitComposition()   // 연타 상태를 끊는다 — 조합은 없다(위 가드)
-        output.deleteBackward(typedRun.count)
-        output.insertText(word)
+        output.replaceBackward(typedRun, with: word)   // 겹치는 앞부분은 실제 출력이 남긴다(v1.6.0)
         committedTail.removeLast(typedRun.count)
         appendToTail(word)
         suppressesNextWordCommit = true
@@ -1131,6 +1130,43 @@ public final class InputController {
         revisionAfterEmojiChip = documentRevision
         updateAutoCapitalization()
         return true
+    }
+
+    // MARK: - 칩 확인 (v1.6.0, PDR `stale-field-guard.md` 4-2절)
+
+    /// 지금 이 치환을 부르면 **문서에서 실제로 지울 글** — 커서로 확인할지 정하는 입력이다(`CursorCheckCoordinator.begin`).
+    /// 거절될 치환이거나(위 네 함수와 같은 가드) 지울 글이 없으면 nil. 추천단어·영어 추천은 겹치는 앞부분을 뺀 뒤의 글이다
+    /// (`ReplacementTrim` — 보통 빈 글이라 확인하지 않는다). 상태를 바꾸지 않는다. 글은 메모리에서 견주는 데만 쓴다(보안 규칙)
+    public func plannedDeletion(for request: ReplacementRequest) -> String? {
+        let deletion: String
+        switch request {
+        case .snippet(let suggestion):
+            guard !suggestion.trigger.isEmpty, textTail.hasSuffix(suggestion.trigger),
+                  ReplacementGate.allowsSnippetInsertion(isHeldAfterInsertion: holdsSnippetsAfterInsertion,
+                                                         hasSelectedText: output.hasSelectedText)
+            else { return nil }
+            deletion = suggestion.trigger
+        case .word(let word):
+            guard ReplacementGate.allowsReplacement(hasSelectedText: output.hasSelectedText) else { return nil }
+            // `completeWord`가 조합을 확정한 뒤 볼 꼬리와 같다(`appendToTail`의 48자 상한까지)
+            let tailAfterCommit = String((committedTail + automaton.composingText + hangulSource.pendingText).suffix(committedTailLimit))
+            let current = Self.trailingHangulRun(of: tailAfterCommit)
+            guard !current.isEmpty, !word.isEmpty else { return nil }
+            deletion = ReplacementTrim.plan(deleting: current, inserting: word).deletedSuffix
+        case .latinWord(let word, let typedRun):
+            guard !word.isEmpty, !typedRun.isEmpty, !isComposing, currentLatinWord == typedRun,
+                  committedTail.hasSuffix(typedRun),
+                  ReplacementGate.allowsReplacement(hasSelectedText: output.hasSelectedText)
+            else { return nil }
+            deletion = ReplacementTrim.plan(deleting: typedRun, inserting: word).deletedSuffix
+        case .emoji(let sourceWord, let text):
+            guard !sourceWord.isEmpty, !text.isEmpty, currentWord == sourceWord,
+                  revisionAfterEmojiChip != documentRevision,
+                  ReplacementGate.allowsReplacement(hasSelectedText: output.hasSelectedText)
+            else { return nil }
+            deletion = sourceWord
+        }
+        return deletion.isEmpty ? nil : deletion
     }
 
     /// 외부에서 온 텍스트(인증번호 붙여넣기 등)를 그대로 삽입한다.
@@ -1267,6 +1303,14 @@ private final class RevisionCountingOutput: TextOutput {
     func deleteBackward(_ count: Int) {
         if count > 0 { revision += 1 }
         base.deleteBackward(count)
+    }
+
+    /// 세는 법은 「지우기 한 번 + 넣기 한 번」 그대로다 — 실제 출력이 겹치는 앞부분을 남겨도 문서는 바뀌었고, 세는 값이 같아야
+    /// 이모지 칩 숨김(D17)·채움글 보류(K1)가 전과 같다
+    func replaceBackward(_ deleted: String, with inserted: String) {
+        if !deleted.isEmpty { revision += 1 }
+        if !inserted.isEmpty { revision += 1 }
+        base.replaceBackward(deleted, with: inserted)
     }
 
     var hasSelectedText: Bool { base.hasSelectedText }

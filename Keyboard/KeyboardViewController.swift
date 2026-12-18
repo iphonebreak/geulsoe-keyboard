@@ -223,6 +223,17 @@ final class KeyboardViewController: UIInputViewController {
     private static var lastUnfoldedScreen: KeypadScreen?
     /// 이번 등장에서 `viewWillAppear`가 왔는가 — 그 전의 레이아웃은 화면 크기가 틀리게 온다(펼친 듀오에서도 접은 화면 값, 실측 2026-12-18)
     private var hasBegunAppearing = false
+    /// 칩 확인(v1.6.0, PDR `docs/v1.6.0/design-reviews/stale-field-guard.md`) — 칩·줄이 지우기 전에 커서를 한 칸 갔다 오게 해
+    /// 지울 글이 정말 커서 앞에 있는지 본다. 판정은 KeyboardCore `CursorCheckCoordinator`, 여기는 커서 옮기기·알림 넘기기·시간 재기만
+    private lazy var cursorCheck: CursorCheckCoordinator = {
+        let coordinator = CursorCheckCoordinator(host: cursorCheckHost)
+        coordinator.replayKey = { [weak self] event, time in self?.replayQueuedKey(event, pressedAt: time) }
+        coordinator.onDeferredSettings = { [weak self] in self?.applySettingsLive() }
+        return coordinator
+    }()
+    private lazy var cursorCheckHost = ProxyCursorCheckHost(controller: self)
+    /// 확인 중에 줄 선 키를 처리하는 동안만 — 그 키를 **누른 시각**(연타·띄어쓰기 두 번 판정이 누른 때 기준이 되게)
+    private var replayedKeyTime: TimeInterval?
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -259,7 +270,9 @@ final class KeyboardViewController: UIInputViewController {
         let controller = InputController(
             output: ProxyTextOutput(controller: self),
             hangulSource: Self.makeHangulSource(for: settings),
-            startsInHangul: startLanguageRule.startLanguage == .hangul
+            startsInHangul: startLanguageRule.startLanguage == .hangul,
+            // 칩 확인 중에 줄 선 키는 누른 시각으로 처리한다 — 그 밖에는 지금 시각(기본값과 같다)
+            clock: { [weak self] in self?.replayedKeyTime ?? Date().timeIntervalSinceReferenceDate }
         )
         controller.doubleSpacePeriod = settings.doubleSpacePeriod
         // 「123」이 들어갈 자판(쿼티형/키패드형) — 컨트롤러는 들어갈 모드만 고른다(PDR number-symbol-keypad 4-2절)
@@ -422,6 +435,7 @@ final class KeyboardViewController: UIInputViewController {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         hasBegunAppearing = true   // 여기부터 화면 크기가 맞다 — 아래 높이·안전 여백·배경이 이 값을 본다
+        cursorCheck.resetForAppearance()   // 칩 확인 — 옮기기에 답을 준 적이 있는지는 뜰 때마다 새로 센다
         // 최초 등장·재등장 모두 화면을 붙이기 전에 설정과 입력란 상태를 준비한다.
         // 재사용 호스트는 viewWillDisappear에서 떼어 둔 채로 갱신해 중간 상태를 렌더하지 않는다.
         clearSystemContainerBackground()
@@ -526,6 +540,8 @@ final class KeyboardViewController: UIInputViewController {
         inputController?.holdsAutoCapitalization = fieldTraits.isWaiting
         refreshLayout()  // sync·칸 정보가 자동 대문자 시프트를 바꿨을 수 있다 (바뀐 경우만 통지)
         updateSuggestionBar()
+        // 칩 확인 중 칸이 바뀌어 붙들어 둔 키 — 새 칸 정보를 기다리는 중이 아니면 이제 처리한다(`FieldTraitsTracker`와 같은 때)
+        cursorCheck.fieldSettled(isWaitingForField: fieldTraits.isWaiting)
     }
 
     /// 새 칸이 끝내 안 오면 그만 기다린다. 기다리는 동안 한 번만 돈다(주기 확인 아님)
@@ -688,8 +704,10 @@ final class KeyboardViewController: UIInputViewController {
         liveSettingsReloadTask?.cancel()
         liveSettingsReloadTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(120))
-            guard !Task.isCancelled else { return }
-            self?.applySettingsLive()
+            guard !Task.isCancelled, let self else { return }
+            // 칩 확인 중이면 결론 뒤로 미룬다 — 자판이 바뀌면 조합이 끊긴다(4-4절)
+            guard !self.cursorCheck.deferSettingsIfChecking() else { return }
+            self.applySettingsLive()
         }
     }
 
@@ -749,6 +767,10 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        // 칩 확인 중이면 그 자리에서 끝낸다 — 앞 조합은 문서를 고치지 않고 놓아두고, 왼쪽만 보냈으면 오른쪽을 보내고, 칩은 버리고,
+        // 줄 선 키는 새 글자로 넣는다(4-4절). 내려가는 순간의 쓰기가 칸에 닿는지는 기기에서 볼 일이다
+        if cursorCheck.isChecking { inputController?.commitComposition() }
+        cursorCheck.keyboardWillHide()
         releaseHostForNextAppearance()      // 수정 C — stolen 재부착을 등장 밖으로 옮긴다
         // 클립보드 파생 값의 체류 최소화 — 다음 등장에서 프로브·패널 열기가 다시 채운다 (리뷰 반영)
         pasteSuggestion = nil
@@ -794,9 +816,18 @@ final class KeyboardViewController: UIInputViewController {
 
     override func textDidChange(_ textInput: UITextInput?) {
         super.textDidChange(textInput)
+        // 칩 확인 중이면 알림은 확인 장치에만 넘긴다 — 칸 정보·후보 갱신은 결론 뒤에 한 번 한다(우리가 옮긴 커서를
+        // '커서가 옮겨졌다'로 읽어 조합을 버리지 않게, 4-1절)
+        guard cursorCheck.textChanged() != .consumed else { return }
         // 커서 이동·필드 전환 — 조합 상태를 문서와 맞춘다. 호스트에 따라 우리 백스페이스의
         // 메아리로도 오므로 꼬리는 문서 문맥에서 다시 세운다 (버리면 "…3절" 재입력이 안 잡힌다)
         followField()
+    }
+
+    /// 칩 확인 중의 커서 옮기기 답이 이쪽으로만 오는 앱도 있을 수 있어 같은 확인 장치에 넘긴다. 확인 중이 아니면 하는 일이 없다(전과 같다)
+    override func selectionDidChange(_ textInput: UITextInput?) {
+        super.selectionDidChange(textInput)
+        if cursorCheck.textChanged() == .abandoned { followField() }
     }
 
     /// 커서 앞 문서 텍스트 — 꼬리 재구성용. secure 필드에서는 읽지 않는다 (추천·학습·기록
@@ -810,6 +841,16 @@ final class KeyboardViewController: UIInputViewController {
 
     private func handle(_ event: KeyEvent) {
         guard let inputController else { return }
+        // 칩 확인 중 — 한영·123은 확인을 끝낸 뒤 처리하고, 다른 키는 누른 시각과 함께 줄을 세워 결론 뒤에 처리한다(4-4절).
+        // 소리·진동·확대 미리보기는 누를 때 이미 났다 — 늦는 것은 글뿐이다
+        if cursorCheck.isBusy {
+            switch event {
+            case .toggleLanguage, .symbols, .symbolsAlternate:
+                cursorCheck.finishEarly()
+            default:
+                if cursorCheck.enqueue(event, at: Date().timeIntervalSinceReferenceDate) { return }
+            }
+        }
         let revision = inputController.documentRevision
         switch event {
         case .toggleLanguage, .symbols, .symbolsAlternate: dismissedLatinKey = nil   // B5 C4 — 모드 전환은 영어 ✕ 상태를 남기지 않는다
@@ -839,6 +880,40 @@ final class KeyboardViewController: UIInputViewController {
         DocumentIdentifier.read(from: textDocumentProxy, getter: #selector(getter: UITextDocumentProxy.documentIdentifier))
     }
 
+    // MARK: - 칩 확인 (v1.6.0, PDR `docs/v1.6.0/design-reviews/stale-field-guard.md`)
+
+    /// 확인하지 않고 지금처럼 하는 때 — 비밀번호 칸(앞 글을 읽지 않는다), VoiceOver·스위치 제어(커서가 움직이면 글자를 읽는다, 4-1절)
+    private var skipsCursorCheck: Bool {
+        isSecureField || UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning
+    }
+
+    /// 지우고 넣는 칩·줄 탭 — 지울 글이 있으면 커서로 확인한 뒤 `commit`을 부른다. 확인하지 않는 때는 바로 부른다(지금과 같다).
+    /// `commit`은 넣기 직전의 검사(꼬리 정합·채움글 보류·선택 영역·날짜 칩 낡음)를 **다시** 한다 — 확인하는 사이 바뀌었을 수 있다(6절).
+    /// 다르거나 바쁜 앱이 답하지 않으면 넣지 않고 진짜 값으로 꼬리를 다시 세운 뒤 후보를 다시 낸다(`followField`)
+    private func replaceAfterCursorCheck(_ request: ReplacementRequest, commit: @escaping () -> Void) {
+        let deletion = inputController?.plannedDeletion(for: request)
+        let start = cursorCheck.begin(deletion: deletion, skipsCheck: skipsCursorCheck) { [weak self] outcome in
+            switch outcome {
+            case .replace: commit()
+            case .refuse: self?.followField()
+            case .drop: break
+            }
+        }
+        if start == .skipped { commit() }
+    }
+
+    /// 칩 확인 장치가 보는 문서 번호 — 안전한 읽기 한 곳(`documentIdentifier`)을 그대로 넘긴다
+    fileprivate func cursorCheckDocumentIdentifier() -> UUID? {
+        documentIdentifier
+    }
+
+    /// 확인 중에 줄 선 키 — 누른 시각으로 처리한다
+    private func replayQueuedKey(_ event: KeyEvent, pressedAt time: TimeInterval) {
+        replayedKeyTime = time
+        defer { replayedKeyTime = nil }
+        handle(event)
+    }
+
     // MARK: - ⌫ 길게 누르기 단어 단계 (PDR `docs/v1.3.2/design-reviews/backspace-word-acceleration.md`)
 
     /// ⌫ 터치다운(동기) — 누름 세대와 문서 식별자를 둔다. 돌려주는 값 = 이 누름에서 단어 단계를 써도 되나:
@@ -858,9 +933,11 @@ final class KeyboardViewController: UIInputViewController {
     private func handleBackspaceTick(_ hold: UInt64, _ phase: BackspaceRepeatPhase) {
         guard let inputController, inputController.acceptsBackspaceTick(hold) else { return }
         guard phase != .character else {
-            handle(.backspace)
+            handle(.backspace)   // 칩 확인 중이면 줄에 선다
             return
         }
+        // 칩 확인 중의 닻·단어 박자는 이번 박자만 건너뛴다 — 다음 박자가 이어 간다(문서에 쓰지 않는다)
+        guard !cursorCheck.isBusy else { return }
         let revision = inputController.documentRevision
         _ = inputController.handleBackspaceRepeat(hold, phase: phase, documentIdentifier: documentIdentifier)
         guard inputController.documentRevision != revision else { return }
@@ -1317,6 +1394,7 @@ final class KeyboardViewController: UIInputViewController {
     /// 할 일은 `BibleSearchToolTap`이 가른다(2026-12-07 사장님 결정 — 도구가 늘 보인다, 2026-12-08 — 기능이 꺼져 있으면 꺼짐 판).
     /// 개수를 **조합 확정 앞**에서 읽는다 — 손가락이 본 것(배지냐 아이콘이냐)대로 움직이게.
     private func handleBibleBadgeTap() {
+        cursorCheck.finishEarly()   // 칩 확인 중이면 끝내고 판을 연다(v1.6.0, 4-4절)
         playToolbarHaptic()
         let action = BibleSearchToolTap.action(isPanelOpen: viewState?.showsBibleSearchPanel == true,
                                                isFeatureOn: settings.isBibleSearchFeatureOn,
@@ -1393,8 +1471,9 @@ final class KeyboardViewController: UIInputViewController {
     /// 구절 탭 — **기존 채움글 삽입 경로**를 그대로 탄다.
     /// 꼬리 정합 검사(QA BLOCK-2)·이중 탭 방어·학습 차단이 전부 딸려 온다.
     private func handleBibleRowTap(_ row: BibleSearchRow) {
+        guard !cursorCheck.isBusy else { return }   // 칩 확인 중의 누름은 받지 않는다(v1.6.0)
         playToolbarHaptic()
-        guard let inputController, let result = bibleSearchResult else { return }
+        guard inputController != nil, let result = bibleSearchResult else { return }
         let match = row.match
         guard let body = bibleRepository.text(
             book: match.book, chapter: match.chapter, verse: match.verse
@@ -1410,18 +1489,21 @@ final class KeyboardViewController: UIInputViewController {
             body: body,
             prefix: settings.bibleSnippetPrefixEnabled ? "[\(reference)] " : nil
         )
-        let revision = inputController.documentRevision
-        let inserted = inputController.insertSnippet(suggestion)
         closeBibleSearchPanel()
-        // 거절(꼬리 어긋남·K1 보류·K4 선택 영역) — 문서는 그대로, 패널만 닫고 후보를 다시 낸다(사용자 편집이 아니다)
-        guard inserted else {
-            updateSuggestionBar()
-            return
+        // 칩 확인(v1.6.0) — 찾은 말부터 커서까지를 지우므로 커서로 확인한 뒤 넣는다
+        replaceAfterCursorCheck(.snippet(suggestion)) { [weak self] in
+            guard let self, let inputController = self.inputController else { return }
+            let revision = inputController.documentRevision
+            // 거절(꼬리 어긋남·K1 보류·K4 선택 영역) — 문서는 그대로, 후보를 다시 낸다(사용자 편집이 아니다)
+            guard inputController.insertSnippet(suggestion) else {
+                self.updateSuggestionBar()
+                return
+            }
+            self.refreshLayout()
+            self.suppressesWordSuggestionsAfterCursorMove = false
+            self.releaseEmojiChipSuppressionIfDocumentChanged(since: revision)
+            self.updateSuggestionBar(userEdited: true)
         }
-        refreshLayout()
-        suppressesWordSuggestionsAfterCursorMove = false
-        releaseEmojiChipSuppressionIfDocumentChanged(since: revision)
-        updateSuggestionBar(userEdited: true)
     }
 
 
@@ -1497,7 +1579,8 @@ final class KeyboardViewController: UIInputViewController {
     /// 여기서 상태를 먼저 비워 2회차를 걸러 내고, `InputController`가 꼬리 정합까지 다시 검사한다
     /// (2중 방어 — QA BLOCK-2). 삽입에 실패하면 문서를 건드리지 않고 후보만 갱신한다.
     private func handleSnippetTap(_ suggestion: SnippetSuggestion) {
-        guard let viewState, viewState.snippetSuggestion == suggestion else { return }
+        // 칩 확인 중의 누름은 받지 않는다(v1.6.0) — 첫 누름의 결론이 나면 후보가 다시 선다
+        guard !cursorCheck.isBusy, let viewState, viewState.snippetSuggestion == suggestion else { return }
         viewState.snippetSuggestion = nil  // 애니메이션 중 재탭 차단
         // U7 — 후보 패널이 열린 채 칩을 짧게 탭하면 첫 후보(= 칩)를 넣고 패널을 닫는다. 날짜 칩이 낡아 넣지 않을 때도
         // 목록이 같은 낡은 값이므로 함께 닫는다
@@ -1510,6 +1593,16 @@ final class KeyboardViewController: UIInputViewController {
             return
         }
         playToolbarHaptic()
+        // 칩 확인(v1.6.0) — 단축어를 통째로 지우므로 커서로 확인한 뒤 넣는다
+        replaceAfterCursorCheck(.snippet(suggestion)) { [weak self] in self?.insertSnippetChip(suggestion) }
+    }
+
+    /// 칩 확인 뒤 넣기 — 기다리는 사이 분이 바뀌었을 수 있어 날짜·시간 칩은 넣기 직전에 낡았는지 다시 본다(6절)
+    private func insertSnippetChip(_ suggestion: SnippetSuggestion) {
+        if suggestion.isStale(at: Date(), calendar: dateSnippetCalendar) {
+            updateSuggestionBar()
+            return
+        }
         let revision = inputController?.documentRevision
         // 거절(꼬리 어긋남·K1 삽입 뒤 보류·K4 선택 영역) — 문서는 그대로다. 사용자 편집이 아니므로 억제·숨김을 풀지 않고 후보만 다시 낸다
         //   (후보 행 탭과 같은 처리). 예전에는 거절돼도 `finishSnippetInsertion`(사용자 편집 취급)을 탔다
@@ -1588,8 +1681,8 @@ final class KeyboardViewController: UIInputViewController {
     /// 후보 행 탭 — **기존 채움글 삽입 경로**(`insertSnippet`) 그대로. 가드는 패널 상태(열림 + 패널 trigger + 지금 목록 + 꼬리 정합) —
     /// 둘째 이후 행은 칩과 같은 값이 아니라서 칩 탭의 동일성 가드를 쓸 수 없다. 더블탭 둘째 탭은 첫 탭이 패널을 닫아 걸린다(AC-41).
     private func handleSnippetCandidateTap(_ candidate: SnippetCandidate) {
-        // 닫힌 패널에 늦게 온 탭(더블탭 둘째 탭) — 아무것도 하지 않는다
-        guard let viewState, let inputController, viewState.showsSnippetCandidatesPanel else { return }
+        // 닫힌 패널에 늦게 온 탭(더블탭 둘째 탭)·칩 확인 중의 누름 — 아무것도 하지 않는다
+        guard !cursorCheck.isBusy, let viewState, let inputController, viewState.showsSnippetCandidatesPanel else { return }
         guard SnippetCandidateGate.acceptsRowTap(
             candidate, panelTrigger: snippetCandidatesPanelTrigger,
             panelCandidates: viewState.snippetCandidates, tail: inputController.textTail
@@ -1607,15 +1700,9 @@ final class KeyboardViewController: UIInputViewController {
             return
         }
         playToolbarHaptic()
-        let revision = inputController.documentRevision
-        let inserted = inputController.insertSnippet(suggestion)
         closeSnippetCandidatesPanel()
-        // 꼬리 정합 실패(AC-41) — 문서는 그대로다. 패널만 닫고 후보를 다시 낸다(사용자 편집이 아니므로 억제·숨김을 풀지 않는다)
-        guard inserted else {
-            updateSuggestionBar()
-            return
-        }
-        finishSnippetInsertion(since: revision)
+        // 칩 확인(v1.6.0) — 칩과 같다. 꼬리 정합 실패(AC-41)면 문서는 그대로 두고 후보를 다시 낸다(사용자 편집이 아니므로 억제·숨김을 풀지 않는다)
+        replaceAfterCursorCheck(.snippet(suggestion)) { [weak self] in self?.insertSnippetChip(suggestion) }
     }
 
     // MARK: - 채움글 찾기 (v1.6.0 — PDR snippet-search-tool)
@@ -1668,18 +1755,26 @@ final class KeyboardViewController: UIInputViewController {
 
     /// 줄 탭 — 두 번 누르면 첫 탭이 판을 닫아 둘째는 `.none`이다. 거절(꼬리 어긋남 등)이면 문서는 그대로 두고 판만 닫는다
     private func handleSnippetSearchRowTap(_ id: SnippetSearchItemID) {
-        guard let viewState, let inputController else { return }
+        guard !cursorCheck.isBusy, let viewState, inputController != nil else { return }   // 칩 확인 중의 누름은 받지 않는다
         let insertion = SnippetSearchGate.rowTap(id, panel: viewState.snippetSearchPanel)
         guard insertion != .none else { return }
         playToolbarHaptic()
-        let revision = inputController.documentRevision
-        let inserted = inputController.insertSearched(insertion)
         closeSnippetSearchPanel()
-        guard inserted else {
-            updateSuggestionBar()
-            return
+        let commit: () -> Void = { [weak self] in
+            guard let self, let inputController = self.inputController else { return }
+            let revision = inputController.documentRevision
+            guard inputController.insertSearched(insertion) else {
+                self.updateSuggestionBar()
+                return
+            }
+            self.finishSnippetInsertion(since: revision)
         }
-        finishSnippetInsertion(since: revision)
+        // 칩 확인(v1.6.0) — 찾은 말이 있는 줄만(찾은 말부터 커서까지 지운다). 훑어보기 줄은 지우지 않아 바로 넣는다
+        if case .replace(let suggestion) = insertion {
+            replaceAfterCursorCheck(.snippet(suggestion), commit: commit)
+        } else {
+            commit()
+        }
     }
 
     private func handleSnippetSearchSelect(_ scope: SnippetSearchScope) {
@@ -1711,6 +1806,8 @@ final class KeyboardViewController: UIInputViewController {
     /// 무장 순간·VoiceOver 「다른 이모지 고르기」 — 묶음을 **한 번** 조회해 자판 자리에 연다. 툴바(칩)는 그대로 둬 진행 중인 누름이 이어진다.
     /// VoiceOver 동작은 무장을 거치지 않으므로 같은 판정을 **다시** 본다
     private func openEmojiAlternativesPanel(pressed: WordSuggestionCandidate) {
+        // 칩 확인 중이면 판을 열기 전에 끝낸다(v1.6.0, 4-4절 '판 열기') — 결론이 문서를 바꿨으면 아래 판정이 새 칩으로 다시 본다
+        cursorCheck.finishEarly()
         guard let viewState, let inputController, !isSecureField,
               EmojiAlternativesGate.canArm(
                 pressed: pressed, current: viewState.wordSuggestions, currentWord: inputController.currentWord),
@@ -1742,7 +1839,7 @@ final class KeyboardViewController: UIInputViewController {
     /// 칸 탭 — 칩 탭과 같은 경로(`replaceCurrentWord`, 학습 안 함, 넣은 뒤 이모지 칩 숨김). 누른 칩 모양대로 넣는다(결정 3).
     /// 더블탭 둘째 탭은 첫 탭이 패널을 닫아 걸린다. 꼬리가 어긋났으면 문서는 그대로 두고 패널만 닫는다
     private func handleEmojiAlternativeTap(_ emoji: String) {
-        guard let viewState, let inputController, let panel = viewState.emojiAlternatives else { return }
+        guard !cursorCheck.isBusy, let viewState, let inputController, let panel = viewState.emojiAlternatives else { return }
         closeEmojiAlternativesPanel()
         guard EmojiAlternativesGate.acceptsCellTap(emoji, panel: panel, currentWord: inputController.currentWord) else {
             updateSuggestionBar()
@@ -1750,7 +1847,16 @@ final class KeyboardViewController: UIInputViewController {
         }
         playToolbarHaptic()
         let chosen = panel.candidate(for: emoji)
-        guard inputController.replaceCurrentWord(chosen.sourceWord, with: chosen.insertionText) else {
+        // 칩 확인(v1.6.0) — 낱말을 통째로 지우므로 커서로 확인한 뒤 바꾼다
+        replaceAfterCursorCheck(.emoji(sourceWord: chosen.sourceWord, text: chosen.insertionText)) { [weak self] in
+            self?.replaceWordWithEmoji(chosen, emoji: emoji)
+        }
+    }
+
+    /// 이모지 칩·고르는 판의 넣기 — 확인 뒤에 부른다. 꼬리가 어긋났으면 문서는 그대로 두고 후보만 다시 낸다
+    private func replaceWordWithEmoji(_ candidate: WordSuggestionCandidate, emoji: String) {
+        guard let inputController,
+              inputController.replaceCurrentWord(candidate.sourceWord, with: candidate.insertionText) else {
             updateSuggestionBar()
             return
         }
@@ -1892,7 +1998,8 @@ final class KeyboardViewController: UIInputViewController {
     /// **익스텐션 프로세스는 앱을 옮겨도 죽지 않는다**(실측 2026-09-15: 홈 제스처 전후 pid 동일,
     /// VC만 재생성). 사용자에게는 누른 적 없는데 안 뜬다로만 보인다(붙여넣기가 없으니 흔적도 없다).
     private func handlePasteboardCodeTap() {
-        guard let paste = pasteSuggestion, viewState?.pasteSuggestion == paste else { return }
+        // 칩 확인 중에는 문서에 쓰는 누름을 받지 않는다(v1.6.0 — 커서가 한 칸 왼쪽에 있을 수 있다)
+        guard !cursorCheck.isBusy, let paste = pasteSuggestion, viewState?.pasteSuggestion == paste else { return }
         playToolbarHaptic()
         Self.pasteboardConsumption = probedPasteboardConsumption
         let revision = inputController?.documentRevision
@@ -1911,44 +2018,59 @@ final class KeyboardViewController: UIInputViewController {
     /// 미뤄 도착하고, 그 사이 첫 탭이 칩을 숨겼으면 두 번째 탭은 버린다). 둘째 층은 `replaceCurrentWord`의 꼬리
     /// 정합 검사다. 탭한 뒤에는 문서 글자가 바뀐 입력이 올 때까지 이모지 칩을 전부 숨긴다(Q10·D17 — 단어 칸은 원래 개수, D3).
     private func handleWordTap(_ candidate: WordSuggestionCandidate) {
+        // 칩 확인 중의 누름은 받지 않는다(v1.6.0) — 첫 누름의 결론이 나면 후보가 다시 선다
+        guard !cursorCheck.isBusy else { return }
         if let typedRun = candidate.typedRun {
             // B5 C5·C6 — 지금 떠 있는 칩 ∧ 게이트 재판정 ∧ 꼬리 run == 표시 당시 run일 때만. 아니면 문서를 건드리지 않고 후보만 다시.
             // 학습하지 않는다(C2 — `completeLatinWord`는 학습 콜백을 부르지 않는다)
-            guard let inputController, viewState?.wordSuggestions.contains(candidate) == true,
+            guard inputController != nil, viewState?.wordSuggestions.contains(candidate) == true,
                   englishSuggestionsAllowedNow(secure: isSecureField)
             else {
                 updateSuggestionBar()
                 return
             }
-            let revision = inputController.documentRevision
-            guard inputController.completeLatinWord(candidate.insertionText, expectingRun: typedRun) else {
-                updateSuggestionBar()
-                return
+            // 칩 확인(v1.6.0) — 겹친 앞부분을 뺀 뒤에도 지울 글자가 남을 때만 확인한다(보통 없다)
+            replaceAfterCursorCheck(.latinWord(candidate.insertionText, typedRun: typedRun)) { [weak self] in
+                guard let self, let inputController = self.inputController else { return }
+                let revision = inputController.documentRevision
+                guard inputController.completeLatinWord(candidate.insertionText, expectingRun: typedRun) else {
+                    self.updateSuggestionBar()
+                    return
+                }
+                self.playToolbarHaptic()
+                self.releaseEmojiChipSuppressionIfDocumentChanged(since: revision)
+                self.finishWordTap()
             }
-            playToolbarHaptic()
-            releaseEmojiChipSuppressionIfDocumentChanged(since: revision)
-        } else if let emoji = candidate.emoji {
-            guard let inputController, viewState?.wordSuggestions.contains(candidate) == true else { return }
+        } else if candidate.emoji != nil {
+            guard inputController != nil, viewState?.wordSuggestions.contains(candidate) == true,
+                  let emoji = candidate.emoji else { return }
             playToolbarHaptic()
             // v1.5.0 — 고르는 패널이 열린 채 칩을 짧게 탭하면 칩의 이모지를 넣고 패널을 닫는다(채움글 칩 U7과 같다)
             closeEmojiAlternativesPanel()
-            // 꼬리가 어긋났으면(호스트가 문서를 바꿈) 문서를 건드리지 않고 후보만 다시 낸다 — 채움글 칩과 같다
-            guard inputController.replaceCurrentWord(candidate.sourceWord, with: candidate.insertionText) else {
-                updateSuggestionBar()
-                return
+            // 칩 확인(v1.6.0) — 낱말을 통째로 지우므로 커서로 확인한 뒤 바꾼다. 꼬리가 어긋났으면(호스트가 문서를 바꿈)
+            // 문서를 건드리지 않고 후보만 다시 낸다 — 채움글 칩과 같다
+            replaceAfterCursorCheck(.emoji(sourceWord: candidate.sourceWord, text: candidate.insertionText)) { [weak self] in
+                self?.replaceWordWithEmoji(candidate, emoji: emoji)
             }
-            recordRecentEmoji(emoji)
-            Self.emojiChipState.emojiChipTapped()
         } else {
             playToolbarHaptic()
-            let revision = inputController?.documentRevision
-            // K4 — 선택 영역이 있으면 거절된다(문서 무변경). 이모지 칩과 같이 후보만 다시 낸다
-            guard inputController?.completeWord(candidate.insertionText) == true else {
-                updateSuggestionBar()
-                return
+            // 칩 확인(v1.6.0) — 겹친 앞부분을 뺀 뒤에도 지울 글자가 남을 때만 확인한다(조합 중이면 한 글자가 남을 수 있다)
+            replaceAfterCursorCheck(.word(candidate.insertionText)) { [weak self] in
+                guard let self else { return }
+                let revision = self.inputController?.documentRevision
+                // K4 — 선택 영역이 있으면 거절된다(문서 무변경). 이모지 칩과 같이 후보만 다시 낸다
+                guard self.inputController?.completeWord(candidate.insertionText) == true else {
+                    self.updateSuggestionBar()
+                    return
+                }
+                self.releaseEmojiChipSuppressionIfDocumentChanged(since: revision)
+                self.finishWordTap()
             }
-            releaseEmojiChipSuppressionIfDocumentChanged(since: revision)
         }
+    }
+
+    /// 추천단어·영어 추천을 넣은 뒤 — 자동 대문자, 추천 재개, 후보 갱신
+    private func finishWordTap() {
         refreshLayout()
         suppressesWordSuggestionsAfterCursorMove = false
         updateSuggestionBar(userEdited: true)
@@ -1990,6 +2112,9 @@ final class KeyboardViewController: UIInputViewController {
         // ★ `.bibleSearch`는 여기로 오지 않는다 — 도구 행에서도 **배지 뷰**로 그려지고
         //   탭은 `handleBibleBadgeTap()`으로 간다(오른쪽 끝 고정일 때와 같은 경로).
         //   두 자리가 같은 뷰·같은 동작을 쓰는 것이 이 설계의 요점이다.
+        // 칩 확인 중이면 시간이 지난 것처럼 끝내고 줄 선 키를 처리한 뒤 도구를 쓴다(v1.6.0, 4-4절).
+        // 키보드 내리기는 내려가는 길(`viewWillDisappear`)이 칩을 버리고 끝낸다
+        if tool != .dismiss { cursorCheck.finishEarly() }
         playToolbarHaptic()
         switch tool {
         case .dismiss:
@@ -2044,6 +2169,8 @@ final class KeyboardViewController: UIInputViewController {
 
     /// - Parameter haptic: 툴바 ◀▶는 탭마다 진동, 스페이스 트랙패드 드래그는 연속 호출이라 없음
     private func handleCursorMove(_ offset: Int, haptic: Bool = true) {
+        // 칩 확인 중이면 시간이 지난 것처럼 끝내고(오른쪽 옮기기까지 보낸 뒤) 옮긴다(v1.6.0, 4-4절)
+        cursorCheck.finishEarly()
         if haptic { playToolbarHaptic() }
         textDocumentProxy.adjustTextPosition(byCharacterOffset: offset)
         // 커서가 움직였다 — 조합·꼬리를 버린다. 이동 직후의 문서 문맥은 아직 이전 위치일 수
@@ -2063,6 +2190,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func handleEmojiTap(_ emoji: String) {
+        guard !cursorCheck.isBusy else { return }   // 칩 확인 중에는 문서에 쓰는 누름을 받지 않는다(v1.6.0)
         playToolbarHaptic()
         let revision = inputController?.documentRevision
         inputController?.insertProvidedText(emoji)
@@ -2166,6 +2294,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func handleClipboardEntryTap(_ text: String) {
+        guard !cursorCheck.isBusy else { return }   // 칩 확인 중에는 문서에 쓰는 누름을 받지 않는다(v1.6.0)
         playToolbarHaptic()
         let revision = inputController?.documentRevision
         inputController?.insertProvidedText(text)
@@ -3220,6 +3349,45 @@ private final class ProxyTextOutput: TextOutput {
     var documentContextBeforeInput: String? {
         guard let controller, !controller.isSecureField else { return nil }
         return controller.textDocumentProxy.documentContextBeforeInput
+    }
+
+    /// 겹치는 앞부분은 남기고 다른 뒷부분만 지우고 넣는다(v1.6.0 — 계산은 KeyboardCore `ReplacementTrim`). 두 글은 메모리에서 견주기만 한다
+    func replaceBackward(_ deleted: String, with inserted: String) {
+        let plan = ReplacementTrim.plan(deleting: deleted, inserting: inserted)
+        deleteBackward(plan.deleteCount)
+        if !plan.insertion.isEmpty { insertText(plan.insertion) }
+    }
+}
+
+/// 칩 확인의 키보드 쪽 — 커서 옮기기, 커서 주변 글 읽기, 시간 재기만 한다(판정은 KeyboardCore `CursorCheckCoordinator`).
+/// 읽은 글은 확인 장치가 메모리에서 견주기만 한다 — 로그·파일·네트워크로 내보내지 않는다(보안 규칙). 비밀번호 칸은 읽지 않는다
+@MainActor
+private final class ProxyCursorCheckHost: CursorCheckHost {
+    private weak var controller: KeyboardViewController?
+
+    init(controller: KeyboardViewController) {
+        self.controller = controller
+    }
+
+    func moveCursor(by offset: Int) {
+        controller?.textDocumentProxy.adjustTextPosition(byCharacterOffset: offset)
+    }
+
+    func readCursorContext() -> CursorContext? {
+        guard let controller, !controller.isSecureField else { return nil }
+        let proxy = controller.textDocumentProxy
+        return CursorContext(before: proxy.documentContextBeforeInput ?? "", after: proxy.documentContextAfterInput ?? "",
+                             hasSelection: proxy.selectedText?.isEmpty == false)
+    }
+
+    /// 프록시에서 바로 읽지 않는다 — 비어 있으면 키보드가 죽는다(VC의 `documentIdentifier`)
+    var currentDocumentIdentifier: UUID? { controller?.cursorCheckDocumentIdentifier() }
+
+    func schedule(after delay: Duration, _ action: @escaping @MainActor () -> Void) {
+        Task { @MainActor in
+            try? await Task.sleep(for: delay)
+            action()
+        }
     }
 }
 

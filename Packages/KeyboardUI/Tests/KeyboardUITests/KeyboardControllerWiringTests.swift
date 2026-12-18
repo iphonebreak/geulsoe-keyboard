@@ -147,14 +147,33 @@ struct KeyboardControllerWiringTests {
         #expect(code.components(separatedBy: ".documentIdentifier").count == 2)
         #expect(code.contains("inputController.beginBackspaceHold(hold, documentIdentifier: documentIdentifier)"))
         #expect(code.contains("inputController.handleBackspaceRepeat(hold, phase: phase, documentIdentifier: documentIdentifier)"))
+        // 칩 확인(v1.6.0)도 같은 한 곳을 지난다
+        #expect(try Self.block("fileprivate func cursorCheckDocumentIdentifier() -> UUID? {") == " documentIdentifier ")
+    }
+
+    @Test("★ 칩 확인을 일찍 끝내는 자리 — 판 열기, 커서 도구, 도구, 구절 배지, 한영과 123. 빠지면 확인 중에 연 판의 칸 누름이 무시되거나 커서가 확인과 엇갈린다")
+    func cursorCheckFinishesEarly() throws {
+        // 이모지 칩을 길게 눌러 여는 고르는 판 — 판정보다 먼저 끝내야 결론이 바꾼 문서로 다시 본다(4-4절 '판 열기')
+        #expect(try Self.block("private func openEmojiAlternativesPanel(pressed: WordSuggestionCandidate) {")
+            .hasPrefix(" cursorCheck.finishEarly() guard let viewState"))
+        #expect(try Self.block("private func handleCursorMove(_ offset: Int, haptic: Bool = true) {")
+            .hasPrefix(" cursorCheck.finishEarly() "))
+        #expect(try Self.block("private func handleBibleBadgeTap() {").hasPrefix(" cursorCheck.finishEarly() "))
+        #expect(try Self.block("private func handleToolTap(_ tool: ToolbarTool) {")
+            .hasPrefix(" if tool != .dismiss { cursorCheck.finishEarly() } "))
+        #expect(try Self.block("private func handle(_ event: KeyEvent) {")
+            .contains("case .toggleLanguage, .symbols, .symbolsAlternate: cursorCheck.finishEarly()"))
     }
 
     @Test("★ 칸을 옮길 때의 차례 — 읽고, 문서와 맞추고, 새 칸의 규칙을 건 뒤에 자동 대문자를 푼다. 어긋나면 이메일 칸으로 들어갈 때 대문자 자판이 스친다")
     func fieldTraitsOrder() throws {
-        #expect(try Self.block("override func textDidChange(_ textInput: UITextInput?) {") == " super.textDidChange(textInput) followField() ")
+        // 칩 확인 중(v1.6.0)의 알림은 확인 장치만 받는다 — 그 밖에는 전과 같이 칸을 따라간다
+        #expect(try Self.block("override func textDidChange(_ textInput: UITextInput?) {")
+            == " super.textDidChange(textInput) guard cursorCheck.textChanged() != .consumed else { return } followField() ")
         #expect(try Self.block("private func followField() {")
             == " readFieldTraits(isAppearing: false) inputController?.syncWithDocument(documentTail: documentTailForSync)"
-            + " applyFieldTraits(force: false) inputController?.holdsAutoCapitalization = fieldTraits.isWaiting refreshLayout() updateSuggestionBar() ")
+            + " applyFieldTraits(force: false) inputController?.holdsAutoCapitalization = fieldTraits.isWaiting refreshLayout() updateSuggestionBar()"
+            + " cursorCheck.fieldSettled(isWaitingForField: fieldTraits.isWaiting) ")
         // 새로 뜰 때는 기다리지 않는다 — 문서를 읽기 전에 부른다
         #expect(try Self.block("override func viewWillAppear(_ animated: Bool) {")
             .contains("readFieldTraits(isAppearing: true) inputController?.syncWithDocument(documentTail: documentTailForSync)"))
