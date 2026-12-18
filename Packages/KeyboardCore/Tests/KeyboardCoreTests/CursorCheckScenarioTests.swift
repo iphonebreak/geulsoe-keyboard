@@ -248,6 +248,17 @@ struct CursorCheckScenarioTests {
         #expect(host.text == "앞 새해 🍀", "\(host.text)")
     }
 
+    @Test("27.1 글 끝 — 다른 값이 시간 제한 10ms 전에 와 굳히기 전에 시간이 다 되면, 그 값으로 '다르다'를 정하고 넣지 않는다")
+    func lateDifferenceAtTimeout() {
+        let host = ScenarioHost(); host.notify = .single(ms(290))
+        let rig = ScenarioRig(host: host, fixed: true)
+        rig.type("togodlstk")
+        host.switchSilently("abcdef", cursor: 6)
+        rig.tap(.snippet(greet))        // 290ms에 다른 값, 300ms에 시간 제한 — 310ms 굳히기보다 먼저 울린다
+        rig.settle()
+        #expect(host.text == "abcdef" && host.cursor == 6, "새 칸 글: \(host.text) 커서 \(host.cursor) 결론: \(rig.outcomes)")
+    }
+
     @Test("27.1 — '다르다'를 굳히는 20ms 사이에 한영·커서 도구가 와도 받은 다른 값으로 넣지 않는다")
     func interruptDuringQuietWindow() {
         let host = ScenarioHost(); host.notify = .single(ms(30))
