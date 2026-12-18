@@ -10,7 +10,7 @@ struct KeyTouchHandlers {
     var moved: @MainActor (CGFloat) -> Void = { _ in }
     /// 손 뗌 — `handledBySystem`이 참이면 이 누름은 시스템 키보드 목록이 판정했다(짧은 탭의 한영은 VC가 낸다). 키 이벤트를 내지 않는다
     var ended: @MainActor (_ handledBySystem: Bool) -> Void = { _ in }
-    /// 시스템 취소·다른 인식기에 밀림 — 입력 없이 버린다
+    /// 시스템 취소·창에 붙은 인식기에 밀림 — 입력 없이 버린다
     var lost: @MainActor () -> Void = {}
     /// 시스템 키보드 목록 통로(한영 키, `InputModeListHandler`) — 닿을 때 `claimPress()`로 이 누름을 넘길지 정하고,
     /// 넘기면 **그 누름이 끝날 때까지** 그 통로로 모든 단계(시작·움직임·끝·취소)를 넘긴다. nil이면 넘기지 않는다
@@ -25,10 +25,13 @@ struct KeyTouchHandlers {
 /// UIKit 인식기는 판정기와 **같은 때** 터치를 받으므로, 인식(recognize)하지 않고 `touchesBegan`에서 곧바로 알리면 기다림이 없다.
 ///
 /// - 인식기는 **끝까지 인식하지 않는다**(`.possible` → 끝나면 `.failed`) — 다른 인식기·시스템 제스처를 막지도 늦추지도 않는다.
-///   **전제: 키의 조상에 다른 제스처가 없다**(2026-11-11 기준). 누름 내내 `.possible`이므로, 이 인식기의 실패를 기다리는 인식기
-///   (예: 자판 전체에 쓸기 제스처)를 나중에 붙이면 그것은 손을 뗄 때까지 늦춰진다
+///   누름 내내 `.possible`이므로, 이 인식기의 실패를 기다리는 인식기(예: 자판 전체에 쓸기 제스처)를 나중에 붙이면 그것은 손을 뗄 때까지 늦춰진다
+/// - **키의 조상(SwiftUI 호스트 뷰)에는 SwiftUI가 붙인 인식기가 늘 있다** — 칩·추천단어·도구 버튼의 제스처가 그것으로 돈다
+///   (2026-11-11의 「키의 조상에 다른 제스처가 없다」는 이것을 세지 않은 전제였다). 키 위에서는 시작하지 않지만, 다른 손가락으로
+///   칩을 누르면 인식해 이 인식기를 밀어냈고 글자가 사라졌다(v1.6.0 조사). **이제 창이 아닌 뷰에 붙은 인식기에는 밀리지 않는다**
+///   (`canBePrevented(by:)` → `KeyTouchPrevention`) — 창에 붙은 시스템 인식기에는 지금처럼 밀려 터치 잃음이다
 /// - iOS 경로는 `swift test`(macOS)가 **컴파일하지 않는다** — 이 파일을 고치면 `/keyboard-check`의 `xcodebuild build`까지 돌린다
-/// - 시스템 취소(`touchesCancelled`)와 다른 인식기에 밀린 초기화(`reset`)는 **터치 잃음**이다 — 1.3.1 `isTouching` 정리와 같은 뜻
+/// - 시스템 취소(`touchesCancelled`)와 창에 붙은 인식기에 밀린 초기화(`reset`)는 **터치 잃음**이다 — 1.3.1 `isTouching` 정리와 같은 뜻
 /// - 판정(어느 터치·무엇을 알릴지)은 `KeyTouchTracker`(시험 고정), 이 파일은 UIKit 배선만
 /// - **항상 붙어 있는 overlay 하나**다 — 누르는 도중 뷰 구조가 바뀌지 않는다(키캡 원칙). 알림 클로저만 갱신마다 바꿔 끼운다
 struct KeyTouchSurface: UIViewRepresentable {
@@ -87,6 +90,11 @@ final class KeyTouchRecognizer: UIGestureRecognizer {
         delaysTouchesEnded = false
     }
 
+    /// 창이 아닌 뷰(SwiftUI 호스트의 칩·버튼 인식기)가 인식해도 이 누름을 버리지 않는다 — 판정은 `KeyTouchPrevention`(시험 고정)
+    override func canBePrevented(by preventingGestureRecognizer: UIGestureRecognizer) -> Bool {
+        KeyTouchPrevention.canBePrevented(byRecognizerOn: KeyTouchPrevention.Host(preventingGestureRecognizer.view))
+    }
+
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
         for touch in touches {
             if let note = tracker.began(ObjectIdentifier(touch), x: touch.location(in: nil).x) {
@@ -130,7 +138,7 @@ final class KeyTouchRecognizer: UIGestureRecognizer {
         systemPress.forward(owner, event)
     }
 
-    /// 손 뗌·취소 뒤(이미 추적 끝 — 알림 없음) 또는 **다른 인식기에 밀려** 초기화될 때(추적 중 — 터치 잃음).
+    /// 손 뗌·취소 뒤(이미 추적 끝 — 알림 없음) 또는 **창에 붙은 인식기에 밀려** 초기화될 때(추적 중 — 터치 잃음).
     /// 밀렸을 때 시스템에는 아무것도 넘기지 않는다 — 저장해 둔 이벤트는 터치를 못 찾아 「시작」이 되어 더 나쁘다(지구본도 같다, PDR 한계)
     override func reset() {
         super.reset()
@@ -151,6 +159,16 @@ final class KeyTouchRecognizer: UIGestureRecognizer {
         case .moved(let translation): handlers.moved(translation)
         case .ended: handlers.ended(systemPress != nil)
         case .lost: handlers.lost()
+        }
+    }
+}
+extension KeyTouchPrevention.Host {
+    /// 인식기가 붙은 뷰로 정한다 — `UIWindow` 하위 클래스도 창이다
+    init(_ view: UIView?) {
+        switch view {
+        case nil: self = .detached
+        case is UIWindow: self = .window
+        default: self = .view
         }
     }
 }

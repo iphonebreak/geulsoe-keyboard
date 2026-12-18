@@ -332,7 +332,7 @@ struct KeyCapView: View {
         InputModeListRule.routes(key, handlerAvailable: inputModeList != nil)
     }
 
-    /// 터치를 잃었다(시스템 취소·다른 인식기에 밀림) — 남은 누름을 **아무 입력 없이** 버린다(무장된 대체 입력도 넣지 않는다).
+    /// 터치를 잃었다(시스템 취소·창에 붙은 인식기에 밀림) — 남은 누름을 **아무 입력 없이** 버린다(무장된 대체 입력도 넣지 않는다).
     /// ⌫ 누름은 큐에 들어간 박자보다 먼저, 동기로 끝낸다(반론 CW-02)
     private func handleTouchLost() {
         cancelPressTasks()
