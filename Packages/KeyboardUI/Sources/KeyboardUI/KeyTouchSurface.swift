@@ -133,6 +133,10 @@ final class KeyTouchRecognizer: UIGestureRecognizer {
 
     /// 따라가는 터치의 이벤트를 넘긴다 — `from:`은 **그 터치가 속한 뷰**여야 시스템이 터치를 찾는다(`touchesForView:`).
     /// 다른 뷰로 대신 넘기면 시스템은 터치를 못 찾아 「시작」으로 처리한다(목록이 뜬다) — 그럴 바엔 넘기지 않는다(리뷰 LOW)
+    /// 알려진 한계(그대로 둔다 — 사장님 결정 2026-12-18): 한영 키와 채움글·이모지 칩(`PressableChip`의 `DragGesture(minimumDistance: 0)`)을
+    /// 같은 순간에 누르면 칩이 닿자마자 인식해 UIKit이 한영 키 터치를 뷰에서 떼어 낸다(`touch.view` nil) — 손 뗌을 못 넘겨 시스템의 200ms 타이머가
+    /// 키보드 목록을 연다(SE2 iOS 17 8/8, 듀오 iOS 27.1·버튼인 추천단어·도구는 안 뜸). 글은 안 바뀌고 목록은 바깥을 누르면 닫힌다.
+    /// 조사 `docs/v1.6.0/design-reviews/lang-key-with-checked-chip-research.md`
     private func forward(_ touch: UITouch, _ event: UIEvent) {
         guard let systemPress, let owner = touch.view else { return }
         systemPress.forward(owner, event)
