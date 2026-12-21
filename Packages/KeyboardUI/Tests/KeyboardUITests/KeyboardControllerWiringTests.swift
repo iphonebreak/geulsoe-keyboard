@@ -294,4 +294,48 @@ struct KeyboardControllerWiringTests {
         #expect(try Self.block("override func viewWillDisappear(_ animated: Bool) {")
             .contains("bibleSearchScheduler?.cancel() snippetSearchCountScheduler?.cancel()"))
     }
+
+    @Test("★ 한글 학습은 막는 칸을 거른 뒤 학습 판정(WordLearningGate)이 '배움'일 때만 배운다 — 빠지면 추천단어를 꺼도 첫 낱말 뒤 엔진이 되살아난다(2026-12-21)")
+    func hangulLearningUsesGate() throws {
+        let body = try Self.block("controller.onWordCommitted = { [weak self] word in")
+        #expect(body.contains("guard let self, !self.isSecureField, LearningFieldGate.allowsLearning(textContentType: self.textDocumentProxy.textContentType?.rawValue, isEmailOrURLField: self.englishFieldTraits.isEmailOrURL), self.wordLearningStep() == .learn else { return } self.suggestionEngine?.learn(word: word)"))
+    }
+
+    @Test("영어 학습도 같은 학습 판정을 지난다 — 앞의 영어 게이트(추천단어 켜짐 포함)와 사전 거름은 그대로 먼저")
+    func latinLearningUsesGate() throws {
+        let body = try Self.block("controller.onLatinWordCommitted = { [weak self] run in")
+        #expect(body.contains("settingEnabled: self.settings.allowsEnglishSuggestions(isSecureTextEntry: secure))"))
+        #expect(body.contains("guard engine.isLatinLearningCandidate(run: run), self.wordLearningStep() == .learn else { return } engine.learnLatin(run: run)"))
+    }
+
+    @Test("★ 학습 판정에 걸어 둔 설정과 같은 번에 새로 읽은 설정의 '추천단어'를 함께 넘긴다 — 읽기는 한 번, 엔진은 '다시 만듦'일 때만 만든다")
+    func wordLearningStepReadsOnce() throws {
+        let body = try Self.block("private func wordLearningStep() -> WordLearningGate.Step {")
+        #expect(body.components(separatedBy: "settingsRepository.load()").count == 2)
+        #expect(body.contains("suggestionsEnabled: settings.suggestionsEnabled, latestSuggestionsEnabled: latest.suggestionsEnabled, appliedResetToken: appliedLearningResetToken, latestResetToken: latest.learningResetToken)"))
+        #expect(body.contains("if case .rebuildEngineDroppingWord(let token) = step { rebuildSuggestionEngine(token: token) } return step"))
+        #expect(body.components(separatedBy: "rebuildSuggestionEngine(").count == 2)
+    }
+
+    // 추천단어 줄은 '엔진이 있느냐'(`suggestionEngine != nil`)로 정해진다 — 엔진을 만드는 곳이 모두 '추천단어 켜짐' 뒤에 있어야
+    // 꺼 둔 사용자에게 추천단어가 되살아나지 않는다. 검증자 시험(docs/v1.6.0/release/verify-suggestions-toggle-fix-tests)을 옮겼다
+
+    @Test("★ 한글 추천 엔진을 만드는 곳은 다시 만드는 함수 하나, 버리는 곳은 설정 재반영의 꺼짐 처리 하나 — 다른 곳에서 만들기 시작하면 꺼짐 검사를 건너뛴다")
+    func suggestionEngineAssignedOnlyInKnownPlaces() throws {
+        let code = try Self.controller()
+        #expect(code.components(separatedBy: "suggestionEngine = SuggestionEngine(").count == 2)
+        #expect(code.components(separatedBy: " suggestionEngine = nil").count == 2)
+    }
+
+    @Test("★ 다시 만드는 함수를 부르는 곳은 설정 재반영('추천단어 켜짐' 검사 뒤)과 학습 판정('다시 만듦'일 때)뿐이다 — 재반영의 켜짐 검사가 빠지면 꺼 둔 채 엔진이 생긴다")
+    func suggestionEngineRebuiltOnlyBehindGates() throws {
+        let code = try Self.controller()
+        // 정의 1 + 재반영 1 + 학습 판정 1
+        #expect(code.components(separatedBy: "rebuildSuggestionEngine(token:").count == 4)
+        let ifNeeded = try Self.block("private func rebuildSuggestionEngineIfNeeded() {")
+        #expect(ifNeeded.contains("guard settings.suggestionsEnabled else { suggestionEngine = nil return }"))
+        let guardRange = try #require(ifNeeded.range(of: "guard settings.suggestionsEnabled else"))
+        let rebuildRange = try #require(ifNeeded.range(of: "rebuildSuggestionEngine(token:"))
+        #expect(guardRange.lowerBound < rebuildRange.lowerBound, "만드는 줄은 켜짐 검사 뒤에 있다")
+    }
 }

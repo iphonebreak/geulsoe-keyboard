@@ -301,11 +301,12 @@ final class KeyboardViewController: UIInputViewController {
         // 매처·추천 엔진과 등장 상태는 viewWillAppear에서 한 번 준비한 뒤 호스트에 싣는다.
         // 여기서 기본 상태를 먼저 렌더하면 입력란 특성·툴바가 확정될 때 다시 그리게 된다.
         // 학습 연결 — secure 필드·막는 칸(아이디·비밀번호·이름·주소 등, v1.5.0)은 학습에서 뺀다 (보안 규칙)
+        // 추천단어가 꺼져 있으면 엔진을 만들지도 배우지도 않는다(v1.6.0 — 예전엔 여기서 엔진이 되살아났다, `WordLearningGate`)
         controller.onWordCommitted = { [weak self] word in
             guard let self, !self.isSecureField,
                   LearningFieldGate.allowsLearning(textContentType: self.textDocumentProxy.textContentType?.rawValue,
                                                    isEmailOrURLField: self.englishFieldTraits.isEmailOrURL),
-                  self.learningResetTokenIsCurrent() else { return }
+                  self.wordLearningStep() == .learn else { return }
             self.suggestionEngine?.learn(word: word)
         }
         // 영어 학습(v1.5.0) — 영어 추천을 끄는 입력란·막는 칸에서는 0이고, 그 사이의 메모리 관측도 버린다(두 번 확정 규칙이 칸을 건너 합쳐지지 않게)
@@ -321,7 +322,7 @@ final class KeyboardViewController: UIInputViewController {
             }
             // 사전에 있는 단어·거름망에 걸리는 run은 저장소를 읽기 전에 거른다 — 영어 단어 확정마다 App Group 설정을 읽지 않게
             let engine = self.englishEngine()
-            guard engine.isLatinLearningCandidate(run: run), self.learningResetTokenIsCurrent() else { return }
+            guard engine.isLatinLearningCandidate(run: run), self.wordLearningStep() == .learn else { return }
             engine.learnLatin(run: run)
         }
         clearSystemContainerBackground()   // 조상이 이미 붙어 있으면 여기서 먼저 잡는다
@@ -1049,13 +1050,17 @@ final class KeyboardViewController: UIInputViewController {
     /// 저장하면 세션 메모리의 옛 단어가 비워진 저장소를 도로 채운다. 저장이 일어나는
     /// 지점(한글·영어 학습 콜백)에서만 토큰을 재확인한다 (단어 확정당 1회 — 핫패스 아님).
     /// 바뀌었으면 두 엔진을 다시 만들고 **이번 단어는 버린다**.
-    private func learningResetTokenIsCurrent() -> Bool {
-        let latestToken = settingsRepository.load().learningResetToken
-        guard latestToken == appliedLearningResetToken else {
-            rebuildSuggestionEngine(token: latestToken)
-            return false
-        }
-        return true
+    ///
+    /// v1.6.0 — 판정은 KeyboardCore `WordLearningGate` 하나다. **추천단어가 꺼져 있으면 건너뛴다**(엔진을 만들지도 배우지도 않는다).
+    /// 꺼진 채 뜬 키보드는 맞춘 표시가 nil이라 예전엔 여기서 엔진이 되살아나 추천단어가 뜨고 학습했다.
+    /// 같은 번에 읽은 설정의 '추천단어'도 함께 본다 — 떠 있는 채로 설정 앱이 끈 경우(재반영 120ms 전)도 막는다. 읽기는 예전처럼 한 번이다.
+    private func wordLearningStep() -> WordLearningGate.Step {
+        let latest = settingsRepository.load()
+        let step = WordLearningGate.step(
+            suggestionsEnabled: settings.suggestionsEnabled, latestSuggestionsEnabled: latest.suggestionsEnabled,
+            appliedResetToken: appliedLearningResetToken, latestResetToken: latest.learningResetToken)
+        if case .rebuildEngineDroppingWord(let token) = step { rebuildSuggestionEngine(token: token) }
+        return step
     }
 
     /// 영어 엔진 — 필요할 때 만든다(사전 mmap이라 가볍다). v1.5.0부터 영어 학습 저장소(`keyboard.userWords.en`)를 받는다
