@@ -199,6 +199,14 @@ public final class InputController {
     /// 둘 다 앞 글자를 모르는 경우라 칩을 띄우지 않는 쪽이다. 「꼬리가 비면 잘림 아님」으로 줄이지 않는다.
     public var textTailIsTruncated: Bool { committedTailIsTruncated }
 
+    /// 지금 조합을 확정했다면 될 꼬리와 그 잘림 표시 — `commitComposition()` 뒤의 `textTail`·`textTailIsTruncated`와 같다.
+    /// 상태는 바꾸지 않는다(읽기만). 48자 상한 근처에서는 확정이 앞을 버리므로 `textTail`과 다를 수 있다 —
+    /// 확정한 뒤 꼬리로 찾는 쪽(채움글 찾기 도구 누름)과 같은 수를 미리 세려면 이 값을 쓴다.
+    public var tailAfterCommit: (text: String, isTruncated: Bool) {
+        let next = Self.appending(automaton.composingText + hangulSource.pendingText, to: committedTail, limit: committedTailLimit)
+        return (next.tail, committedTailIsTruncated || next.droppedFront)
+    }
+
     /// 입력 중인 단어 — 꼬리 끝의 한글 음절 연속 run (조합 중 음절 포함).
     /// 추천단어 매칭의 입력이 된다. 천지인 pending 점(ㆍ)은 음절이 아니라 run을 끊는다.
     public var currentWord: String {
@@ -1159,8 +1167,7 @@ public final class InputController {
                   ReplacementGate.allowsReplacement(hasSelectedText: output.hasSelectedText)
             else { return nil }
             // `completeWord`가 조합을 확정한 뒤 볼 꼬리와 같다(`appendToTail`의 48자 상한까지)
-            let tailAfterCommit = String((committedTail + automaton.composingText + hangulSource.pendingText).suffix(committedTailLimit))
-            let current = Self.trailingHangulRun(of: tailAfterCommit)
+            let current = Self.trailingHangulRun(of: tailAfterCommit.text)
             guard !current.isEmpty, !word.isEmpty else { return nil }
             deletion = ReplacementTrim.plan(deleting: current, inserting: word).deletedSuffix
         case .latinWord(let word, let typedRun):
@@ -1285,12 +1292,20 @@ public final class InputController {
 
     private func appendToTail(_ text: String) {
         guard !text.isEmpty else { return }
-        committedTail += text
-        if committedTail.count > committedTailLimit {
-            committedTail.removeFirst(committedTail.count - committedTailLimit)
+        let next = Self.appending(text, to: committedTail, limit: committedTailLimit)
+        committedTail = next.tail
+        if next.droppedFront {
             committedTailIsTruncated = true   // 앞을 버렸다 — 이제 꼬리 맨 앞은 줄 중간이다
             capitalizationPrefix = nil        // B2-A — 버린 글자 때문에 되살린 앞부분과 이어지지 않는다
         }
+    }
+
+    /// 꼬리 뒤에 글을 붙이고 상한을 넘은 앞을 버린다 — `appendToTail`(실제 확정)과 `tailAfterCommit`(미리 보기)이
+    /// **같은 이 함수**로 꼬리를 만든다. 둘을 따로 만들면 48자 경계에서 갈린다(채움글 찾기 개수 검증, 2026-12-21).
+    static func appending(_ text: String, to tail: String, limit: Int) -> (tail: String, droppedFront: Bool) {
+        let joined = tail + text
+        guard joined.count > limit else { return (joined, false) }
+        return (String(joined.suffix(limit)), true)
     }
 }
 

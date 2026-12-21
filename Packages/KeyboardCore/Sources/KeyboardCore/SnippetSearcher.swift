@@ -19,6 +19,8 @@ public struct SnippetSearchResult: Equatable, Sendable {
 }
 
 /// 채움글 찾기(PDR `snippet-search-tool.md` 3절) — 도구를 **누를 때 한 번**, 마지막 낱말로 한 바퀴 훑고, 더 긴 말은 거기 걸린 항목에서만 본다.
+/// 도구 아이콘의 개수(2026-12-21, `SnippetSearchToolBadge`)도 이 함수를 그대로 부른다 — 누를 때 다시 찾아도 같은 값이다.
+/// 범위는 가져온 팩과 내 채움글뿐이다(기본 제공 묶음은 건너뛴다, `SnippetSearchCatalog.Section.isWordSearchable`).
 public enum SnippetSearcher {
 
     /// - Returns: 낱말이 없거나 아무것도 걸리지 않으면 nil
@@ -66,7 +68,8 @@ public enum SnippetSearcher {
             case nil: break
             }
         }
-        for (sectionIndex, section) in catalog.sections.enumerated() {
+        // 기본 제공 묶음은 낱말로 찾지 않는다(2026-12-21) — 묶음 번호는 그대로 두고 건너뛰기만 한다(훑어보기 번호와 같은 자리)
+        for (sectionIndex, section) in catalog.sections.enumerated() where section.isWordSearchable {
             switch section.items {
             case .entries(let entries):
                 for index in entries.indices { add(rank(entries[index], scanner), sectionIndex, index) }

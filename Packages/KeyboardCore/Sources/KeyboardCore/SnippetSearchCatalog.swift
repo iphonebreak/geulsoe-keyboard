@@ -3,6 +3,7 @@ import TadakDomain
 /// 채움글 찾기의 재료 — 매처를 만들 때 메모리에 있는 **그 배열을 나눠 쓴다**(PDR `snippet-search-tool.md` 3-1·8절).
 ///
 /// 내 채움글·켜 둔 외부 팩·켜 둔 기본 제공 문구 팩만 든다(성경·날짜 없음). 묶음 순서는 `SnippetSourceComposer.compose`의 순서 그대로다.
+/// **낱말로 찾을 때는 기본 제공 묶음을 보지 않는다**(2026-12-21 사장님 결정 — `isWordSearchable`). 훑어보기·'넣을 글 없음' 판정은 모든 묶음을 본다.
 /// 본문이 빈 항목은 뺀다. 찾은 자리는 `SnippetSearchItemID`로만 들고 글은 그릴 때 꺼낸다.
 public struct SnippetSearchCatalog: Sendable {
 
@@ -15,6 +16,13 @@ public struct SnippetSearchCatalog: Sendable {
 
         public let origin: SnippetOrigin
         let items: Items
+
+        /// 낱말로 찾는 묶음인가 — 가져온 팩과 내 채움글만. 기본 제공 문구(국가 상징문, 인사와 상용구)는 훑어보기에만 나온다
+        /// (2026-12-21 사장님 결정, PDR `snippet-search-tool.md` '2026-12-21 개정')
+        public var isWordSearchable: Bool {
+            if case .builtIn = origin { return false }
+            return true
+        }
 
         public var count: Int {
             switch items {
@@ -32,6 +40,9 @@ public struct SnippetSearchCatalog: Sendable {
     public var isEmpty: Bool { sections.isEmpty }
 
     public var itemCount: Int { sections.reduce(0) { $0 + $1.count } }
+
+    /// 낱말로 찾을 재료가 있나 — 켜 둔 가져온 팩이나 내 채움글이 하나라도 있으면 참. 없으면 낱말이 있어도 훑어보기를 연다
+    public var hasWordSearchMaterial: Bool { sections.contains { $0.isWordSearchable } }
 
     /// 화면에 보일 항목 하나. 번호가 어긋나면 nil
     public func item(_ id: SnippetSearchItemID) -> SnippetSearchItem? {

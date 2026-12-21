@@ -243,4 +243,55 @@ struct KeyboardControllerWiringTests {
         #expect(body.contains("replaceAfterCursorCheck(.word(candidate.insertionText, typedRun: hangulRun))"))
         #expect(body.contains("completeWord(candidate.insertionText, expectingRun: hangulRun) == true else { self.updateSuggestionBar() return }"))
     }
+
+    @Test("★ 채움글 찾기 개수 — 후보 줄을 다 낸 뒤 도구 줄이 보이는지와 함께 센다. 빠지면 아이콘에 개수가 안 붙거나 추천단어가 떠 있는 동안에도 찾는다")
+    func snippetSearchCountIsWired() throws {
+        let bar = try Self.block("private func updateSuggestionBar(userEdited: Bool = false, documentContextKnown: Bool = true) {")
+        #expect(bar.hasSuffix(" updateVisibleTools() updateSnippetSearchCount(toolRowVisible: snippet == nil && chip == nil && candidates.isEmpty, secure: secure, hasSelection: hasSelection) "))
+        let body = try Self.block("private func updateSnippetSearchCount(toolRowVisible: Bool, secure: Bool, hasSelection: Bool) {")
+        #expect(body.contains("let toolShown = viewState.toolPages.contains { $0.contains(.snippetSearch) }"))
+        #expect(body.contains("isToolInRow: toolShown && toolRowVisible, isSecureTextEntry: secure, isSnippetsEnabled: settings.snippetsEnabled, hasSelectedText: hasSelection, isHeldAfterInsertion: inputController.holdsSnippetsAfterInsertion) { snippetSearchCountScheduler?.cancel() }"))
+        #expect(body.contains("} else if viewState.snippetSearchPanel == nil, let catalog = snippetSearchCatalog {"))
+        #expect(body.contains("let count = snippetSearchCountScheduler?.result if viewState.snippetSearchCount != count { viewState.snippetSearchCount = count }"))
+    }
+
+    @Test("★ 커서 도구 직후 채움글 찾기 개수는 앞 값을 두지 않는다 — 두면 수는 보이는데 누르면 훑어보기다(검증 2026-12-21). 이모지 배지는 그대로 앞 값을 둔다")
+    func snippetSearchCountDropsAfterCursorMove() throws {
+        let body = try Self.block("private func updateSnippetSearchCount(toolRowVisible: Bool, secure: Bool, hasSelection: Bool) {")
+        #expect(!body.contains("nextBadgeCount") && !body.contains("documentContextKnown"))
+        let bar = try Self.block("private func updateSuggestionBar(userEdited: Bool = false, documentContextKnown: Bool = true) {")
+        #expect(bar.contains("previous: viewState.emojiBadgeCount, isContextKnown: documentContextKnown"))
+    }
+
+    @Test("★ 세는 꼬리 = 누를 때 찾는 꼬리 — 예약과 만료 확인 모두 확정했다면 될 꼬리(`SnippetSearchToolBadge.tail(of:)`)로, 누름은 확정한 뒤 꼬리로. 갈리면 48자 경계에서 수가 하나 다르다")
+    func snippetSearchCountUsesTapTail() throws {
+        let body = try Self.block("private func updateSnippetSearchCount(toolRowVisible: Bool, secure: Bool, hasSelection: Bool) {")
+        #expect(body.contains("schedule(tail: SnippetSearchToolBadge.tail(of: inputController))"))
+        #expect(!body.contains("textTail"))
+        let maker = try Self.block("private func snippetSearchCountSchedulerMakingIfNeeded(catalog: SnippetSearchCatalog) -> TailSearchScheduler<SnippetSearchTail, Int> {")
+        #expect(maker.contains("return tail == SnippetSearchToolBadge.tail(of: inputController)"))
+        #expect(!maker.contains("textTail"))
+        let tap = try Self.block("private func handleSnippetSearchToolTap() {")
+        #expect(tap.contains("inputController.commitComposition() let action = SnippetSearchGate.toolTap("))
+        #expect(tap.contains("tail: inputController.textTail, tailIsTruncated: inputController.textTailIsTruncated,"))
+    }
+
+    @Test("★ 채움글 찾기 개수는 키 입력 경로에서 찾지 않는다 — 예약 안에서만 센다")
+    func snippetSearchCountIsScheduled() throws {
+        let body = try Self.block("private func updateSnippetSearchCount(toolRowVisible: Bool, secure: Bool, hasSelection: Bool) {")
+        #expect(!body.contains("SnippetSearcher") && !body.contains("SnippetSearchToolBadge.count("))
+        let code = try Self.controller()
+        // 세는 곳은 예약의 찾기 하나뿐이다
+        #expect(code.components(separatedBy: "SnippetSearchToolBadge.count(").count == 2)
+        #expect(code.contains("search: { tail in SnippetSearchToolBadge.count(for: tail, in: catalog) },"))
+        #expect(!code.contains("SnippetSearcher.search("))
+    }
+
+    @Test("★ 채움글 찾기 개수 예약을 놓는 자리 — 재료를 다시 만들 때와 키보드가 내려갈 때. 빠지면 옛 재료로 센 수가 남는다")
+    func snippetSearchCountSchedulerIsReleased() throws {
+        #expect(try Self.block("private func rebuildSnippetMatcher() {")
+            .contains("closeSnippetSearchPanel() snippetSearchCatalog = nil snippetSearchCountScheduler?.cancel() snippetSearchCountScheduler = nil guard settings.snippetsEnabled else {"))
+        #expect(try Self.block("override func viewWillDisappear(_ animated: Bool) {")
+            .contains("bibleSearchScheduler?.cancel() snippetSearchCountScheduler?.cancel()"))
+    }
 }

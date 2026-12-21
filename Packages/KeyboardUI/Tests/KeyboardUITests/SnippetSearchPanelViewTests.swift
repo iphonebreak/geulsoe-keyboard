@@ -268,4 +268,81 @@ struct SnippetSearchPanelViewTests {
         try click(slot: 1)
         #expect(tapped == [tool])
     }
+
+    // MARK: 도구 개수 (2026-12-21 사장님 결정)
+
+    private static let badgeRow: [ToolbarTool?] = [.cursorLeft, .cursorRight, .clipboard, .emoji, .snippetSearch, .dismiss]
+
+    /// 도구 줄에서 글자·아이콘 잉크(노랑)가 있는 가로 덩어리들의 가운데(pt) — 12pt 넘게 비면 다른 덩어리다
+    private func toolInkCenters(count: Int?, width: CGFloat) throws -> [CGFloat] {
+        let state = KeyboardViewState(layout: .dubeolsik, themeSpec: Self.spec, appearance: .light, toolPages: [Self.badgeRow])
+        state.snippetSearchCount = count
+        let image = try render(KeyboardRootView(state: state, onEvent: { _ in }, onToolTap: { _ in }).frame(width: width))
+        let rows = 0..<Int(KeyboardRootView.toolbarHeight * Self.scale)
+        let inked = (0..<image.width).filter { x in rows.contains { image.rgb(x, $0).r > 100 && image.rgb(x, $0).g > 100 } }
+        var groups: [ClosedRange<Int>] = []
+        for x in inked {
+            if let last = groups.last, x - last.upperBound <= Int(12 * Self.scale) {
+                groups[groups.count - 1] = last.lowerBound...x
+            } else {
+                groups.append(x...x)
+            }
+        }
+        return groups.map { CGFloat($0.lowerBound + $0.upperBound) / 2 / Self.scale }
+    }
+
+    /// 이웃이 옮겨지는 폭은 맥 그림으로 잰 값이다(2026-12-21). 같은 방법으로 잰 구절 찾기 배지는 한 자리 7pt, 세 자리 7pt, 999+ 13pt였고
+    /// 채움글 찾기 배지는 한 자리가 가장 커서 8pt다(배지가 칸보다 좁아 이웃 아이콘 칸이 넓어진다). 아이폰 실측(구절 찾기 약 4pt)은 실기에서 다시 잰다
+    @Test("개수가 있으면 도구 자리에 캡슐 배지, 없으면 보통 아이콘 — 이웃 아이콘은 8pt 넘게 옮겨지지 않는다", arguments: [CGFloat(375), 393])
+    func toolCountBadge(width: CGFloat) throws {
+        let plain = try toolInkCenters(count: nil, width: width)
+        #expect(plain.count == 6)
+        // 캡슐 바탕은 기능 키 색(초록) — 자판의 기능 키도 초록이라 도구 줄 높이 안에서만 본다
+        let toolbarRows = 0..<Int(KeyboardRootView.toolbarHeight * Self.scale)
+        func hasCapsule(_ image: Rendered) -> Bool {
+            toolbarRows.contains { y in (0..<image.width).contains { x in
+                let c = image.rgb(x, y)
+                return c.r < 60 && c.g > 200 && c.b < 60
+            } }
+        }
+        for count in [1, 12, 99, 357] {
+            let state = KeyboardViewState(layout: .dubeolsik, themeSpec: Self.spec, appearance: .light, toolPages: [Self.badgeRow])
+            state.snippetSearchCount = count
+            let image = try render(KeyboardRootView(state: state, onEvent: { _ in }, onToolTap: { _ in }).frame(width: width))
+            #expect(hasCapsule(image), "개수가 있으면 도구 줄에 캡슐이 있다")
+            let centers = try toolInkCenters(count: count, width: width)
+            #expect(centers.count == 6)
+            let shifts = zip(plain, centers).enumerated().filter { $0.offset != 4 }.map { abs($0.element.0 - $0.element.1) }
+            #expect(shifts.allSatisfy { $0 <= 8 }, "\(count): \(shifts)")
+        }
+        let noBadge = try root(panel: nil, tools: Self.badgeRow)
+        #expect(!hasCapsule(noBadge), "개수가 없으면 캡슐이 없다")
+    }
+
+    @Test("개수 배지를 눌러도 도구 탭 그대로 — 채움글 찾기로 콜백이 한 번 온다")
+    func toolCountBadgeTap() throws {
+        var tapped: [ToolbarTool] = []
+        let state = KeyboardViewState(layout: .dubeolsik, themeSpec: Self.spec, appearance: .light, toolPages: [[nil, .snippetSearch, nil, nil, nil, nil]])
+        state.snippetSearchCount = 357
+        let host = NSHostingView(rootView: KeyboardRootView(state: state, onEvent: { _ in }, onToolTap: { tapped.append($0) }).frame(width: 393))
+        host.frame = NSRect(origin: .zero, size: host.fittingSize)
+        let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        window.alphaValue = 0
+        window.setFrameOrigin(NSPoint(x: -20_000, y: -20_000))
+        window.orderFrontRegardless()
+        defer { window.close() }
+        func settle() { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+        settle()
+        // 배지가 제 폭을 먼저 가져가 둘째 칸이 조금 넓어진다 — 그래도 칸 가운데는 캡슐 안이다
+        let point = NSPoint(x: 393 * 1.5 / 6, y: host.frame.height - KeyboardRootView.toolbarHeight / 2)
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            window.sendEvent(try #require(NSEvent.mouseEvent(
+                with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0)))
+            settle()
+        }
+        #expect(tapped == [.snippetSearch])
+    }
 }

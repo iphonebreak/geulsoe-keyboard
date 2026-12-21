@@ -43,7 +43,7 @@ enum KeyboardScreen: String, CaseIterable, Sendable {
         switch self {
         case .tools, .twoPagesFirst, .noTools, .cheonjiin, .numberPad: break
         case .twoPagesSecond: state.toolPage = 1
-        case .toolBadges: (state.bibleMatchCount, state.emojiBadgeCount) = (137, 20)
+        case .toolBadges: (state.bibleMatchCount, state.emojiBadgeCount, state.snippetSearchCount) = (137, 20, 357)
         case .words: state.wordSuggestions = ["안녕", "안녕하세요", "안녕히"].map { .word($0) }
         case .english: state.wordSuggestions = ["hello", "help", "held"].map { .english($0, typedRun: "hel") }
         case .emojiChips, .emojiChipsWithBadge:

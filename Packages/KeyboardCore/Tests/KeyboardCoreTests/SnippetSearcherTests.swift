@@ -197,13 +197,13 @@ struct SnippetSearcherTests {
 
     // MARK: 순서·재료
 
-    @Test("첫머리 → 가운데 → 내용, 층 안은 채움글 순서·항목 순서, 기본 제공은 마지막")
+    @Test("첫머리 → 가운데 → 내용, 층 안은 채움글 순서·항목 순서. 기본 제공 묶음은 마지막에 있지만 낱말로는 찾지 않는다(2026-12-21)")
     func order() {
         let group = SnippetSourceComposer.BuiltInGroup(packID: SnippetPack.greetings, entries: [Self.entry(["사랑해요"], "인사", "본문")])
         let catalog = Self.catalog(
             order: [.pack("song"), .userSnippets], user: [Self.entry(["내사랑"], "내것", "본문"), Self.entry(["사랑"], "둘째", "본문")], builtIn: [group])
         let result = find("사랑", in: catalog)
-        #expect(result?.hits.titles == [id(0, 2), id(1, 1), id(2, 0), id(0, 0), id(1, 0)])
+        #expect(result?.hits.titles == [id(0, 2), id(1, 1), id(0, 0), id(1, 0)])
         #expect(result?.hits.bodies == [id(0, 1)])
         #expect(catalog.sections.map(\.origin) == [.pack(name: "노래"), .user, .builtIn(id: SnippetPack.greetings)])
     }

@@ -82,6 +82,9 @@ final class KeyboardViewController: UIInputViewController {
     private var snippetMatcher: SnippetMatcher?
     /// 채움글 찾기(v1.6.0)의 재료 — 매처와 같은 자리에서 만들고 같은 자리에서 놓는다(`rebuildSnippetMatcher`). 채움글이 꺼져 있으면 nil
     private var snippetSearchCatalog: SnippetSearchCatalog?
+    /// 채움글 찾기 도구 개수(2026-12-21 사장님 결정)를 세는 예약 — 구절 찾기 배지와 같은 120ms 디바운스, 찾기는 주 스레드 밖.
+    /// 재료를 붙들고 만들므로 재료를 놓을 때(`rebuildSnippetMatcher`) 함께 놓는다. 도구가 도구 줄에 보일 때만 만든다
+    private var snippetSearchCountScheduler: TailSearchScheduler<SnippetSearchTail, Int>?
     /// 날짜·시간 채움글의 달력 — 그레고리력·`autoupdatingCurrent`·월요일 시작(PDR `date-snippet-pack.md` 4-5·4-6·6-2절).
     /// 계산(파서)과 탭 시점 신선도 판정(`handleSnippetTap`)이 **같은 달력**을 쓴다.
     private let dateSnippetCalendar = DateSnippetParser.makeCalendar()
@@ -783,6 +786,7 @@ final class KeyboardViewController: UIInputViewController {
         // 예약된 성경 검색은 버린다 — 내려간 키보드를 위해 본문을 훑을 이유가 없고,
         // 다음 등장에서 꼬리가 다시 서면 그때 새로 예약된다.
         bibleSearchScheduler?.cancel()
+        snippetSearchCountScheduler?.cancel()   // v1.6.0 채움글 찾기 개수도 같다
         // U7 후보 패널 — 내려갈 때 닫고 목록(채움글 본문)을 놓는다. 등장(`viewWillAppear`)에서도 한 번 더 닫는다
         closeSnippetCandidatesPanel()
         closeEmojiAlternativesPanel()   // v1.5.0 이모지 고르는 패널도 같다
@@ -978,6 +982,8 @@ final class KeyboardViewController: UIInputViewController {
         // v1.6.0 채움글 찾기 — 판과 재료도 옛 배열을 함께 쥐고 있다. 새로 읽기 전에 놓아야 R17이 그대로다
         closeSnippetSearchPanel()
         snippetSearchCatalog = nil
+        snippetSearchCountScheduler?.cancel()   // 개수 예약도 옛 재료를 쥐고 있다 — 다음 갱신이 새 재료로 다시 만든다
+        snippetSearchCountScheduler = nil
         guard settings.snippetsEnabled else {
             snippetMatcherKey = key
             Self.snippetSourcesCache = nil   // 채움글을 끄면 읽어 둔 외부 팩(최대 약 3.5MB)도 놓는다(검증 F6)
@@ -1360,6 +1366,50 @@ final class KeyboardViewController: UIInputViewController {
         //   입력란 전환에 도구 목록을 다시 내는 곳은 이 경로(sync → 후보 줄 갱신)뿐이다.
         //   `updateVisibleTools`의 `!=` 가드가 있어 값이 같으면 무효화가 안 난다.
         updateVisibleTools()
+        // v1.6.0 채움글 찾기 도구 개수 — 도구 줄은 후보(채움글 칩·붙여넣기 칩·추천단어)가 하나도 없을 때만 보인다
+        updateSnippetSearchCount(toolRowVisible: snippet == nil && chip == nil && candidates.isEmpty, secure: secure,
+                                 hasSelection: hasSelection)
+    }
+
+    // MARK: - 채움글 찾기 도구 개수 (v1.6.0, 2026-12-21 사장님 결정)
+
+    /// 도구 줄의 채움글 찾기 자리에 `[돋보기 12]` — 판정은 KeyboardCore `SnippetSearchToolBadge`, 여기는 배선만.
+    ///
+    /// 구절 찾기 배지처럼 **키 입력 경로에서 찾지 않는다** — 예약만 걸고(`TailSearchScheduler`, 120ms·주 스레드 밖) 결과를 읽는다.
+    /// 결과가 오면 예약이 `updateSuggestionBar()`를 한 번 다시 돌려 여기로 돌아오고, 같은 꼬리라 다시 예약하지 않는다.
+    /// 꼬리가 바뀌면 옛 개수는 바로 지운다(구절 찾기 배지와 같다 — 틀린 수보다 잠깐 없는 쪽). 판이 열린 동안은 얼린다.
+    /// ★ 커서 도구로 옮긴 직후(꼬리를 비운 채)도 같은 규칙이다 — 빈 꼬리를 예약해 수가 내려간다. 그때 누르면 훑어보기가 열리므로
+    /// 앞 값을 두면 '수는 보이는데 훑어보기'가 된다(검증 2026-12-21). 이모지 도구 배지의 앞 값 두기(`EmojiToolBadge.nextBadgeCount`)를
+    /// 여기서 쓰지 않는다. 호스트가 커서 앞 글을 알려 꼬리가 다시 서면 그 꼬리로 다시 센다.
+    /// 세는 꼬리는 `SnippetSearchToolBadge.tail(of:)` — 누를 때 확정한 뒤 찾는 꼬리와 같다(48자 경계 포함).
+    /// 도구가 툴바에 없거나 도구 줄이 안 보이면 세지 않는다.
+    private func updateSnippetSearchCount(toolRowVisible: Bool, secure: Bool, hasSelection: Bool) {
+        guard let viewState, let inputController else { return }
+        let toolShown = viewState.toolPages.contains { $0.contains(.snippetSearch) }
+        if !SnippetSearchToolBadge.allowsCount(
+            isToolInRow: toolShown && toolRowVisible, isSecureTextEntry: secure, isSnippetsEnabled: settings.snippetsEnabled,
+            hasSelectedText: hasSelection, isHeldAfterInsertion: inputController.holdsSnippetsAfterInsertion) {
+            snippetSearchCountScheduler?.cancel()
+        } else if viewState.snippetSearchPanel == nil, let catalog = snippetSearchCatalog {
+            snippetSearchCountSchedulerMakingIfNeeded(catalog: catalog).schedule(tail: SnippetSearchToolBadge.tail(of: inputController))
+        }
+        let count = snippetSearchCountScheduler?.result
+        if viewState.snippetSearchCount != count { viewState.snippetSearchCount = count }
+    }
+
+    /// 개수 예약 — 지금 재료를 붙들고 만든다. 만료 때 꼬리가 그대로인지 다시 본다(그새 더 쳤으면 버린다)
+    private func snippetSearchCountSchedulerMakingIfNeeded(catalog: SnippetSearchCatalog) -> TailSearchScheduler<SnippetSearchTail, Int> {
+        if let snippetSearchCountScheduler { return snippetSearchCountScheduler }
+        let scheduler = TailSearchScheduler<SnippetSearchTail, Int>(
+            search: { tail in SnippetSearchToolBadge.count(for: tail, in: catalog) },
+            isStillValid: { [weak self] tail in
+                guard let inputController = self?.inputController else { return false }
+                return tail == SnippetSearchToolBadge.tail(of: inputController)
+            },
+            onResultChanged: { [weak self] in self?.updateSuggestionBar() }
+        )
+        snippetSearchCountScheduler = scheduler
+        return scheduler
     }
 
     // MARK: - 성경 검색 (v1.1.0 ①)

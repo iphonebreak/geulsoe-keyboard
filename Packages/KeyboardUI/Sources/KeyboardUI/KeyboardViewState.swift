@@ -114,6 +114,9 @@ public final class KeyboardViewState {
     /// 자판 대신 채움글 찾기 판 — nil이면 닫힘. 판 종류·고른 칩·줄이 모두 이 값 안에 있다. 다른 패널과 동시에 켜지 않는다(조립 지점이 닫고 연다).
     /// ★ 찾은 말은 사용자 입력에서 왔다 — 화면에만 쓰고 저장·기록하지 않는다
     public var snippetSearchPanel: SnippetSearchPanel?
+    /// 도구 줄 채움글 찾기 자리의 개수(2026-12-21 사장님 결정) — **nil이면 개수 없음**(평소 아이콘). 지금 누르면 목록 판 '전체' 칩에 보일 수다.
+    /// 조립 지점이 예약된 찾기(`TailSearchScheduler`)의 결과를 넣는다. 뷰는 도구 줄에서만 그린다(추천단어 줄에는 없다 — 2026-12-17 결정)
+    public var snippetSearchCount: Int?
 
     // MARK: - 자판 위치 (v1.5.0 W·P)
 

@@ -797,7 +797,7 @@ struct SuggestionToolbar: View {
         .accessibilityLabel(BibleCountText.badgeAccessibilityLabel(count: count))
     }
 
-    /// 배지 캡슐 — 성경 배지(📖)와 이모지 배지(😊, v1.5.0)가 같은 꼴을 쓴다. 기호는 각 도구의 아이콘이다.
+    /// 배지 캡슐 — 성경 배지(📖)와 이모지 배지(😊, v1.5.0), 채움글 찾기 배지(돋보기, v1.6.0)가 같은 꼴을 쓴다. 기호는 각 도구의 아이콘이다.
     private func badgeCapsule(symbol: String, label: String) -> some View {
         // 표기 규칙은 `BibleCountText` 한 곳에 있다 — 패널의 「전체」 칩과 **같은 규칙**을 써야
         // 둘이 다른 말을 하지 않는다(2026-09-21: 배지 999+ / 패널 전체(1000) 불일치를 닫았다).
@@ -845,6 +845,8 @@ struct SuggestionToolbar: View {
             bibleBadgeCell
         } else if tool == .emoji, let count = state.emojiBadgeCount, let onToolTap {
             emojiBadgeCell(count: count) { onToolTap(.emoji) }
+        } else if tool == .snippetSearch, let count = state.snippetSearchCount, let onToolTap {
+            snippetSearchBadgeCell(count: count) { onToolTap(.snippetSearch) }
         } else if tool == .oneHanded {
             // 한 손 키보드(v1.5.0 14절 R1·16절) — 아이콘은 누르면 갈 다음 위치(아이폰 세로는 가운데를 건너뛴다), 누르면 조립 지점이 그 위치로 옮긴다
             let placement = state.keypadPlacement
@@ -914,6 +916,22 @@ struct SuggestionToolbar: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(EmojiToolBadge.accessibilityLabel(count: count, isPanelOpen: state.showsEmojiPanel))
+        .frame(minHeight: 38)
+        .layoutPriority(1)
+    }
+
+    /// 도구 줄 **채움글 찾기 자리**의 개수 `[돋보기 12]` (2026-12-21 사장님 결정, PDR `snippet-search-tool.md` '2026-12-21 개정').
+    ///
+    /// 이모지 배지와 같은 캡슐·같은 99+ 규칙(`SnippetSearchToolBadge`)이고, 누르면 **도구 탭 그대로**(`onToolTap(.snippetSearch)`) —
+    /// 개수는 지금 누르면 열릴 목록 판의 '전체' 수다. 판이 열려 있으면 누르면 닫히므로 낭독도 닫기로 말한다.
+    /// 폭은 다른 배지처럼 제 크기를 먼저 가져간다(`layoutPriority`). 추천단어 줄에는 그리지 않는다(2026-12-17 결정)
+    private func snippetSearchBadgeCell(count: Int, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            badgeCapsule(symbol: ToolbarTool.snippetSearch.symbolName, label: SnippetSearchToolBadge.label(count: count))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(SnippetSearchToolBadge.accessibilityLabel(count: count, isPanelOpen: state.snippetSearchPanel != nil))
         .frame(minHeight: 38)
         .layoutPriority(1)
     }
