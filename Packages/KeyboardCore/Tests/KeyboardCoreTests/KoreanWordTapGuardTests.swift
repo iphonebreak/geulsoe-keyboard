@@ -1,3 +1,5 @@
+import Foundation
+import HangulEngine
 import Testing
 @testable import KeyboardCore
 
@@ -56,6 +58,40 @@ struct KoreanWordTapGuardTests {
         #expect(controller.plannedDeletion(for: .word("자동차를", typedRun: shown)) == "ㅊ")
         #expect(controller.completeWord("자동차를", expectingRun: shown))
         #expect(output.text == "자동차를")
+    }
+
+    private final class Clock { var now: TimeInterval = 0 }
+
+    /// 나랏글로 친다 — 키마다 시계를 조금씩 민다(나랏글은 시간 제한이 없지만 연타 판정이 시계를 본다)
+    private static func naratgeul(after provided: String = "", _ keys: [String]) -> (InputController, RecordingOutput) {
+        let output = RecordingOutput()
+        let clock = Clock()
+        let controller = InputController(output: output, hangulSource: NaratgeulSource(), clock: { clock.now })
+        if !provided.isEmpty { controller.insertProvidedText(provided) }
+        for key in keys { clock.now += 0.05; controller.handle(.character(key)) }
+        return (controller, output)
+    }
+
+    @Test("★ 나랏글 보류 자음까지 지운다 — '안ㅅ'에서 누르면 칩 확인의 지울 글도 '안ㅅ'이다")
+    func naratgeulPendingPlannedDeletion() {
+        // 검증자 재검증 시험(docs/v1.6.0/release/verify-snippet-search-badge-tests/SnippetBadgeReverifyTests.swift)을 옮겼다
+        let (controller, output) = Self.naratgeul(["ㅇ", NaratgeulSource.keyAEO, "ㄴ", "ㅅ"])   // 안 + 보류 ㅅ
+        let shown = controller.currentWord
+        #expect(shown == "안ㅅ")
+        #expect(controller.plannedDeletion(for: .word("앉다", typedRun: shown)) == "안ㅅ", "보류 글자를 빼면 'ㅅ'이 남는다")
+        #expect(controller.completeWord("앉다", expectingRun: shown))
+        #expect(output.text == "앉다", "칩 확인이 본 글과 실제로 지운 글이 같다")
+    }
+
+    @Test("★ 48자 경계에서도 칩 확인의 지울 글은 넣을 때 지우는 글과 같다 — 확정하면 잘리는 앞 글자는 빠진다")
+    func naratgeulPendingPlannedDeletionAtLimit() {
+        let (controller, output) = Self.naratgeul(after: String(repeating: "가", count: 47), ["ㅇ", NaratgeulSource.keyAEO, "ㄴ", "ㅅ"])
+        let shown = controller.currentWord
+        #expect(shown == String(repeating: "가", count: 47) + "안ㅅ")   // 지금 꼬리는 49자다
+        let planned = controller.plannedDeletion(for: .word("앉다", typedRun: shown))
+        #expect(planned == String(repeating: "가", count: 46) + "안ㅅ", "확정하면 꼬리가 48자로 잘린다 — 안 자르면 49자를 지운다고 본다")
+        #expect(controller.completeWord("앉다", expectingRun: shown))
+        #expect(output.text == "가앉다", "칩 확인이 본 글과 실제로 지운 글이 같다")
     }
 
     @Test("★ 호스트 메아리 sync 뒤에도 같은 낱말이면 넣는다")
