@@ -74,7 +74,7 @@ enum KeyboardScreen: String, CaseIterable, Sendable {
         case .bibleNoWord:
             state.showsBibleSearchPanel = true
             state.bibleSearchPanelContent = .noWord
-        case .searchResults: state.snippetSearchPanel = try Self.searchPanel(tail: "사랑 ")
+        case .searchResults: state.snippetSearchPanel = try Self.searchPanel(tail: "사랑")
         case .searchNotFound: state.snippetSearchPanel = try Self.searchPanel(tail: "컴퓨터")
         case .searchOff: state.snippetSearchPanel = try Self.searchPanel(tail: "", enabled: false)
         case .snippetCandidates:

@@ -60,7 +60,8 @@ public enum SnippetSearchToolBadge {
         return SnippetSearchTail(text: next.text, isTruncated: next.isTruncated)
     }
 
-    /// 개수 — 주 스레드 밖(예약된 찾기)에서 돈다. 낱말이 없거나, 0개이거나, 찾을 재료(가져온 팩, 내 채움글)가 없으면 nil
+    /// 개수 — 주 스레드 밖(예약된 찾기)에서 돈다. 낱말이 없거나(마지막 낱말 뒤에 띄어쓰기가 있을 때 포함 — 2026-12-22,
+    /// 판정은 `SnippetSearchQuery.windows` 한 곳), 0개이거나, 찾을 재료(가져온 팩, 내 채움글)가 없으면 nil
     public static func count(for tail: SnippetSearchTail, in catalog: SnippetSearchCatalog) -> Int? {
         // 결과는 이 줄 없이도 nil로 같다(찾기가 기본 제공 묶음을 건너뛴다). 재료 없는 목록에서 낱말 창을 만들지 않고 바로 끝내려고 둔다
         guard catalog.hasWordSearchMaterial else { return nil }

@@ -8,7 +8,8 @@ public struct SnippetSearchQuery: Equatable, Sendable {
 
     /// 찾을 말 — NFC, 안의 이어진 띄어쓰기는 한 칸. 판 맨 앞에 보이는 말도 이것이다
     public let text: String
-    /// 지울 글 — 찾을 말의 첫 글자부터 **커서까지의 원문**(뒤에 붙은 띄어쓰기·문장부호·낱자 포함). 언제나 꼬리의 끝이다
+    /// 지울 글 — 찾을 말의 첫 글자부터 **커서까지의 원문**(뒤에 띄어쓰기 없이 붙은 문장부호·낱자·이모지 포함). 언제나 꼬리의 끝이다.
+    /// ~~뒤에 붙은 띄어쓰기도 든다~~ — 2026-12-22부터 찾을 말 뒤에 띄어쓰기가 있으면 찾지 않는다(`windows`)
     public let deletion: String
     /// 찾을 말에 든 낱말 수
     public let wordCount: Int
@@ -24,12 +25,18 @@ public struct SnippetSearchQuery: Equatable, Sendable {
 
     /// 다섯 낱말부터 하나까지, **긴 것부터**. 낱말이 없으면 빈 배열(= 훑어보기).
     ///
+    /// **마지막 낱말 끝과 커서 사이에 띄어쓰기가 하나라도 있으면 낱말이 없는 것으로 본다**(2026-12-22 사장님 결정 —
+    /// 「'사람 ' 이렇게 띄어쓰기가 들어가 있는경우 채움글 찾기가 되는데 성경 단어 찾기 처럼 안되게 하자」).
+    /// `사람 `·`사람. `만이 아니라 다음 낱말의 첫 자음을 친 순간(`사람 ㅇ`)·천지인 점(`사람 ㆍ`)·`사람 .`도 찾지 않는다 —
+    /// 꼬리 끝 글자만 보면 띄어쓰기에서 사라진 개수가 자음 하나에 되살아났다가 다음 글자에 바뀐다.
+    /// 판정은 이 한 곳이다 — 도구 누름(`SnippetSearchGate.toolTap`)과 아이콘 개수(`SnippetSearchToolBadge.count`)가 모두 이 결과를 따른다.
+    ///
     /// - Parameter isTruncated: 꼬리 앞이 잘렸나. 잘렸으면 맨 앞에서 시작하는 낱말은 반쪽일 수 있어 버린다
     public static func windows(inTail tail: String, isTruncated: Bool) -> [SnippetSearchQuery] {
         // 붙여넣은 글은 줄바꿈째 꼬리에 남는다 — 마지막 줄만 본다
         let lineStart = tail.lastIndex(where: \.isNewline).map { tail.index(after: $0) } ?? tail.startIndex
         let words = words(in: tail, from: lineStart).filter { !(isTruncated && $0.lowerBound == tail.startIndex) }
-        guard let end = words.last?.upperBound else { return [] }
+        guard let end = words.last?.upperBound, !tail[end...].contains(where: \.isWhitespace) else { return [] }
         let recent = words.suffix(maximumWordCount)
         return zip(recent, (1...recent.count).reversed()).map { word, count in
             SnippetSearchQuery(text: searchText(tail[word.lowerBound..<end]), deletion: String(tail[word.lowerBound...]), wordCount: count)

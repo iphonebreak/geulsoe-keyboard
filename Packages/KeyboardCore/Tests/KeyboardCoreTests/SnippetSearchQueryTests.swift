@@ -14,21 +14,39 @@ struct SnippetSearchQueryTests {
         windows(tail, truncated: truncated).map { "\($0.text)|\($0.deletion)" }
     }
 
-    @Test("한 낱말 — 뒤에 띄어쓰기를 몇 번 쳤든 모두 지울 글에 든다", arguments: ["사랑", "사랑 ", "사랑   ", "사랑. ", "사랑ㅎ", "사랑 ㅅ", "사랑🙂", "사랑ㆍ"])
+    @Test("한 낱말 — 뒤에 띄어쓰기 없이 붙은 문장부호·낱자·이모지는 지울 글에 든다", arguments: ["사랑", "사랑ㅎ", "사랑.", "사랑🙂", "사랑ㆍ"])
     func singleWord(tail: String) {
         #expect(pairs(tail) == ["사랑|\(tail)"])
+    }
+
+    /// 2026-12-22 사장님 결정 — 「'사람 ' 이렇게 띄어쓰기가 들어가 있는경우 채움글 찾기가 되는데 성경 단어 찾기 처럼 안되게 하자」.
+    /// 찾을 말의 끝과 커서 사이에 띄어쓰기가 하나라도 있으면 낱말이 없는 것으로 본다(옛 규칙: 띄어쓰기를 몇 번 쳤든 지울 글에 넣고 찾았다)
+    @Test(
+        "★ 마지막 낱말 뒤에 띄어쓰기가 있으면 찾지 않는다(훑어보기) — 다음 낱말의 첫 자음·점을 친 순간도",
+        arguments: ["사람 ", "사람   ", "사람. ", "사람 ㅇ", "사람 ㆍ", "사람 .", "사람 🙂", "사람\u{3000}", "사람\t", "나 같은 죄인 ", "사랑,은혜 ", "love ",
+                    "사람 ㅇ ", "예수 사람 ㅇ"])
+    func noWordAfterSpace(tail: String) {
+        #expect(windows(tail).isEmpty)
+        #expect(windows(tail, truncated: true).isEmpty)
+    }
+
+    @Test("띄어쓰기 뒤에 새 낱말을 치면 지금 규칙 그대로 — 긴 말부터")
+    func nextWordAfterSpace() {
+        #expect(pairs("사람 예수") == ["사람 예수|사람 예수", "예수|예수"])
+        #expect(pairs("사람 예수.") == ["사람 예수|사람 예수.", "예수|예수."])
+        #expect(pairs("사람\n예수") == ["예수|예수"])
     }
 
     @Test("앞 괄호는 남는다")
     func leadingPunctuationStays() {
         #expect(pairs("(사랑") == ["사랑|사랑"])
-        #expect(pairs("🙂사랑 ") == ["사랑|사랑 "])
+        #expect(pairs("🙂사랑") == ["사랑|사랑"])
         #expect(pairs("ㅎ사랑") == ["사랑|사랑"], "낱자는 경계다")
     }
 
     @Test("쉼표로 이은 두 낱말 — 긴 것부터")
     func commaJoined() {
-        #expect(pairs("사랑,은혜 ") == ["사랑,은혜|사랑,은혜 ", "은혜|은혜 "])
+        #expect(pairs("사랑,은혜") == ["사랑,은혜|사랑,은혜", "은혜|은혜"])
     }
 
     @Test("여러 낱말 — 셋 → 둘 → 하나")
@@ -39,7 +57,7 @@ struct SnippetSearchQueryTests {
 
     @Test("찾을 말 안의 이어진 띄어쓰기는 한 칸 — 지울 글은 친 그대로")
     func collapsesInnerSpaces() {
-        #expect(pairs("같은   죄인 ").first == "같은 죄인|같은   죄인 ")
+        #expect(pairs("같은   죄인.").first == "같은 죄인|같은   죄인.")
     }
 
     @Test("다섯 낱말까지만 본다")
@@ -62,7 +80,7 @@ struct SnippetSearchQueryTests {
 
     @Test("영문·숫자는 친 그대로 — 대소문자는 찾기가 무시한다")
     func latinAndDigits() {
-        #expect(pairs("love ") == ["love|love "])
+        #expect(pairs("love.") == ["love|love."])
         #expect(pairs("Love") == ["Love|Love"])
         #expect(pairs("405") == ["405|405"])
         #expect(windows("405").first?.number == 405)
@@ -84,9 +102,9 @@ struct SnippetSearchQueryTests {
     @Test("찾을 말은 NFC — 자모를 풀어 쓴 문맥이어도. 지울 글은 원문이다")
     func normalizesQueryOnly() {
         let decomposed = "사랑".decomposedStringWithCanonicalMapping
-        let query = windows(decomposed + " ").first
+        let query = windows(decomposed + ".").first
         #expect(query.map { Array($0.text.utf8) } == Array("사랑".utf8))
-        #expect(query.map { Array($0.deletion.utf8) } == Array((decomposed + " ").utf8))
+        #expect(query.map { Array($0.deletion.utf8) } == Array((decomposed + ".").utf8))
     }
 
     @Test("옛 결합형 아래아가 음절에 붙어 한 글자가 돼도 낱말은 음절까지")
@@ -105,6 +123,12 @@ struct SnippetSearchQueryTests {
             for query in queries {
                 #expect(tail.hasSuffix(query.deletion) && !query.deletion.isEmpty)
                 #expect(!query.text.isEmpty && !query.deletion.contains(where: \.isNewline))
+            }
+            // 2026-12-22 — 찾을 말 끝과 커서 사이에 띄어쓰기가 없다. 한 낱말 창의 지울 글(= 마지막 낱말 + 커서까지)에 띄어쓰기가 없으면 된다
+            if tail.last?.isWhitespace == true { #expect(queries.isEmpty, "\(Array(tail.unicodeScalars))") }
+            if let oneWord = queries.last {
+                let hasSpaceAfterWord = oneWord.deletion.contains(where: \.isWhitespace)
+                #expect(!hasSpaceAfterWord, "\(Array(tail.unicodeScalars))")
             }
             #expect(queries.map(\.wordCount) == Array((1...max(1, queries.count)).reversed()).prefix(queries.count).map { $0 })
         }

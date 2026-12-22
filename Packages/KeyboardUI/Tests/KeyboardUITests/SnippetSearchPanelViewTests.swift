@@ -39,7 +39,7 @@ struct SnippetSearchPanelViewTests {
         let catalog = kind == .empty ? SnippetSearchCatalog()
             : SnippetSourceComposer.compose(order: [.userSnippets], userEntries: user, packs: [:], builtInGroups: []).searchCatalog
         let tail = switch kind {
-        case .results: "사랑 "
+        case .results: "사랑"
         case .narrower: "같은 사랑"
         case .notFound: "컴퓨터"
         case .browse, .featureOff, .empty: ""

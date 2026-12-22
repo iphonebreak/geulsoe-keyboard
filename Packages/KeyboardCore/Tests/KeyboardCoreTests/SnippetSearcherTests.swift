@@ -129,15 +129,16 @@ struct SnippetSearcherTests {
     @Test("걸리는 가장 긴 말을 쓴다")
     func longestWindowWins() {
         let catalog = user(Self.entry(["가"], "가", "나 같은 사람"), Self.entry(["나"], "나", "사람 사람"))
-        #expect(find("어제 그 사람 ", in: catalog)?.hits.query.text == "사람")
-        #expect(find("어제 같은 사람 ", in: catalog)?.hits.query.text == "같은 사람")
-        let longer = find("어제 나 같은 사람 ", in: catalog)
+        #expect(find("어제 그 사람", in: catalog)?.hits.query.text == "사람")
+        #expect(find("어제 같은 사람", in: catalog)?.hits.query.text == "같은 사람")
+        let longer = find("어제 나 같은 사람.", in: catalog)
         #expect(longer?.hits.query.text == "나 같은 사람")
-        #expect(longer?.hits.query.deletion == "나 같은 사람 ")
+        #expect(longer?.hits.query.deletion == "나 같은 사람.")
         #expect(longer?.narrower?.query.text == "사람")
-        #expect(longer?.narrower?.query.deletion == "사람 ")
+        #expect(longer?.narrower?.query.deletion == "사람.")
         #expect(longer?.hits.count == 1)
         #expect(longer?.narrower?.count == 2)
+        #expect(find("어제 나 같은 사람 ", in: catalog) == nil, "2026-12-22 — 띄어쓰기 뒤에는 찾지 않는다")
     }
 
     @Test("한 낱말이면 다시 찾기가 없고, 개수가 같아도 없다")

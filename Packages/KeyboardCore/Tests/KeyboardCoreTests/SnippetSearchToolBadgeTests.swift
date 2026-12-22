@@ -58,7 +58,7 @@ struct SnippetSearchToolBadgeTests {
         #expect(catalog.sections.map(\.origin) == [.user, .pack(name: "노래"), .builtIn(id: SnippetPack.greetings), .builtIn(id: SnippetPack.anthem)])
         let builtIns = Self.builtInSections(catalog)
         #expect(builtIns == [2, 3])
-        for tail in ["사랑", "사랑 ", "나의 사랑", "감사", "애국가", "동해 물과 사랑"] {
+        for tail in ["사랑", "사랑.", "나의 사랑", "감사", "애국가", "동해 물과 사랑"] {
             guard case .results(let result) = Self.content(Self.tap(tail: tail)) else {
                 // 가져온 팩·내 채움글에 없으면 기본 제공에 있어도 '찾은 채움글이 없어요'
                 #expect(Self.content(Self.tap(tail: tail)) == .notFound(query: SnippetSearchQuery.windows(inTail: tail, isTruncated: false).last?.text ?? ""))
@@ -118,7 +118,7 @@ struct SnippetSearchToolBadgeTests {
     // MARK: 도구 개수
 
     @Test("개수 = 지금 누르면 목록 판 '전체' 칩의 수", arguments: [
-        "사랑", "사랑 ", "사랑. ", "나의 사랑", "나 같은 사랑 ", "노래", "405", "40", "빛", "첫", "내사랑ㅎ", "(사랑",
+        "사랑", "사랑.", "사랑ㅎ", "나의 사랑", "나 같은 사랑", "노래", "405", "40", "빛", "첫", "내사랑ㅎ", "(사랑",
     ])
     func badgeEqualsListCount(tail: String) throws {
         for catalog in [Self.full, Self.userOnly] {
@@ -134,6 +134,57 @@ struct SnippetSearchToolBadgeTests {
                 #expect(badge == panel.rows.count)
             }
         }
+    }
+
+    // MARK: 띄어쓰기 뒤 (2026-12-22 사장님 결정)
+
+    /// 「'사람 ' 이렇게 띄어쓰기가 들어가 있는경우 채움글 찾기가 되는데 성경 단어 찾기 처럼 안되게 하자」 —
+    /// 찾을 말 끝과 커서 사이에 띄어쓰기가 있으면 낱말이 없는 것: 개수 없음, 누르면 훑어보기(지우는 글 없이 넣는다)
+    @Test("★ 띄어쓰기 뒤에는 개수가 없고 누르면 훑어보기 — 다음 낱말의 첫 자음·점을 친 순간도",
+          arguments: ["사랑 ", "사랑   ", "사랑. ", "사랑 ㅇ", "사랑 ㆍ", "사랑 .", "나 같은 사랑 ", "나의 사랑 ㅇ"])
+    func noSearchAfterSpace(tail: String) throws {
+        for catalog in [Self.full, Self.userOnly] {
+            for truncated in [false, true] {
+                #expect(Self.badge(catalog: catalog, tail: tail, truncated: truncated) == nil, "\(tail)")
+                let panel = try #require({ if case .open(let panel) = Self.tap(catalog: catalog, tail: tail, truncated: truncated) { panel } else { nil } }())
+                #expect(panel.content == .browse, "\(tail)")
+                guard case .insert = SnippetSearchGate.rowTap(try #require(panel.rows.first), panel: panel) else { throw Unexpected() }
+            }
+        }
+    }
+
+    @Test("띄어쓰기 없이 붙은 글자·띄어쓰기 뒤 새 낱말은 그대로 찾는다 — 개수 = 판 '전체' 수, 지울 글에 띄어쓰기 없음",
+          arguments: ["사랑", "사랑ㅎ", "사랑.", "(사랑", "나의 사랑", "노래 사랑"])
+    func searchWithoutTrailingSpace(tail: String) throws {
+        guard case .results(let result) = Self.content(Self.tap(tail: tail)) else { throw Unexpected() }
+        #expect(Self.badge(tail: tail) == result.hits.count && result.hits.count > 0, "\(tail)")
+        #expect(tail.hasSuffix(result.hits.query.deletion))
+        #expect(result.hits.query.text.hasSuffix("사랑"))
+    }
+
+    @Test("★ 천지인 조합 중 첫 띄어쓰기는 조합만 끝낸다 — 꼬리가 '사랑'이라 찾는다. 둘째 띄어쓰기부터는 찾지 않는다")
+    @MainActor
+    func cheonjiinFirstSpaceStillSearches() throws {
+        final class Clock: @unchecked Sendable { var now: TimeInterval = 0 }
+        let clock = Clock()
+        let output = RecordingOutput()
+        let controller = InputController(output: output, hangulSource: CheonjiinSource(timeout: 0.8), clock: { clock.now })
+        for key in ["ㅅ", "ㅣ", "ㆍ", "ㄴ", "ㄴ", "ㅣ", "ㆍ", "ㅇ"] {   // 사랑(랑 조합 중)
+            clock.now += 0.1
+            controller.handle(.character(key))
+        }
+        clock.now += 0.1
+        controller.handle(.space)   // 조합만 끝내고 공백 없음
+        #expect(output.text == "사랑" && controller.textTail == "사랑")
+        #expect(Self.badge(Self.full, controller: controller) == 5)
+        guard case .results(let result) = Self.tapContent(Self.full, controller: controller) else { throw Unexpected() }
+        #expect(result.hits.query.deletion == "사랑")
+
+        clock.now += 0.1
+        controller.handle(.space)
+        #expect(output.text == "사랑 ")
+        #expect(Self.badge(Self.full, controller: controller) == nil)
+        #expect(Self.tapContent(Self.full, controller: controller) == .browse)
     }
 
     @Test("무작위 꼬리 2,000번 — 개수가 있으면 늘 목록 판이고 그 '전체' 수와 같다")

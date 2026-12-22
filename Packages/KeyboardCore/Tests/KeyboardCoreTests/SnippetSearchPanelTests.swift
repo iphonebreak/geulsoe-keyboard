@@ -16,7 +16,7 @@ struct SnippetSearchPanelTests {
 
     private static func tap(
         panel: SnippetSearchPanel? = nil, secure: Bool = false, enabled: Bool = true, catalog: SnippetSearchCatalog? = catalog,
-        tail: String = "사랑 ", truncated: Bool = false, selected: Bool = false, held: Bool = false
+        tail: String = "사랑", truncated: Bool = false, selected: Bool = false, held: Bool = false
     ) -> SnippetSearchToolAction {
         SnippetSearchGate.toolTap(
             panel: panel, isSecureTextEntry: secure, isSnippetsEnabled: enabled, catalog: catalog, tail: tail, tailIsTruncated: truncated,
@@ -48,7 +48,7 @@ struct SnippetSearchPanelTests {
         #expect(try kind(Self.tap(tail: "ㅋㅋ")) == .browse)
         #expect(try kind(Self.tap(tail: "어제 만난 컴퓨터")) == .notFound(query: "컴퓨터"))
         guard case .results(let result) = try kind(Self.tap()) else { throw Unexpected() }
-        #expect(result.hits.query.deletion == "사랑 ")
+        #expect(result.hits.query.deletion == "사랑")
     }
 
     @Test("열려 있으면 닫고, 비밀번호 칸이면 아무 일도 없다")
@@ -98,13 +98,13 @@ struct SnippetSearchPanelTests {
 
     @Test("다시 찾기 — 마지막 낱말 목록으로 바뀌고 고르기는 '전체', 칩은 사라지고 지울 글도 바뀐다")
     func narrowing() throws {
-        let panel = try Self.opened(Self.tap(tail: "나 같은 사랑 "))
+        let panel = try Self.opened(Self.tap(tail: "나 같은 사랑"))
         #expect(panel.narrower?.query.text == "사랑")
         #expect(panel.narrower?.count == 5)
         let narrowed = try #require(panel.selecting(.bodies).narrowed())
         #expect(narrowed.selected == .all && narrowed.rows.count == 5 && narrowed.narrower == nil)
         guard case .results(let result) = narrowed.content else { throw Unexpected() }
-        #expect(result.hits.query.deletion == "사랑 ")
+        #expect(result.hits.query.deletion == "사랑")
         #expect(narrowed.narrowed() == nil)
         #expect(narrowed.listID != panel.listID)
     }
@@ -125,11 +125,11 @@ struct SnippetSearchPanelTests {
     @Test("목록만 꼬리·보류·선택을 본다. 비밀번호 칸이면 모두 닫힌다")
     func keepsOpen() throws {
         for (name, panel) in try Self.panels() {
-            func keeps(tail: String = "사랑 ", allows: Bool = true, secure: Bool = false) -> Bool {
+            func keeps(tail: String = "사랑", allows: Bool = true, secure: Bool = false) -> Bool {
                 SnippetSearchGate.keepsOpen(panel, tail: tail, allowsInsertion: allows, isSecureTextEntry: secure)
             }
             #expect(keeps(), "\(name)")
-            #expect(keeps(tail: "앞 사랑 "), "\(name) — 앞 글은 상관없다")
+            #expect(keeps(tail: "앞 사랑"), "\(name) — 앞 글은 상관없다")
             #expect(keeps(tail: "은혜") == (name != "results"), "\(name)")
             #expect(keeps(allows: false) == (name != "results"), "\(name)")
             #expect(!keeps(secure: true), "\(name)")
@@ -143,7 +143,7 @@ struct SnippetSearchPanelTests {
         let panel = try Self.opened(Self.tap())
         let row = try #require(panel.rows.last)
         guard case .replace(let suggestion) = SnippetSearchGate.rowTap(row, panel: panel) else { throw Unexpected() }
-        #expect(suggestion.trigger == "사랑 " && suggestion.prefix == nil)
+        #expect(suggestion.trigger == "사랑" && suggestion.prefix == nil)
         #expect(suggestion.body == panel.catalog.item(row)?.body)
     }
 
@@ -185,10 +185,10 @@ struct SnippetSearchInsertionTests {
         controller.syncWithDocument(documentTail: document.documentContextBeforeInput)
     }
 
-    private func open() -> SnippetSearchPanel? {
+    private func open(in catalog: SnippetSearchCatalog? = nil) -> SnippetSearchPanel? {
         controller.commitComposition()
         guard case .open(let panel) = SnippetSearchGate.toolTap(
-            panel: nil, isSecureTextEntry: false, isSnippetsEnabled: true, catalog: catalog, tail: controller.textTail,
+            panel: nil, isSecureTextEntry: false, isSnippetsEnabled: true, catalog: catalog ?? self.catalog, tail: controller.textTail,
             tailIsTruncated: controller.textTailIsTruncated, hasSelectedText: controller.hasSelectedText,
             isHeldAfterInsertion: controller.holdsSnippetsAfterInsertion) else { return nil }
         return panel
@@ -204,7 +204,7 @@ struct SnippetSearchInsertionTests {
 
     @Test("찾은 말부터 커서까지만 바뀌고 앞 글은 그대로다. 두 번 눌러도 한 번")
     func replacesOnce() throws {
-        host("앞 글 주소 ")
+        host("앞 글 주소")
         var panel = open()
         let row = try #require(panel?.rows.first)
         #expect(tap(row, &panel))
@@ -213,9 +213,23 @@ struct SnippetSearchInsertionTests {
         #expect(document.overDeletes == 0)
     }
 
+    /// 검증자 시험 `multiWordDeletionInDocument`(docs/v1.6.0/release/verify-snippet-search-trailing-space-tests)를 옮겼다 —
+    /// 2026-12-22 개정 전에는 뒤 띄어쓰기가 든 꼬리로 이 길(지울 글 안의 띄어쓰기)을 지났다
+    @Test("여러 낱말 — 안에 띄어쓰기가 든 지울 글을 문서에서 정확히 지운다")
+    func multiWordDeletionInDocument() throws {
+        let catalog = SnippetSearcherTests.catalog(user: [SnippetEntry(triggers: ["사람"], title: "나 같은   사람", body: "노래 본문")])
+        host("앞 나 같은   사람")
+        let panel = try #require(open(in: catalog))
+        guard case .results(let result) = panel.content else { Issue.record("목록 판이 아니다"); return }
+        #expect(result.hits.query.deletion == "나 같은   사람")
+        #expect(controller.insertSearched(SnippetSearchGate.rowTap(try #require(panel.rows.first), panel: panel)))
+        #expect(document.text == "앞 노래 본문")
+        #expect(document.overDeletes == 0)
+    }
+
     @Test("꼬리가 어긋나면 아무것도 하지 않는다")
     func rejectsMismatchedTail() throws {
-        host("주소 ")
+        host("주소")
         var panel = open()
         let row = try #require(panel?.rows.first)
         document.hostReplaceAll(with: "다른 글")
@@ -226,7 +240,7 @@ struct SnippetSearchInsertionTests {
 
     @Test("훑어보기는 아무 글도 지우지 않는다 — 방금 넣은 뒤에도 이어 넣고, 두 번 눌러도 한 번")
     func browsingNeverDeletes() throws {
-        host("앞 글 주소 ")
+        host("앞 글 주소")
         var panel = open()
         #expect(tap(try #require(panel?.rows.first), &panel))
         panel = open()
