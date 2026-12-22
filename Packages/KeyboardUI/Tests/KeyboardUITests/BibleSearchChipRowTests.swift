@@ -247,14 +247,22 @@ struct BibleSearchChipRowTests {
         chip.matches.map { BibleSearchRow(match: $0, text: "\(chip.word) 본문") }
     }
 
+    /// 창 그림의 실제 배율(픽셀 / pt) — 붙은 화면을 따른다(배율 1 화면만 있으면 1, 레티나면 2). `Self.scale`은 `ImageRenderer`가 쓰는
+    /// 정한 배율이라 창 그림에 쓰면 안 된다 — 배율 1 화면에서 클릭이 칩의 절반 자리에 떨어졌다(2026-12-22, `docs/v1.6.0/release/verify-key-after-panel-tap.md`)
+    private static func pictureScale(_ host: NSView) -> CGFloat {
+        guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds), host.bounds.width > 0 else { return 1 }
+        return CGFloat(rep.pixelsWide) / host.bounds.width
+    }
+
     /// 판 위 줄(위 40pt)의 칩 덩어리 — 픽셀 x 구간과 고른 칩인지
     private static func topChips(_ host: NSView) throws -> [(x: ClosedRange<Int>, selected: Bool)] {
         let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
         host.cacheDisplay(in: host.bounds, to: rep)
+        let scale = CGFloat(rep.pixelsWide) / host.bounds.width
         var chips: [(x: ClosedRange<Int>, selected: Bool)] = []
         for x in 0..<rep.pixelsWide {
             var kind: Bool?
-            for y in 0..<Int(40 * scale) {
+            for y in 0..<min(rep.pixelsHigh, Int(40 * scale)) {
                 guard let c = rep.colorAt(x: x, y: y) else { continue }
                 if c.blueComponent > 0.8, c.redComponent < 0.2, c.greenComponent < 0.2 { kind = true; break }
                 if c.greenComponent > 0.8, c.redComponent < 0.2, c.blueComponent < 0.2 { kind = false }
@@ -296,7 +304,7 @@ struct BibleSearchChipRowTests {
         }
         /// 누르고 뗀다 — 다음 확인 전 0.5초(움직임 0.2초와 거르는 0.4초가 지나게)
         func click(_ chip: ClosedRange<Int>, wait: TimeInterval = 0.5) throws {
-            let point = host.convert(CGPoint(x: CGFloat(chip.lowerBound + chip.upperBound) / 2 / Self.scale, y: 21), to: nil)
+            let point = host.convert(CGPoint(x: CGFloat(chip.lowerBound + chip.upperBound) / 2 / Self.pictureScale(host), y: 21), to: nil)
             for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
                 window.sendEvent(try #require(NSEvent.mouseEvent(
                     with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,

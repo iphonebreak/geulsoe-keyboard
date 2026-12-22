@@ -17,7 +17,6 @@ struct BibleBookWordTests {
         id: "bible-book-word-probe", displayName: "bible-book-word-probe",
         light: .init(keyboardBackground: "#000000", characterKey: "#FF0000", functionKey: "#00FF00", keyText: "#FFFF00", accent: "#0000FF"),
         dark: .init(keyboardBackground: "#000000", characterKey: "#C00000", functionKey: "#00C000", keyText: "#FFFF00", accent: "#0000FF"))
-    nonisolated private static let scale: CGFloat = 2
 
     private static func verses(_ count: Int, book: Int) -> [BibleVerseMatch] {
         (0..<count).map { BibleVerseMatch(book: book + $0 % 3, chapter: 1 + $0 / 30, verse: 1 + $0 % 30) }
@@ -77,7 +76,7 @@ struct BibleBookWordTests {
         }
         /// 누르고 뗀다 — 다음 확인 전 0.55초(움직임 0.2초와 거르는 0.4초가 지나게)
         func click(_ chip: ClosedRange<Int>, wait: TimeInterval = 0.55) throws {
-            let point = host.convert(CGPoint(x: CGFloat(chip.lowerBound + chip.upperBound) / 2 / BibleBookWordTests.scale, y: 21), to: nil)
+            let point = host.convert(CGPoint(x: CGFloat(chip.lowerBound + chip.upperBound) / 2 / pictureScale(), y: 21), to: nil)
             for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
                 window.sendEvent(try #require(NSEvent.mouseEvent(
                     with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
@@ -86,13 +85,20 @@ struct BibleBookWordTests {
             }
             settle(wait)
         }
+        /// 창 그림의 실제 배율(픽셀 / pt) — 붙은 화면을 따른다(배율 1 화면만 있으면 1, 레티나면 2). 고정값 2로 나누면
+        /// 배율 1 화면에서 클릭이 칩의 절반 자리에 떨어졌다(2026-12-22, `docs/v1.6.0/release/verify-key-after-panel-tap.md`)
+        func pictureScale() -> CGFloat {
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds), host.bounds.width > 0 else { return 1 }
+            return CGFloat(rep.pixelsWide) / host.bounds.width
+        }
         func topChips() throws -> [(x: ClosedRange<Int>, selected: Bool)] {
             let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
             host.cacheDisplay(in: host.bounds, to: rep)
+            let scale = CGFloat(rep.pixelsWide) / host.bounds.width
             var chips: [(x: ClosedRange<Int>, selected: Bool)] = []
             for x in 0..<rep.pixelsWide {
                 var kind: Bool?
-                for y in 0..<Int(40 * BibleBookWordTests.scale) {
+                for y in 0..<min(rep.pixelsHigh, Int(40 * scale)) {
                     guard let c = rep.colorAt(x: x, y: y) else { continue }
                     if c.blueComponent > 0.8, c.redComponent < 0.2, c.greenComponent < 0.2 { kind = true; break }
                     if c.greenComponent > 0.8, c.redComponent < 0.2, c.blueComponent < 0.2 { kind = false }
