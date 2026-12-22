@@ -64,7 +64,7 @@ struct SnippetSearchToolBadgeTests {
                 #expect(Self.content(Self.tap(tail: tail)) == .notFound(query: SnippetSearchQuery.windows(inTail: tail, isTruncated: false).last?.text ?? ""))
                 continue
             }
-            let ids = result.hits.titles + result.hits.bodies + (result.narrower.map { $0.titles + $0.bodies } ?? [])
+            let ids = result.hits.titles + result.hits.bodies + (result.lastWord.map { $0.titles + $0.bodies } ?? [])
             #expect(!ids.contains { builtIns.contains($0.section) }, "\(tail)")
         }
         guard case .results(let love) = Self.content(Self.tap(tail: "사랑")) else { throw Unexpected() }
@@ -148,7 +148,8 @@ struct SnippetSearchToolBadgeTests {
                 #expect(Self.badge(catalog: catalog, tail: tail, truncated: truncated) == nil, "\(tail)")
                 let panel = try #require({ if case .open(let panel) = Self.tap(catalog: catalog, tail: tail, truncated: truncated) { panel } else { nil } }())
                 #expect(panel.content == .browse, "\(tail)")
-                guard case .insert = SnippetSearchGate.rowTap(try #require(panel.rows.first), panel: panel) else { throw Unexpected() }
+                guard case .insert = SnippetSearchGate.rowTap(try #require(panel.rows.first), panel: panel, tail: tail,
+                                                              hasSelectedText: false, isHeldAfterInsertion: false) else { throw Unexpected() }
             }
         }
     }

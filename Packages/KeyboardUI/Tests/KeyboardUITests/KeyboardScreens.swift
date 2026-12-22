@@ -106,7 +106,7 @@ enum KeyboardScreen: String, CaseIterable, Sendable {
             onDismissSuggestions: {}, onBibleBadgeTap: {}, onBibleRowTap: { _ in }, onSnippetArm: { _ in true }, onSnippetCandidatesOpen: { _ in },
             onSnippetCandidateTap: { _ in }, onSnippetCandidatesClose: {}, onEmojiChipArm: { _ in true }, onEmojiAlternativesOpen: { _ in },
             onEmojiAlternativeTap: { _ in }, onEmojiAlternativesClose: {}, onSnippetSearchRowTap: { _ in }, onSnippetSearchSelect: { _ in },
-            onSnippetSearchNarrow: {}, onSnippetSearchClose: {}, fillsContainer: true, transparentAbove: true)
+            onSnippetSearchWord: { _ in }, onSnippetSearchClose: {}, fillsContainer: true, transparentAbove: true)
     }
 }
 

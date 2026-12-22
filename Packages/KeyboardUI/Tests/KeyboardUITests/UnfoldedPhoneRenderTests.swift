@@ -185,7 +185,7 @@ struct UnfoldedPhoneRenderTests {
         return KeyboardRootView(
             state: state, onEvent: { _ in }, onToolTap: { _ in }, onEmojiTap: { _ in }, onClipboardEntryTap: { _ in },
             onBibleBadgeTap: {}, onBibleRowTap: { _ in },
-            onSnippetSearchRowTap: { _ in }, onSnippetSearchSelect: { _ in }, onSnippetSearchNarrow: {}, onSnippetSearchClose: {},
+            onSnippetSearchRowTap: { _ in }, onSnippetSearchSelect: { _ in }, onSnippetSearchWord: { _ in }, onSnippetSearchClose: {},
             fillsContainer: fills, transparentAbove: fills)
     }
     private struct PanelNotOpened: Error {}

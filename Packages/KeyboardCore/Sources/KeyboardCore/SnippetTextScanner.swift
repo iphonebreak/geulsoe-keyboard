@@ -175,6 +175,11 @@ struct SnippetTextScanner {
 
     // MARK: 바이트
 
+    /// 찾기와 같은 접기(A~Z만 소문자)를 한 글 — 찾기가 같게 보는 두 말을 같은 값으로 만든다(낱말 칩의 같은 낱말 견주기, 2026-12-22)
+    static func foldedText(_ text: String) -> String {
+        String(decoding: text.utf8.map(folded), as: UTF8.self)
+    }
+
     @inline(__always)
     private static func folded(_ byte: UInt8) -> UInt8 {
         (0x41...0x5A).contains(byte) ? byte | 0x20 : byte

@@ -21,7 +21,8 @@ public struct SnippetSearchFilter: Equatable, Identifiable, Sendable {
 
 /// 채움글 찾기 판 — **값 하나**(PDR `snippet-search-tool.md` 4절). 뷰 상태가 이 값을 들면 열림, nil이면 닫힘이다.
 ///
-/// 고른 칩도 여기 있다 — 다시 찾으면 목록과 함께 '전체'로 돌아가야 해서 뷰의 `@State`에 두지 않는다. 열린 동안 다시 찾지 않는다(얼림).
+/// 고른 칩도 여기 있다 — 낱말을 고르면 목록과 함께 '전체'로 돌아가야 해서 뷰의 `@State`에 두지 않는다. 열린 동안 다시 찾지 않는다(얼림).
+/// 낱말 칩(2026-12-22)은 판을 연 **뒤** 주 스레드 밖에서 세어 `withWordChoices`로 끼운다 — 그 전과 칩이 없는 판은 지금 그대로다.
 /// ★ 찾은 말·목록은 사용자 유래다 — 판이 닫히면 사라지고, 저장·로그·분석 어디에도 넣지 않는다(보안 규칙).
 public struct SnippetSearchPanel: Sendable {
 
@@ -36,10 +37,12 @@ public struct SnippetSearchPanel: Sendable {
         case empty
     }
 
-    /// 스크롤을 맨 위로 되돌릴 때를 아는 값 — 고른 칩이나 찾은 말이 바뀌면 달라진다
+    /// 스크롤을 맨 위로 되돌릴 때를 아는 값 — 고른 칩이나 찾은 말(고른 낱말)이 바뀌면 달라진다
     public struct ListID: Hashable, Sendable {
         let scope: SnippetSearchScope
         let deletion: String
+        /// 고른 낱말 칩 번호 — 앞쪽 낱말 둘은 지울 글(빈 글)이 같아 번호로 가른다. 칩이 없으면 0(처음 칩과 같다 — 끼워도 스크롤이 튀지 않는다)
+        public let word: Int
     }
 
     public let catalog: SnippetSearchCatalog
@@ -48,32 +51,48 @@ public struct SnippetSearchPanel: Sendable {
     public let selected: SnippetSearchScope
     /// 지금 고른 칩의 줄들
     public let rows: [SnippetSearchItemID]
+    /// 낱말마다 고르는 칩 — 목록 판에서 세기가 끝난 뒤에만 있다. nil이면 줄 맨 앞은 굵은 찾은 말 글자(지금 그대로)
+    public let wordChoices: SnippetSearchWordChoices?
 
     init(catalog: SnippetSearchCatalog, content: Content) {
-        let filters = Self.filters(for: content, catalog: catalog)
-        self.init(catalog: catalog, content: content, filters: filters, selected: filters.first?.scope ?? .all)
+        let filters = Self.filters(for: content, hits: Self.hits(content, nil), catalog: catalog)
+        self.init(catalog: catalog, content: content, wordChoices: nil, filters: filters, selected: filters.first?.scope ?? .all)
     }
 
-    private init(catalog: SnippetSearchCatalog, content: Content, filters: [SnippetSearchFilter], selected: SnippetSearchScope) {
+    private init(
+        catalog: SnippetSearchCatalog, content: Content, wordChoices: SnippetSearchWordChoices?, filters: [SnippetSearchFilter],
+        selected: SnippetSearchScope
+    ) {
         self.catalog = catalog
         self.content = content
+        self.wordChoices = wordChoices
         self.filters = filters
         self.selected = selected
-        self.rows = Self.rows(for: content, scope: selected, catalog: catalog)
+        self.rows = Self.rows(for: content, hits: Self.hits(content, wordChoices), scope: selected, catalog: catalog)
+    }
+
+    /// 지금 목록을 낸 결과 — 고른 낱말 칩, 없으면 처음 결과. 목록 판이 아니면 nil
+    private static func hits(_ content: Content, _ wordChoices: SnippetSearchWordChoices?) -> SnippetSearchHits? {
+        guard case .results(let result) = content else { return nil }
+        return wordChoices?.selected.hits ?? result.hits
     }
 
     // MARK: 그릴 것
 
-    /// 찾은 말 — 목록 판만
+    /// 처음 찾은 말 — 목록 판만. 낱말 칩이 없을 때 줄 맨 앞의 굵은 글자다
     public var query: String? {
-        guard case .results(let result) = content else { return nil }
-        return result.hits.query.text
+        firstResult?.hits.query.text
     }
 
-    /// 다시 찾기 칩이 있으면 그 결과
-    public var narrower: SnippetSearchHits? {
+    /// 처음 결과(판을 연 그 결과) — 목록 판만. 판을 열어 둘지(`SnippetSearchGate.keepsOpen`)와 늦은 칩 받기가 이것을 본다
+    public var firstResult: SnippetSearchResult? {
         guard case .results(let result) = content else { return nil }
-        return result.narrower
+        return result
+    }
+
+    /// 지금 목록의 찾을 말 — 고른 낱말(형광펜·처음 칩이면 처음 찾은 말). 목록 판이 아니면 nil
+    public var searchedQuery: SnippetSearchQuery? {
+        Self.hits(content, wordChoices)?.query
     }
 
     /// 안내 판이면 가운데 두 줄, 줄이 있는 판이면 nil
@@ -87,13 +106,14 @@ public struct SnippetSearchPanel: Sendable {
     }
 
     public var listID: ListID {
-        guard case .results(let result) = content else { return ListID(scope: selected, deletion: "") }
-        return ListID(scope: selected, deletion: result.hits.query.deletion)
+        guard case .results(let result) = content else { return ListID(scope: selected, deletion: "", word: 0) }
+        let word = wordChoices?.selectedIndex ?? 0
+        return ListID(scope: selected, deletion: wordChoices?.selected.hits.query.deletion ?? result.hits.query.deletion, word: word)
     }
 
     // MARK: VoiceOver
 
-    /// 판이 열릴 때·다시 찾은 뒤 한 번 읽는 말
+    /// 판이 열릴 때 한 번 읽는 말
     public var announcement: String {
         if let messageLines { return SnippetSearchText.spokenNotice(messageLines) }
         if let query { return SnippetSearchText.spokenCount(name: query, count: rows.count) }
@@ -118,21 +138,30 @@ public struct SnippetSearchPanel: Sendable {
 
     // MARK: 바꾸기
 
-    /// 다른 칩을 고른 판. 없는 칩이면 그대로
+    /// 다른 칩을 고른 판. 없는 칩이면 그대로. 고른 낱말은 그대로 둔다
     public func selecting(_ scope: SnippetSearchScope) -> SnippetSearchPanel {
         guard scope != selected, filters.contains(where: { $0.scope == scope }) else { return self }
-        return SnippetSearchPanel(catalog: catalog, content: content, filters: filters, selected: scope)
+        return SnippetSearchPanel(catalog: catalog, content: content, wordChoices: wordChoices, filters: filters, selected: scope)
     }
 
-    /// 마지막 낱말로 다시 찾은 판 — 고르기는 '전체'로, 지울 글도 그 낱말부터. 다시 찾을 것이 없으면 nil
-    public func narrowed() -> SnippetSearchPanel? {
-        narrower.map { SnippetSearchPanel(catalog: catalog, content: .results(SnippetSearchResult(hits: $0, narrower: nil))) }
+    /// 다 센 낱말 칩을 끼운 판 — 처음 칩이 골라져 있어 목록·고른 종류·스크롤 자리가 그대로다. 목록 판이 아니면 그대로
+    public func withWordChoices(_ choices: SnippetSearchWordChoices) -> SnippetSearchPanel {
+        guard case .results = content else { return self }
+        return SnippetSearchPanel(catalog: catalog, content: content, wordChoices: choices, filters: filters, selected: selected)
     }
 
-    private static func filters(for content: Content, catalog: SnippetSearchCatalog) -> [SnippetSearchFilter] {
+    /// 낱말 칩을 고른 판 — 그 낱말의 목록으로, 종류 고르기는 '전체'로(스크롤은 `listID`가 바뀌어 맨 위로).
+    /// 칩이 없거나 이미 고른 칩·없는 번호면 nil
+    public func choosingWord(_ index: Int) -> SnippetSearchPanel? {
+        guard let next = wordChoices?.selecting(index) else { return nil }
+        let filters = Self.filters(for: content, hits: next.selected.hits, catalog: catalog)
+        return SnippetSearchPanel(catalog: catalog, content: content, wordChoices: next, filters: filters, selected: filters.first?.scope ?? .all)
+    }
+
+    private static func filters(for content: Content, hits: SnippetSearchHits?, catalog: SnippetSearchCatalog) -> [SnippetSearchFilter] {
         switch content {
-        case .results(let result):
-            let hits = result.hits
+        case .results:
+            guard let hits else { return [] }
             return [SnippetSearchFilter(scope: .all, name: SnippetSearchText.allName, count: hits.count),
                     SnippetSearchFilter(scope: .titles, name: SnippetSearchText.titlesName, count: hits.titles.count),
                     SnippetSearchFilter(scope: .bodies, name: SnippetSearchText.bodiesName, count: hits.bodies.count)]
@@ -146,11 +175,13 @@ public struct SnippetSearchPanel: Sendable {
         }
     }
 
-    private static func rows(for content: Content, scope: SnippetSearchScope, catalog: SnippetSearchCatalog) -> [SnippetSearchItemID] {
+    private static func rows(
+        for content: Content, hits: SnippetSearchHits?, scope: SnippetSearchScope, catalog: SnippetSearchCatalog
+    ) -> [SnippetSearchItemID] {
         switch (content, scope) {
-        case (.results(let result), .all): result.hits.titles + result.hits.bodies
-        case (.results(let result), .titles): result.hits.titles
-        case (.results(let result), .bodies): result.hits.bodies
+        case (.results, .all): hits.map { $0.titles + $0.bodies } ?? []
+        case (.results, .titles): hits?.titles ?? []
+        case (.results, .bodies): hits?.bodies ?? []
         case (.browse, .section(let section)):
             catalog.sections[section].indices.map { SnippetSearchItemID(section: section, item: $0) }
         default: []

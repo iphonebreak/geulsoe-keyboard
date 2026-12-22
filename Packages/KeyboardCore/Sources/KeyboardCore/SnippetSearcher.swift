@@ -14,8 +14,9 @@ public struct SnippetSearchHits: Equatable, Sendable {
 public struct SnippetSearchResult: Equatable, Sendable {
     /// 하나라도 걸리는 **가장 긴 말**의 결과
     public let hits: SnippetSearchHits
-    /// 마지막 낱말 하나로 다시 찾은 결과 — 찾은 말이 두 낱말 이상이고 개수가 **다를 때만**(같으면 같은 글들이라 눌러도 그대로다)
-    public let narrower: SnippetSearchHits?
+    /// 마지막 낱말 하나의 결과 — 찾은 말이 **두 낱말 이상일 때만**(한 낱말이면 `hits`가 곧 그것이다). 처음 찾을 때 공짜로 나온다.
+    /// 낱말 칩의 마지막 낱말 칩이 이 값을 쓴다(2026-12-22 — 옛 다시 찾기 칩 `narrower`. 개수가 같아도 둔다: 지우는 글이 다르다)
+    public let lastWord: SnippetSearchHits?
 }
 
 /// 채움글 찾기(PDR `snippet-search-tool.md` 3절) — 도구를 **누를 때 한 번**, 마지막 낱말로 한 바퀴 훑고, 더 긴 말은 거기 걸린 항목에서만 본다.
@@ -36,9 +37,9 @@ public enum SnippetSearcher {
         for query in windows.dropLast() {
             let hits = hits(for: query, in: catalog, among: candidates)
             guard hits.count > 0 else { continue }
-            return SnippetSearchResult(hits: hits, narrower: lastHits.count == hits.count ? nil : lastHits)
+            return SnippetSearchResult(hits: hits, lastWord: lastHits)
         }
-        return lastHits.count > 0 ? SnippetSearchResult(hits: lastHits, narrower: nil) : nil
+        return lastHits.count > 0 ? SnippetSearchResult(hits: lastHits, lastWord: nil) : nil
     }
 
     /// 긴 말 안에서도 마지막 낱말이 낱말 첫머리인가. 옛 결합형 낱자에 바로 붙은 말(`가ᆢ나`)은 아니어서 항목을 줄이지 않고 모두 본다

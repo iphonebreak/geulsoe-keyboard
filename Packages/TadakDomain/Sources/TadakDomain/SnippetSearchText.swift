@@ -28,17 +28,8 @@ public enum SnippetSearchText {
     /// 고르기 값·판이 열릴 때의 알림 — 「사랑, 357개」
     public static func spokenCount(name: String, count: Int) -> String { "\(name), \(count)개" }
 
-    /// 다시 찾기 칩 — 「'죄인'으로 찾기(82)」
-    public static func narrowChip(word: String, count: Int) -> String { "\(quoted(word))\(particle(after: word)) 찾기(\(count))" }
-    public static func narrowSpoken(word: String, count: Int) -> String { "\(word)\(particle(after: word)) 찾기, \(count)개" }
-
-    /// 받침이 없거나 ㄹ이면 '로', 있으면 '으로'. 한글 음절로 끝나지 않으면 읽는 법을 몰라 '(으)로'
-    private static func particle(after word: String) -> String {
-        guard let last = word.unicodeScalars.last, (0xAC00...0xD7A3).contains(last.value) else { return "(으)로" }
-        let finalConsonant = (last.value - 0xAC00) % 28
-        let rieul: UInt32 = 8
-        return finalConsonant == 0 || finalConsonant == rieul ? "로" : "으로"
-    }
+    /// 낱말 칩 묶음(2026-12-22)의 VoiceOver 이름·힌트·'친 글은 그대로 둬요'는 구절 찾기와 한 벌이다 — `BibleSearchText.wordChoiceLabel`·
+    /// `wordChoiceHint`·`keepsTypedTextNote`. 옛 다시 찾기 칩 문구(「'죄인'으로 찾기(82)」)는 지웠다.
 
     // MARK: 줄
 

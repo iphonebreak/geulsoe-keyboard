@@ -133,6 +133,37 @@ struct SnippetSearchQueryTests {
             #expect(queries.map(\.wordCount) == Array((1...max(1, queries.count)).reversed()).prefix(queries.count).map { $0 })
         }
     }
+
+    // MARK: 낱말 하나씩 (2026-12-22 개정 — 낱말마다 고르는 칩)
+
+    private func words(_ tail: String, truncated: Bool = false) -> [String] {
+        SnippetSearchQuery.words(inTail: tail, isTruncated: truncated).map { "\($0.text)|\($0.deletion)|\($0.wordCount)" }
+    }
+
+    @Test("낱말 하나씩 — 꼬리 순서, 마지막 낱말만 지울 글이 있고 모두 한 낱말짜리다")
+    func singleWords() {
+        #expect(words("나 같은 죄인") == ["나||1", "같은||1", "죄인|죄인|1"])
+        #expect(words("나 같은 죄인.") == ["나||1", "같은||1", "죄인|죄인.|1"])
+        #expect(words("사랑,은혜") == ["사랑||1", "은혜|은혜|1"], "문장부호도 경계 — 처음 찾기와 같은 낱말 나누기")
+        #expect(words("405 찬송").first == "405||1")
+        #expect(SnippetSearchQuery.words(inTail: "405 찬송", isTruncated: false).first?.number == 405, "번호 일치가 그대로 걸린다")
+    }
+
+    @Test("낱말 하나씩 — 마지막 낱말은 처음 찾기의 가장 짧은 말과 같다", arguments: ["나 같은 죄인", "사랑.", "a b c d e f g", "주ㅎ", "(사랑", "첫 줄\n둘째 줄🙂"])
+    func lastWordMatchesShortestWindow(tail: String) {
+        #expect(SnippetSearchQuery.words(inTail: tail, isTruncated: false).last == windows(tail).last)
+    }
+
+    @Test("낱말 하나씩 — 띄어쓰기 뒤·낱말 없음·앞 줄·잘린 첫 낱말·다섯 넘는 낱말은 처음 찾기와 같은 규칙")
+    func singleWordsFollowWindowRules() {
+        #expect(words("사랑 ").isEmpty)
+        #expect(words("사랑 ㅇ").isEmpty)
+        #expect(words("ㅋㅋ").isEmpty)
+        #expect(words("사랑\n은혜") == ["은혜|은혜|1"])
+        #expect(words("랑 은혜", truncated: true) == ["은혜|은혜|1"])
+        #expect(words("가 나 다 라 마 바") == ["나||1", "다||1", "라||1", "마||1", "바|바|1"])
+    }
+
 }
 
 /// 씨앗이 고정된 난수 — 실패를 다시 만들 수 있게

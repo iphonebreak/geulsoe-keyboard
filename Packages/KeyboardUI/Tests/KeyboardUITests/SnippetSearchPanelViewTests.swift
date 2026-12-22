@@ -27,7 +27,7 @@ struct SnippetSearchPanelViewTests {
 
     // MARK: 판 다섯 종류
 
-    enum Kind: CaseIterable { case results, narrower, browse, notFound, featureOff, empty }
+    enum Kind: CaseIterable { case results, multiWord, browse, notFound, featureOff, empty }
 
     private static let user = [
         SnippetEntry(trigger: "사랑글", title: "첫째 글", body: "본문 하나\n둘째 줄"),
@@ -40,7 +40,7 @@ struct SnippetSearchPanelViewTests {
             : SnippetSourceComposer.compose(order: [.userSnippets], userEntries: user, packs: [:], builtInGroups: []).searchCatalog
         let tail = switch kind {
         case .results: "사랑"
-        case .narrower: "같은 사랑"
+        case .multiWord: "같은 사랑"
         case .notFound: "컴퓨터"
         case .browse, .featureOff, .empty: ""
         }
@@ -59,7 +59,7 @@ struct SnippetSearchPanelViewTests {
     }
 
     private func view(_ panel: SnippetSearchPanel, dark: Bool = false) -> SnippetSearchPanelView {
-        SnippetSearchPanelView(panel: panel, theme: theme(dark: dark), onRowTap: { _ in }, onSelect: { _ in }, onNarrow: {}, onClose: {})
+        SnippetSearchPanelView(panel: panel, theme: theme(dark: dark), onRowTap: { _ in }, onSelect: { _ in }, onSelectWord: { _ in }, onClose: {})
     }
 
     // MARK: 그리기
@@ -172,7 +172,7 @@ struct SnippetSearchPanelViewTests {
     // MARK: 고르기 줄
 
     private func filterBar(_ panel: SnippetSearchPanel) throws -> Rendered {
-        try render(SnippetSearchFilterChips(panel: panel, theme: theme(), onSelect: { _ in }, onNarrow: {}).fixedSize())
+        try render(SnippetSearchFilterChips(panel: panel, theme: theme(), onSelect: { _ in }, onSelectWord: { _ in }).fixedSize())
     }
 
     @Test("고른 칩만 강조 색 — 고르면 강조가 오른쪽으로 옮겨 간다")
@@ -183,14 +183,7 @@ struct SnippetSearchPanelViewTests {
         #expect(second.x.lowerBound > first.x.upperBound)
     }
 
-    @Test("다시 찾기 칩은 있을 때만 줄 맨 뒤에 붙는다 · 줄 높이는 34 안")
-    func narrowChip() throws {
-        let panel = try Self.panel(.narrower)
-        let narrowed = try #require(panel.narrowed())
-        let image = try filterBar(panel)
-        #expect(CGFloat(image.height) / Self.scale <= 34)
-        #expect(image.width > (try filterBar(narrowed)).width)
-    }
+    // 2026-12-22 — 다시 찾기 칩(「'사랑'으로 찾기(3)」) 시험은 낱말 칩 시험(`SnippetSearchChipRowTests`)으로 옮겼다
 
     @Test("찾은 말이 길면 160pt에서 끝을 줄인다 — 상자 밖으로 넘쳐 그리지 않는다")
     func longQuery() throws {
@@ -212,7 +205,7 @@ struct SnippetSearchPanelViewTests {
         state.snippetSearchPanel = panel
         return try render(KeyboardRootView(
             state: state, onEvent: { _ in }, onToolTap: { _ in }, onSnippetSearchRowTap: { _ in }, onSnippetSearchSelect: { _ in },
-            onSnippetSearchNarrow: {}, onSnippetSearchClose: {}).frame(width: 393))
+            onSnippetSearchWord: { _ in }, onSnippetSearchClose: {}).frame(width: 393))
     }
 
     @Test("판 값이 있으면 자판 대신 그린다 — 전체 높이는 그대로, 없으면 자판")

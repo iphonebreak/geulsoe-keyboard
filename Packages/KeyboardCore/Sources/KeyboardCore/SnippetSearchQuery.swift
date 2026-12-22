@@ -43,6 +43,22 @@ public struct SnippetSearchQuery: Equatable, Sendable {
         }
     }
 
+    /// 낱말 하나씩의 찾을 말 — 낱말마다 고르는 칩(2026-12-22 개정)의 재료. 꼬리 순서, 모두 `wordCount == 1`(숫자면 번호 일치가 걸린다).
+    ///
+    /// 낱말 나누기·마지막 줄·잘린 첫 낱말·띄어쓰기 뒤·다섯 낱말 상한은 `windows`와 **같은 규칙**이다 — 칩 낱말이 처음 찾기의 낱말과 같아야 한다.
+    /// **마지막 낱말만 지울 글을 갖는다**(그 낱말부터 커서까지 — `windows`의 마지막과 같은 값). 앞쪽 낱말은 지우지 않으므로 지울 글이 빈 글이다.
+    public static func words(inTail tail: String, isTruncated: Bool) -> [SnippetSearchQuery] {
+        let lineStart = tail.lastIndex(where: \.isNewline).map { tail.index(after: $0) } ?? tail.startIndex
+        let words = words(in: tail, from: lineStart).filter { !(isTruncated && $0.lowerBound == tail.startIndex) }
+        guard let end = words.last?.upperBound, !tail[end...].contains(where: \.isWhitespace) else { return [] }
+        let recent = Array(words.suffix(maximumWordCount))
+        return recent.indices.map { index in
+            let word = recent[index]
+            let isLast = index == recent.count - 1
+            return SnippetSearchQuery(text: searchText(tail[word]), deletion: isLast ? String(tail[word.lowerBound...]) : "", wordCount: 1)
+        }
+    }
+
     /// 낱말 구간들 — 시작은 늘 글자(Character) 경계다. 끝은 글자 안일 수 있다(음절에 붙은 옛 결합형 낱자는 낱말이 아니다)
     private static func words(in tail: String, from lineStart: String.Index) -> [Range<String.Index>] {
         var words: [Range<String.Index>] = []

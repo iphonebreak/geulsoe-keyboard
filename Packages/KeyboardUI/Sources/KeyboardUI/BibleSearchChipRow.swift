@@ -67,34 +67,15 @@ struct BibleSearchChipRow: View {
             : (chip.word, "(\(chip.count))")
     }
 
+    /// 칩 모양은 채움글 찾기 판과 한 벌(`SearchChip`, 2026-12-22 — 그림은 묶기 전과 같다)
     private func wordChip(_ chip: BibleSearchWordChip, isSelected: Bool, action: @escaping () -> Void) -> some View {
         let parts = Self.wordChipParts(chip)
-        return Button(action: action) {
-            WidthCap(maxWidth: Self.wordChipMaxWidth - 20) {
-                HStack(spacing: 0) {
-                    Text(parts.name)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                    Text(parts.count)
-                        .lineLimit(1)
-                        .fixedSize()
-                }
-            }
-            .font(.system(size: 13, weight: isSelected ? .semibold : .regular))
-            .monospacedDigit()
-            .foregroundStyle(isSelected ? theme.keyboardBackground : theme.keyText)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .background(isSelected ? theme.accent : theme.functionKey, in: Capsule())
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
+        return SearchChip(label: .named(name: parts.name, count: parts.count, maxWidth: Self.wordChipMaxWidth),
+                          isSelected: isSelected, theme: theme, action: action)
     }
 
     private var separator: some View {
-        Rectangle()
-            .fill(theme.backdropText.opacity(0.2))
-            .frame(width: 1, height: 16)
+        SearchChipSeparator(theme: theme)
     }
 
     // MARK: - 책 칩 (낱말 칩 전 그대로)
@@ -127,23 +108,9 @@ struct BibleSearchChipRow: View {
 
     private func bookButton(_ filter: BibleBookFilter) -> some View {
         let selected = selectedBook == filter.book
-        return Button {
+        return SearchChip(label: .text(BibleSearchPanelView.chipLabel(filter)), isSelected: selected, theme: theme) {
             onSelectBook(filter.book)
-        } label: {
-            Text(BibleSearchPanelView.chipLabel(filter))
-                .font(.system(size: 13, weight: selected ? .semibold : .regular))
-                .monospacedDigit()
-                .foregroundStyle(selected ? theme.keyboardBackground : theme.keyText)
-                .lineLimit(1)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(
-                    selected ? theme.accent : theme.functionKey,
-                    in: Capsule()
-                )
-                .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
         .accessibilityLabel("\(filter.name) \(BibleCountText.spokenCount(filter.count))")
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }

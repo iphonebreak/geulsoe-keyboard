@@ -56,7 +56,7 @@ public struct KeyboardRootView: View {
     private let onEmojiAlternativesClose: (() -> Void)?
     private let onSnippetSearchRowTap: ((SnippetSearchItemID) -> Void)?
     private let onSnippetSearchSelect: ((SnippetSearchScope) -> Void)?
-    private let onSnippetSearchNarrow: (() -> Void)?
+    private let onSnippetSearchWord: ((Int) -> Void)?
     private let onSnippetSearchClose: (() -> Void)?
     private let onBackspaceHoldBegan: ((UInt64) -> Bool)?
     private let onBackspaceHoldEnded: ((UInt64) -> Void)?
@@ -110,7 +110,7 @@ public struct KeyboardRootView: View {
     ///   - onEmojiAlternativesOpen: 무장 순간·VoiceOver 「다른 이모지 고르기」 — 고르는 패널을 연다(조립 지점이 다시 판정).
     ///   - onEmojiAlternativeTap: 고르는 패널의 칸 — 조립 지점이 꼬리 정합 뒤 칩 탭과 같은 `replaceCurrentWord`로 넣는다.
     ///   - onEmojiAlternativesClose: 고르는 패널 「돌아가기」 — 패널만 닫는다.
-    ///   - onSnippetSearchRowTap/Select/Narrow/Close: 채움글 찾기 판의 줄·고르기 칩·다시 찾기 칩·「돌아가기」. 하나라도 nil이면 판을 그리지 않는다.
+    ///   - onSnippetSearchRowTap/Select/Word/Close: 채움글 찾기 판의 줄·고르기 칩·낱말 칩(번호, 2026-12-22 — 옛 다시 찾기 칩)·「돌아가기」. 하나라도 nil이면 판을 그리지 않는다.
     ///   - onCursorMove: 커서 이동 도구(◀ -1 / ▶ +1).
     ///   - onEmojiTap: 이모지 그리드에서 이모지를 골랐을 때.
     ///   - onKeyPress: 자판 키 터치다운(⌫ 글자 반복 포함) — 클릭음·진동 재생 시점. ⌫ 닻·단어 박자의 피드백은 조립 지점이 결과를 보고 낸다.
@@ -149,7 +149,7 @@ public struct KeyboardRootView: View {
         onEmojiAlternativesClose: (() -> Void)? = nil,
         onSnippetSearchRowTap: ((SnippetSearchItemID) -> Void)? = nil,
         onSnippetSearchSelect: ((SnippetSearchScope) -> Void)? = nil,
-        onSnippetSearchNarrow: (() -> Void)? = nil,
+        onSnippetSearchWord: ((Int) -> Void)? = nil,
         onSnippetSearchClose: (() -> Void)? = nil,
         onBackspaceHoldBegan: ((UInt64) -> Bool)? = nil,
         onBackspaceHoldEnded: ((UInt64) -> Void)? = nil,
@@ -186,7 +186,7 @@ public struct KeyboardRootView: View {
         self.onEmojiAlternativesClose = onEmojiAlternativesClose
         self.onSnippetSearchRowTap = onSnippetSearchRowTap
         self.onSnippetSearchSelect = onSnippetSearchSelect
-        self.onSnippetSearchNarrow = onSnippetSearchNarrow
+        self.onSnippetSearchWord = onSnippetSearchWord
         self.onSnippetSearchClose = onSnippetSearchClose
         self.onBackspaceHoldBegan = onBackspaceHoldBegan
         self.onBackspaceHoldEnded = onBackspaceHoldEnded
@@ -295,13 +295,13 @@ public struct KeyboardRootView: View {
                 .padding(.bottom, 4)
                 .frame(maxWidth: areaMaxWidth)
             } else if let panel = state.snippetSearchPanel, let onSnippetSearchRowTap, let onSnippetSearchSelect,
-                      let onSnippetSearchNarrow, let onSnippetSearchClose {
+                      let onSnippetSearchWord, let onSnippetSearchClose {
                 SnippetSearchPanelView(
                     panel: panel,
                     theme: theme,
                     onRowTap: onSnippetSearchRowTap,
                     onSelect: onSnippetSearchSelect,
-                    onNarrow: onSnippetSearchNarrow,
+                    onSelectWord: onSnippetSearchWord,
                     onClose: onSnippetSearchClose
                 )
                 .frame(height: state.keyboardHeight)

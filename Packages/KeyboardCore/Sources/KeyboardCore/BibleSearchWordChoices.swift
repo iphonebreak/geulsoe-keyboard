@@ -5,15 +5,8 @@ import TadakDomain
 /// 이름(`word`)·수·주소는 사용자가 친 글에서 나온다 — 화면에만 쓰고 저장·로그·분석에 넣지 않는다.
 public struct BibleSearchWordChip: Equatable, Sendable {
 
-    /// 넣는 길이 칩마다 다르다(PDR `bible-search-word-chips.md` 6절).
-    public enum Kind: Equatable, Sendable {
-        /// 처음 찾은 말 — 그 말(`typedText`)을 지우고 넣는다(지금 길)
-        case first
-        /// 마지막 낱말 — 그 낱말을 지우고 넣는다(커서 바로 앞이라 지울 수 있다)
-        case lastWord
-        /// 앞쪽 낱말 — 아무것도 지우지 않고 커서 자리에 넣는다
-        case earlierWord
-    }
+    /// 넣는 길이 칩마다 다르다(PDR `bible-search-word-chips.md` 6절) — 채움글 찾기 판과 한 벌(`SearchWordChipKind`)
+    public typealias Kind = SearchWordChipKind
 
     public let kind: Kind
     /// 칩 이름이자 찾은 말 — 사용자가 친 원문 그대로. 처음 칩이면 `BibleSearchResult.matchedQuery`
@@ -36,8 +29,8 @@ public struct BibleSearchWordChip: Equatable, Sendable {
 /// 낱말 칩이 하나도 안 생기면 `make`가 nil을 주고 판은 지금과 같다.
 ///
 /// 낱말 나누기는 캐스케이드와 같게 **공백만** 본다(`BibleSearchCascade.search`) — 채움글 찾기의 문장부호 경계를 가져오면
-/// 처음 찾은 말과 칩 낱말이 서로 다른 규칙으로 잘린다. 채움글 찾기 판에 같은 칩을 넣을지는 아직 정하지 않았다(10절) —
-/// 그래서 이름에 `BibleSearch`를 붙이고 일반화하지 않는다.
+/// 처음 찾은 말과 칩 낱말이 서로 다른 규칙으로 잘린다. 채움글 찾기 판도 같은 칩을 단다(2026-12-22 — `SnippetSearchWordChoices`).
+/// 칩 종류·앞 띄어쓰기는 한 벌(`SearchWordChips.swift`)이고, 낱말 나누기·찾기·거르기가 달라 이 타입은 따로 둔다.
 public struct BibleSearchWordChoices: Equatable, Sendable {
 
     /// 맨 앞은 늘 `.first`, 그 뒤는 꼬리 순서
@@ -150,8 +143,7 @@ public enum BibleSearchRowTap {
             guard ReplacementGate.allowsSnippetInsertion(isHeldAfterInsertion: isHeldAfterInsertion,
                                                          hasSelectedText: hasSelectedText) else { return .none }
             let text = SnippetSuggestion(trigger: chip.word, title: reference, body: row.text, prefix: prefix).insertedText
-            let needsSpace = tail.last.map { !$0.isWhitespace } ?? false
-            return .insert(needsSpace ? " " + text : text)
+            return .insert(SearchWordInsertion.earlierWordText(text, tail: tail))
         }
     }
 }

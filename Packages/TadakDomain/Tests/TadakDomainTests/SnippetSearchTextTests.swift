@@ -23,14 +23,6 @@ struct SnippetSearchTextTests {
         #expect(SnippetSearchText.numberBadge(origin: "찬송가", number: 239) == "찬송가 239")
     }
 
-    @Test("조사 — 받침이 없거나 ㄹ이면 '로', 있으면 '으로', 한글 음절로 안 끝나면 '(으)로'", arguments: [
-        ("죄인", "으로"), ("친구", "로"), ("길", "로"), ("사랑", "으로"), ("love", "(으)로"), ("405", "(으)로"), ("ㅋ", "(으)로"), ("", "(으)로"),
-    ])
-    func particle(word: String, expected: String) {
-        #expect(SnippetSearchText.narrowChip(word: word, count: 82) == "'\(word)'\(expected) 찾기(82)")
-        #expect(SnippetSearchText.narrowSpoken(word: word, count: 82) == "\(word)\(expected) 찾기, 82개")
-    }
-
     @Test("VoiceOver 문장")
     func spoken() {
         #expect(SnippetSearchText.spokenCount(name: "사랑", count: 357) == "사랑, 357개")
@@ -46,8 +38,8 @@ struct SnippetSearchTextTests {
         let texts = SnippetSearchText.notFoundLines(query: "가") + SnippetSearchText.featureOffLines + SnippetSearchText.emptyLines + [
             SnippetSearchText.chip(name: SnippetSearchText.allName, count: 1), SnippetSearchText.titlesName, SnippetSearchText.bodiesName,
             SnippetSearchText.quoted("가"), SnippetSearchText.triggerBadge("가"), SnippetSearchText.triggerLinePrefix,
-            SnippetSearchText.numberBadge(origin: "가", number: 1), SnippetSearchText.narrowChip(word: "love", count: 1),
-            SnippetSearchText.narrowSpoken(word: "가", count: 1), SnippetSearchText.spokenCount(name: "가", count: 1),
+            SnippetSearchText.numberBadge(origin: "가", number: 1),
+            SnippetSearchText.spokenCount(name: "가", count: 1),
             SnippetSearchText.resultsFilterLabel, SnippetSearchText.browseFilterLabel, SnippetSearchText.filterHint,
             SnippetSearchText.rowLabel(title: "가", badge: "나"), SnippetSearchText.back,
         ]

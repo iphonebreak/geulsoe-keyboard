@@ -375,7 +375,7 @@ struct KeyboardControllerWiringTests {
         #expect(start.contains("deliver: { [weak self] choices in self?.viewState?.bibleSearchWordChips = choices }"))
         // 세기는 여기서만 시작한다 — 손이 멈출 때마다 세지 않는다
         #expect(try Self.controller().components(separatedBy: "startBibleWordCount(").count == 3, "정의 하나와 부르는 곳 하나")
-        #expect(try Self.controller().components(separatedBy: ".start( tail:").count == 2)
+        #expect(try Self.controller().components(separatedBy: " counter.start( tail:").count == 2, "채움글 찾기 판의 세기(snippetWordCounter)는 따로 센다")
     }
 
     @Test("★ 판을 닫으면 세기를 멈추고 칩을 비운다 — 닫는 길이 모두 지나는 한 곳에서. 안내 판을 열 때도")
@@ -396,5 +396,52 @@ struct KeyboardControllerWiringTests {
         #expect(body.contains("viewState.bibleSearchWordChips = next viewState.bibleSearchQuery = next.selected.word"
             + " viewState.bibleSearchRows = bibleRows(for: next.selected.matches)"))
         #expect(try Self.controller().contains("onBibleWordSelect: { [weak self] index in DispatchQueue.main.async { self?.handleBibleWordSelect(index) } },"))
+    }
+
+    // MARK: 채움글 찾기 판 낱말 칩 (v1.6.0, PDR `snippet-search-tool.md` '2026-12-22 개정 — 낱말마다 고르는 칩')
+
+    @Test("★ 채움글 찾기 줄 누름은 판정(SnippetSearchGate.rowTap)에 꼬리·선택 영역·보류를 넘긴다 — 빠지면 앞쪽 낱말 줄이 선택 영역을 덮거나 방금 넣은 채움글 뒤에 붙는다")
+    func snippetRowTapPassesContext() throws {
+        let body = try Self.block("private func handleSnippetSearchRowTap(_ id: SnippetSearchItemID) {")
+        #expect(body.contains("guard !cursorCheck.isBusy, let viewState, let inputController else { return }"))
+        #expect(body.contains("let insertion = SnippetSearchGate.rowTap( id, panel: viewState.snippetSearchPanel, tail: inputController.textTail,"
+            + " hasSelectedText: !isSecureField && inputController.hasSelectedText,"
+            + " isHeldAfterInsertion: inputController.holdsSnippetsAfterInsertion)"))
+        // 글 순서만 보면 닫기를 넣기 함수 안(`defer` 등)으로 옮겨도 통과한다 — 닫기는 한 번뿐이고, 넣기 함수를 만들기 **앞**에서 바로 부른다
+        #expect(body.components(separatedBy: "closeSnippetSearchPanel()").count == 2, "닫기는 한 곳")
+        #expect(body.contains("playToolbarHaptic() closeSnippetSearchPanel() let commit: () -> Void = {"))
+        let close = try #require(body.range(of: "closeSnippetSearchPanel()"))
+        let commitStart = try #require(body.range(of: "let commit: () -> Void = {"))
+        let insert = try #require(body.range(of: "inputController.insertSearched(insertion)"))
+        #expect(close.lowerBound < commitStart.lowerBound && commitStart.lowerBound < insert.lowerBound)
+        // 지우는 줄만 칩 확인 — 앞쪽 낱말 줄(.insert)은 바로 넣는다
+        #expect(body.contains("if case .replace(let suggestion) = insertion { replaceAfterCursorCheck(.snippet(suggestion), commit: commit) } else { commit() }"))
+    }
+
+    @Test("★ 채움글 낱말 수는 판을 열 때 한 번 센다 — 판을 연 뒤, 처음 목록은 그대로 두고 칩만 끼운다")
+    func snippetWordCountStartsOnOpen() throws {
+        let open = try Self.block("private func openSnippetSearchPanel(_ panel: SnippetSearchPanel) {")
+        #expect(open.hasSuffix("viewState.snippetSearchPanel = panel UIAccessibility.post(notification: .announcement, argument: panel.announcement) startSnippetWordCount(panel) "))
+        let start = try Self.block("private func startSnippetWordCount(_ panel: SnippetSearchPanel) {")
+        #expect(start.contains("guard let first = panel.firstResult, let inputController else { snippetWordCounter.cancel() return }"))
+        #expect(start.contains("tail: inputController.textTail, isTruncated: inputController.textTailIsTruncated, first: first, catalog: panel.catalog,"))
+        #expect(start.contains("viewState.snippetSearchPanel = current.withWordChoices(choices)"))
+        #expect(try Self.controller().components(separatedBy: "startSnippetWordCount(").count == 3, "정의 하나와 부르는 곳 하나")
+        #expect(try Self.controller().components(separatedBy: "snippetWordCounter.start(").count == 2)
+    }
+
+    @Test("★ 채움글 찾기 판을 닫으면 세기를 멈춘다 — 판을 비우는 곳은 닫기 한 곳뿐")
+    func snippetWordCountCancelledOnClose() throws {
+        let close = try Self.block("private func closeSnippetSearchPanel() {")
+        #expect(close.hasPrefix(" snippetWordCounter.cancel()"))
+        #expect(try Self.controller().components(separatedBy: "snippetSearchPanel = nil").count == 2)
+    }
+
+    @Test("★ 채움글 낱말 칩을 고르면 그 낱말의 목록으로 바꿔 끼운다")
+    func snippetWordSelectSwapsList() throws {
+        let body = try Self.block("private func handleSnippetSearchWord(_ index: Int) {")
+        #expect(body.contains("guard let viewState, let panel = viewState.snippetSearchPanel?.choosingWord(index) else { return }"))
+        #expect(body.contains("viewState.snippetSearchPanel = panel"))
+        #expect(try Self.controller().contains("onSnippetSearchWord: { [weak self] index in DispatchQueue.main.async { self?.handleSnippetSearchWord(index) } },"))
     }
 }

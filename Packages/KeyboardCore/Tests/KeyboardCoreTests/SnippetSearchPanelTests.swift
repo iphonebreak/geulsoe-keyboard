@@ -96,20 +96,17 @@ struct SnippetSearchPanelTests {
         #expect(panel.selecting(.section(1)).rows.first == SnippetSearchItemID(section: 1, item: 0))
     }
 
-    @Test("다시 찾기 — 마지막 낱말 목록으로 바뀌고 고르기는 '전체', 칩은 사라지고 지울 글도 바뀐다")
-    func narrowing() throws {
+    @Test("여러 낱말로 찾아도 판은 낱말 칩 없이 열린다 — 칩은 연 뒤에 센다(2026-12-22, 옛 다시 찾기 칩 대신)")
+    func opensWithoutWordChips() throws {
         let panel = try Self.opened(Self.tap(tail: "나 같은 사랑"))
-        #expect(panel.narrower?.query.text == "사랑")
-        #expect(panel.narrower?.count == 5)
-        let narrowed = try #require(panel.selecting(.bodies).narrowed())
-        #expect(narrowed.selected == .all && narrowed.rows.count == 5 && narrowed.narrower == nil)
-        guard case .results(let result) = narrowed.content else { throw Unexpected() }
-        #expect(result.hits.query.deletion == "사랑")
-        #expect(narrowed.narrowed() == nil)
-        #expect(narrowed.listID != panel.listID)
+        #expect(panel.wordChoices == nil)
+        #expect(panel.firstResult?.lastWord?.query.text == "사랑")
+        #expect(panel.firstResult?.lastWord?.count == 5)
+        #expect(panel.rows.count == 1)
+        #expect(panel.choosingWord(1) == nil)
     }
 
-    @Test("알림 — 판을 열 때·다시 찾은 뒤")
+    @Test("알림 — 판을 열 때")
     func announcements() throws {
         let panels = try Self.panels()
         #expect(panels["results"]?.announcement == "사랑, 5개")
@@ -142,7 +139,7 @@ struct SnippetSearchPanelTests {
     func resultRowTap() throws {
         let panel = try Self.opened(Self.tap())
         let row = try #require(panel.rows.last)
-        guard case .replace(let suggestion) = SnippetSearchGate.rowTap(row, panel: panel) else { throw Unexpected() }
+        guard case .replace(let suggestion) = SnippetSearchGate.rowTap(row, panel: panel, tail: "사랑", hasSelectedText: false, isHeldAfterInsertion: false) else { throw Unexpected() }
         #expect(suggestion.trigger == "사랑" && suggestion.prefix == nil)
         #expect(suggestion.body == panel.catalog.item(row)?.body)
     }
@@ -150,16 +147,16 @@ struct SnippetSearchPanelTests {
     @Test("훑어보기 줄 — 지우는 글 없이 넣는다")
     func browseRowTap() throws {
         let panel = try Self.opened(Self.tap(tail: ""))
-        guard case .insert("본문 하나\n둘째 줄") = SnippetSearchGate.rowTap(panel.rows[0], panel: panel) else { throw Unexpected() }
+        guard case .insert("본문 하나\n둘째 줄") = SnippetSearchGate.rowTap(panel.rows[0], panel: panel, tail: "", hasSelectedText: false, isHeldAfterInsertion: false) else { throw Unexpected() }
     }
 
     @Test("닫힌 판·지금 목록에 없는 줄·안내 판은 아무 일도 없다")
     func ignoredRowTaps() throws {
         let panel = try Self.opened(Self.tap())
-        guard case .none = SnippetSearchGate.rowTap(panel.rows[0], panel: nil) else { throw Unexpected() }
-        guard case .none = SnippetSearchGate.rowTap(panel.rows[0], panel: panel.selecting(.bodies)) else { throw Unexpected() }
+        guard case .none = SnippetSearchGate.rowTap(panel.rows[0], panel: nil, tail: "사랑", hasSelectedText: false, isHeldAfterInsertion: false) else { throw Unexpected() }
+        guard case .none = SnippetSearchGate.rowTap(panel.rows[0], panel: panel.selecting(.bodies), tail: "사랑", hasSelectedText: false, isHeldAfterInsertion: false) else { throw Unexpected() }
         for name in ["notFound", "featureOff", "empty"] {
-            guard case .none = SnippetSearchGate.rowTap(panel.rows[0], panel: try Self.panels()[name]) else { throw Unexpected() }
+            guard case .none = SnippetSearchGate.rowTap(panel.rows[0], panel: try Self.panels()[name], tail: "사랑", hasSelectedText: false, isHeldAfterInsertion: false) else { throw Unexpected() }
         }
     }
 }
@@ -196,7 +193,8 @@ struct SnippetSearchInsertionTests {
 
     /// 조립 지점이 하는 일 그대로 — 판정대로 넣고 판을 닫는다
     private func tap(_ id: SnippetSearchItemID, _ panel: inout SnippetSearchPanel?) -> Bool {
-        let insertion = SnippetSearchGate.rowTap(id, panel: panel)
+        let insertion = SnippetSearchGate.rowTap(id, panel: panel, tail: controller.textTail, hasSelectedText: controller.hasSelectedText,
+                                                 isHeldAfterInsertion: controller.holdsSnippetsAfterInsertion)
         guard insertion != .none else { return false }
         panel = nil
         return controller.insertSearched(insertion)
@@ -222,7 +220,8 @@ struct SnippetSearchInsertionTests {
         let panel = try #require(open(in: catalog))
         guard case .results(let result) = panel.content else { Issue.record("목록 판이 아니다"); return }
         #expect(result.hits.query.deletion == "나 같은   사람")
-        #expect(controller.insertSearched(SnippetSearchGate.rowTap(try #require(panel.rows.first), panel: panel)))
+        #expect(controller.insertSearched(SnippetSearchGate.rowTap(try #require(panel.rows.first), panel: panel, tail: controller.textTail,
+                                                                   hasSelectedText: false, isHeldAfterInsertion: false)))
         #expect(document.text == "앞 노래 본문")
         #expect(document.overDeletes == 0)
     }

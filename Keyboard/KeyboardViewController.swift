@@ -69,6 +69,8 @@ final class KeyboardViewController: UIInputViewController {
     /// 구절 찾기 판의 낱말 수 세기(v1.6.0, PDR `bible-search-word-chips.md` 3절) — 판을 처음 열 때 만든다(꺼진 사용자에게 만들지 않는다).
     /// 낱말·수는 사용자 입력에서 나온다 — 화면에만 싣고 저장·로그·분석에 넣지 않는다
     private var bibleWordCounter: BibleSearchWordCounter?
+    /// 채움글 찾기 판의 낱말 수 세기(v1.6.0, 2026-12-22) — 판을 연 뒤 주 스레드 밖에서. 판을 닫으면 취소
+    private let snippetWordCounter = SnippetSearchWordCounter()
     private let bundledSnippetRepository: SnippetRepository = BundledSnippetRepository()
     private let greetingsSnippetRepository: SnippetRepository = BundledSnippetRepository(resourceName: "Greetings")
     private let userSnippetRepository: SnippetRepository = AppGroupSnippetRepository()
@@ -1833,10 +1835,29 @@ final class KeyboardViewController: UIInputViewController {
         closeEmojiAlternativesPanel()
         viewState.snippetSearchPanel = panel
         UIAccessibility.post(notification: .announcement, argument: panel.announcement)
+        startSnippetWordCount(panel)
+    }
+
+    /// 목록 판이면 낱말 수를 센다(PDR `snippet-search-tool.md` '2026-12-22 개정 — 낱말마다 고르는 칩' 다른 것 3) — 주 스레드 밖에서,
+    /// 다 세면 칩을 **한 번에** 끼운다. 판은 지금처럼 바로 열려 있다. 안내 판·훑어보기면 앞 세기만 버린다.
+    /// 찾는 말과 수는 화면에만 싣는다(저장·로그·분석 금지)
+    private func startSnippetWordCount(_ panel: SnippetSearchPanel) {
+        guard let first = panel.firstResult, let inputController else {
+            snippetWordCounter.cancel()
+            return
+        }
+        snippetWordCounter.start(
+            tail: inputController.textTail, isTruncated: inputController.textTailIsTruncated, first: first, catalog: panel.catalog,
+            currentPanel: { [weak self] in self?.viewState?.snippetSearchPanel },
+            deliver: { [weak self] choices in
+                guard let viewState = self?.viewState, let current = viewState.snippetSearchPanel else { return }
+                viewState.snippetSearchPanel = current.withWordChoices(choices)
+            })
     }
 
     /// 판을 닫고 찾은 말·목록을 버린다 — 정리 지점 어디서 불러도 된다(이미 닫혀 있으면 통지 없음)
     private func closeSnippetSearchPanel() {
+        snippetWordCounter.cancel()   // 세는 중이면 멈추고, 늦게 온 수는 버린다
         guard let viewState, viewState.snippetSearchPanel != nil else { return }
         viewState.snippetSearchPanel = nil
     }
@@ -1847,11 +1868,19 @@ final class KeyboardViewController: UIInputViewController {
         updateSuggestionBar()
     }
 
-    /// 줄 탭 — 두 번 누르면 첫 탭이 판을 닫아 둘째는 `.none`이다. 거절(꼬리 어긋남 등)이면 문서는 그대로 두고 판만 닫는다
+    /// 줄 탭 — 두 번 누르면 첫 탭이 판을 닫아 둘째는 `.none`이다. 거절(꼬리 어긋남 등)이면 문서는 그대로 두고 판만 닫는다.
+    /// 앞쪽 낱말 칩의 줄은 지우지 않고 앞에 띄어쓰기 하나를 더해 넣는다(2026-12-22 — 구절 찾기와 같다)
     private func handleSnippetSearchRowTap(_ id: SnippetSearchItemID) {
-        guard !cursorCheck.isBusy, let viewState, inputController != nil else { return }   // 칩 확인 중의 누름은 받지 않는다
-        let insertion = SnippetSearchGate.rowTap(id, panel: viewState.snippetSearchPanel)
-        guard insertion != .none else { return }
+        guard !cursorCheck.isBusy, let viewState, let inputController else { return }   // 칩 확인 중의 누름은 받지 않는다
+        let insertion = SnippetSearchGate.rowTap(
+            id, panel: viewState.snippetSearchPanel, tail: inputController.textTail,
+            hasSelectedText: !isSecureField && inputController.hasSelectedText,
+            isHeldAfterInsertion: inputController.holdsSnippetsAfterInsertion)
+        guard insertion != .none else {
+            // 앞쪽 낱말이 선택 영역·보류로 거절됐으면 후보 줄 갱신이 판을 닫고 후보를 다시 낸다(`SnippetSearchGate.keepsOpen`)
+            if viewState.snippetSearchPanel != nil { updateSuggestionBar() }
+            return
+        }
         playToolbarHaptic()
         closeSnippetSearchPanel()
         let commit: () -> Void = { [weak self] in
@@ -1863,7 +1892,7 @@ final class KeyboardViewController: UIInputViewController {
             }
             self.finishSnippetInsertion(since: revision)
         }
-        // 칩 확인(v1.6.0) — 찾은 말이 있는 줄만(찾은 말부터 커서까지 지운다). 훑어보기 줄은 지우지 않아 바로 넣는다
+        // 칩 확인(v1.6.0) — 지우는 줄만(처음 찾은 말·마지막 낱말). 훑어보기·앞쪽 낱말 줄은 지우지 않아 바로 넣는다
         if case .replace(let suggestion) = insertion {
             replaceAfterCursorCheck(.snippet(suggestion), commit: commit)
         } else {
@@ -1877,12 +1906,12 @@ final class KeyboardViewController: UIInputViewController {
         viewState.snippetSearchPanel = panel.selecting(scope)
     }
 
-    /// 다시 찾기 칩 — 마지막 낱말의 목록으로 바꾸고 개수를 한 번 읽는다
-    private func handleSnippetSearchNarrow() {
-        guard let viewState, let panel = viewState.snippetSearchPanel?.narrowed() else { return }
+    /// 낱말 칩 고르기 — 그 낱말의 목록으로 바꿔 끼운다(형광펜도 그 낱말, 종류는 '전체'). 구절 찾기 판처럼 따로 읽지 않는다 —
+    /// VoiceOver는 조절 가능한 요소 '찾을 말'의 값이 바뀐 것을 읽는다
+    private func handleSnippetSearchWord(_ index: Int) {
+        guard let viewState, let panel = viewState.snippetSearchPanel?.choosingWord(index) else { return }
         playToolbarHaptic()
         viewState.snippetSearchPanel = panel
-        UIAccessibility.post(notification: .announcement, argument: panel.announcement)
     }
 
     // MARK: - 이모지 칩 고르는 패널 (v1.5.0 — PDR emoji-chip-alternatives)
@@ -2711,8 +2740,8 @@ final class KeyboardViewController: UIInputViewController {
             onSnippetSearchSelect: { [weak self] scope in
                 DispatchQueue.main.async { self?.handleSnippetSearchSelect(scope) }
             },
-            onSnippetSearchNarrow: { [weak self] in
-                DispatchQueue.main.async { self?.handleSnippetSearchNarrow() }
+            onSnippetSearchWord: { [weak self] index in
+                DispatchQueue.main.async { self?.handleSnippetSearchWord(index) }
             },
             onSnippetSearchClose: { [weak self] in
                 DispatchQueue.main.async { self?.handleSnippetSearchClose() }

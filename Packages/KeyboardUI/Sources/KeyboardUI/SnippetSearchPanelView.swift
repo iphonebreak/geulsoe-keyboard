@@ -5,7 +5,8 @@ import TadakDomain
 /// 채움글 찾기 판 — 자판 자리를 대신한다(PDR `docs/v1.6.0/design-reviews/snippet-search-tool.md` 4절).
 ///
 /// ```
-/// '사랑' | [전체(357)] [단축어, 제목(42)] [내용(315)] | ['사랑'으로 찾기(62)]   ← 가로 스크롤
+/// '사랑' | [전체(357)] [단축어, 제목(42)] [내용(315)]                       ← 가로 스크롤(한 낱말·칩을 세기 전)
+/// [나 같은 죄인(12)] [나(80)] [같은(5)] [죄인(82)] | [전체(12)] …            ← 낱말 칩(2026-12-22)
 /// ─────────────────────────────────────────
 /// ┌ 나 같은 죄인 살리신      [찬송가 405] ┐
 /// └ 걸린 낱말이 든 본문 줄                ┘
@@ -20,7 +21,7 @@ struct SnippetSearchPanelView: View {
     let theme: ResolvedTheme
     let onRowTap: (SnippetSearchItemID) -> Void
     let onSelect: (SnippetSearchScope) -> Void
-    let onNarrow: () -> Void
+    let onSelectWord: (Int) -> Void
     let onClose: () -> Void
 
     var body: some View {
@@ -51,13 +52,20 @@ struct SnippetSearchPanelView: View {
     private var filterBar: some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
-                SnippetSearchFilterChips(panel: panel, theme: theme, onSelect: onSelect, onNarrow: onNarrow)
+                SnippetSearchFilterChips(panel: panel, theme: theme, onSelect: onSelect, onSelectWord: onSelectWord)
                     .padding(.horizontal, 2)
                     .optsOutOfScrollToTop()
             }
-            // 위아래로 쓸어 고른 칩이나, 다시 찾은 뒤의 첫 칩이 화면 밖에 있지 않게
-            .onChange(of: panel.listID) { _, _ in
-                withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(panel.selected, anchor: .center) }
+            // 위아래로 쓸어 고른 칩이 화면 밖에 있지 않게. 낱말을 바꿨으면 종류 대신 고른 낱말 칩을 보인다
+            // (종류가 '전체'로 바뀌어도 '전체' 칩 쪽으로 밀지 않는다 — 낱말 칩이 앞이다, 구절 찾기 판과 같다)
+            .onChange(of: panel.listID) { old, new in
+                withAnimation(.easeOut(duration: 0.2)) {
+                    if old.word != new.word {
+                        proxy.scrollTo(SnippetSearchFilterChips.wordChipID(new.word), anchor: .center)
+                    } else {
+                        proxy.scrollTo(panel.selected, anchor: .center)
+                    }
+                }
             }
         }
         .frame(height: 34)
@@ -77,36 +85,76 @@ struct SnippetSearchPanelView: View {
     }
 }
 
-/// 고르기 줄의 내용 — 찾은 말, 고르기 칩, 다시 찾기 칩. 스크롤 밖에서 그려 시험하려고 뗐다
+/// 고르기 줄의 내용 — 낱말 칩(있을 때) 또는 찾은 말, 그리고 고르기 칩. 스크롤 밖에서 그려 시험하려고 뗐다.
+///
+/// 낱말 칩(2026-12-22, PDR `snippet-search-tool.md` '2026-12-22 개정 — 낱말마다 고르는 칩')이 있으면 맨 앞의 굵은 찾은 말 글자 대신
+/// `[처음 찾은 말] [낱말들] | [고르기 칩]`. 없으면(한 낱말·세기 전·훑어보기) 지금 그림 그대로다(`SnippetSearchChipRowTests`가 픽셀로 견준다).
+/// 칩 모양은 구절 찾기 판과 한 벌(`SearchChip`).
 struct SnippetSearchFilterChips: View {
+
+    /// 낱말 칩 하나의 최대 폭 — 찾은 말 글자·구절 찾기 낱말 칩과 같은 값. 넘으면 이름 끝을 줄이고 수는 자르지 않는다
+    static let wordChipMaxWidth: CGFloat = SnippetSearchQueryLabel.maxWidth
 
     let panel: SnippetSearchPanel
     let theme: ResolvedTheme
     let onSelect: (SnippetSearchScope) -> Void
-    let onNarrow: () -> Void
+    let onSelectWord: (Int) -> Void
 
     var body: some View {
         HStack(spacing: 6) {
-            filters
-            if let narrower = panel.narrower {
-                separator
-                let word = narrower.query.text
-                chip(SnippetSearchText.narrowChip(word: word, count: narrower.count), isSelected: false, action: onNarrow)
-                    .accessibilityLabel(SnippetSearchText.narrowSpoken(word: word, count: narrower.count))
+            if let choices = panel.wordChoices {
+                wordGroup(choices)
+                SearchChipSeparator(theme: theme)
             }
+            filters
         }
     }
 
-    /// VoiceOver에서는 **조절 가능한 요소 하나**다(구절 판의 책 고르기 줄 선례) — 칩을 하나씩 지나야 목록에 닿지 않게.
-    /// 다시 찾기 칩은 고르기가 아니라 다른 일이라 이 묶음 밖에 둔다
+    /// 낱말 칩의 스크롤 자리 — 고르기 칩 id(`SnippetSearchScope`)와 겹치지 않게 글자로 둔다(구절 찾기 판과 같은 규칙)
+    static func wordChipID(_ index: Int) -> String { BibleSearchChipRow.wordChipID(index) }
+
+    /// 칩 글자 둘 — 이름과 수. 고르기 칩과 같은 `SnippetSearchText.chip` 모양(따옴표 없음, 수는 괄호)
+    static func wordChipParts(_ chip: SnippetSearchWordChip) -> (name: String, count: String) {
+        let label = SnippetSearchText.chip(name: chip.word, count: chip.count)
+        return (chip.word, String(label.dropFirst(chip.word.count)))
+    }
+
+    /// VoiceOver에서는 **조절 가능한 요소 하나** '찾을 말'이다 — 구절 찾기 판의 낱말 칩 묶음과 같은 이름·힌트·값 모양
+    private func wordGroup(_ choices: SnippetSearchWordChoices) -> some View {
+        HStack(spacing: 6) {
+            ForEach(choices.chips.indices, id: \.self) { index in
+                let parts = Self.wordChipParts(choices.chips[index])
+                SearchChip(label: .named(name: parts.name, count: parts.count, maxWidth: Self.wordChipMaxWidth),
+                           isSelected: index == choices.selectedIndex, theme: theme) { onSelectWord(index) }
+                    .id(Self.wordChipID(index))
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(BibleSearchText.wordChoiceLabel)
+        .accessibilityValue(choices.spokenValue)
+        .accessibilityHint(BibleSearchText.wordChoiceHint)
+        .accessibilityAdjustableAction { direction in
+            let offset: Int
+            switch direction {
+            case .increment: offset = 1
+            case .decrement: offset = -1
+            @unknown default: return
+            }
+            let next = choices.selectedIndex + offset
+            guard choices.chips.indices.contains(next) else { return }   // 끝이면 멈춘다(고르기 줄과 같다)
+            onSelectWord(next)
+        }
+    }
+
+    /// VoiceOver에서는 **조절 가능한 요소 하나**다(구절 판의 책 고르기 줄 선례) — 칩을 하나씩 지나야 목록에 닿지 않게
     private var filters: some View {
         HStack(spacing: 6) {
-            if let query = panel.query {
+            if panel.wordChoices == nil, let query = panel.query {
                 SnippetSearchQueryLabel(query: query, theme: theme)
-                separator
+                SearchChipSeparator(theme: theme)
             }
             ForEach(panel.filters) { filter in
-                chip(filter.chipLabel, isSelected: filter.scope == panel.selected) { onSelect(filter.scope) }
+                SearchChip(label: .text(filter.chipLabel), isSelected: filter.scope == panel.selected, theme: theme) { onSelect(filter.scope) }
                     .id(filter.scope)
             }
         }
@@ -123,27 +171,6 @@ struct SnippetSearchFilterChips: View {
             }
             if let scope = panel.neighbor(offset: offset) { onSelect(scope) }
         }
-    }
-
-    private var separator: some View {
-        Rectangle()
-            .fill(theme.backdropText.opacity(0.2))
-            .frame(width: 1, height: 16)
-    }
-
-    private func chip(_ label: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(label)
-                .font(.system(size: 13, weight: isSelected ? .semibold : .regular))
-                .monospacedDigit()
-                .foregroundStyle(isSelected ? theme.keyboardBackground : theme.keyText)
-                .lineLimit(1)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(isSelected ? theme.accent : theme.functionKey, in: Capsule())
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
     }
 }
 

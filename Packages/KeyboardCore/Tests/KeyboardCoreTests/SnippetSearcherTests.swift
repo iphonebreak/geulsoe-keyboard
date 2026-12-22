@@ -124,7 +124,7 @@ struct SnippetSearcherTests {
         #expect(find("사랑".decomposedStringWithCanonicalMapping, in: Self.catalog())?.hits.count == 3)
     }
 
-    // MARK: 낱말 줄이기·다시 찾기
+    // MARK: 낱말 줄이기·마지막 낱말
 
     @Test("걸리는 가장 긴 말을 쓴다")
     func longestWindowWins() {
@@ -134,17 +134,17 @@ struct SnippetSearcherTests {
         let longer = find("어제 나 같은 사람.", in: catalog)
         #expect(longer?.hits.query.text == "나 같은 사람")
         #expect(longer?.hits.query.deletion == "나 같은 사람.")
-        #expect(longer?.narrower?.query.text == "사람")
-        #expect(longer?.narrower?.query.deletion == "사람.")
+        #expect(longer?.lastWord?.query.text == "사람")
+        #expect(longer?.lastWord?.query.deletion == "사람.")
         #expect(longer?.hits.count == 1)
-        #expect(longer?.narrower?.count == 2)
+        #expect(longer?.lastWord?.count == 2)
         #expect(find("어제 나 같은 사람 ", in: catalog) == nil, "2026-12-22 — 띄어쓰기 뒤에는 찾지 않는다")
     }
 
-    @Test("한 낱말이면 다시 찾기가 없고, 개수가 같아도 없다")
-    func narrowerHidden() {
-        #expect(find("사랑", in: Self.catalog())?.narrower == nil)
-        #expect(find("빛이 있네", in: Self.catalog())?.narrower == nil, "'있네'도 한 개")
+    @Test("한 낱말이면 마지막 낱말 결과가 없고, 개수가 같아도 있다(2026-12-22 — 낱말 칩은 지우는 글이 달라 같은 목록이어도 둔다)")
+    func lastWordPresence() {
+        #expect(find("사랑", in: Self.catalog())?.lastWord == nil)
+        #expect(find("빛이 있네", in: Self.catalog())?.lastWord?.count == 1, "'있네'도 한 개 — 그래도 있다")
     }
 
     /// 정답 — 긴 말부터 하나씩 **모든 항목**을 본다
@@ -153,8 +153,8 @@ struct SnippetSearcherTests {
         for query in windows {
             let hits = SnippetSearcher.hits(for: query, in: catalog)
             guard hits.count > 0 else { continue }
-            let narrower = SnippetSearcher.hits(for: last, in: catalog)
-            return SnippetSearchResult(hits: hits, narrower: query.wordCount == 1 || narrower.count == hits.count ? nil : narrower)
+            let lastWord = SnippetSearcher.hits(for: last, in: catalog)
+            return SnippetSearchResult(hits: hits, lastWord: query.wordCount == 1 ? nil : lastWord)
         }
         return nil
     }
@@ -187,7 +187,7 @@ struct SnippetSearcherTests {
         let result = find("가ᆢ나", in: catalog)
         #expect(result?.hits.bodies == [id(0, 0)])
         #expect(result?.hits.query.wordCount == 2)
-        #expect(result?.narrower?.count == 0)
+        #expect(result?.lastWord?.count == 0)
     }
 
     @Test("아무것도 안 걸리면 nil")

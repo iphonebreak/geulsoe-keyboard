@@ -32,16 +32,17 @@ public struct SnippetSearchRowComposer {
 
     private let panel: SnippetSearchPanel
     private let fit: BibleVersePreview.Fit
-    /// 목록 판이면 찾은 말의 스캐너, 훑어보기면 nil(형광펜 없음)
+    /// 목록 판이면 지금 목록의 찾을 말(고른 낱말)의 스캐너, 훑어보기면 nil(형광펜 없음)
     private let scanner: SnippetTextScanner?
     private let number: Int?
 
     public init(panel: SnippetSearchPanel, panelWidth: Double) {
         self.panel = panel
         fit = BibleVersePreview.Fit(panelWidth: panelWidth, reservedWidth: Self.reservedRowWidth)
-        if case .results(let result) = panel.content {
-            scanner = SnippetTextScanner(query: result.hits.query.text)
-            number = result.hits.query.number
+        // 낱말 칩을 골랐으면 그 낱말에 칠한다(2026-12-22 — 구절 찾기와 같게 형광펜은 새 낱말)
+        if let query = panel.searchedQuery {
+            scanner = SnippetTextScanner(query: query.text)
+            number = query.number
         } else {
             scanner = nil
             number = nil
