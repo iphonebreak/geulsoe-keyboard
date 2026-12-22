@@ -157,6 +157,43 @@ struct BibleSearchWordChoicesTests {
     }
 }
 
+@Suite("구절 찾기 낱말 칩 — 접기")
+struct BibleSearchWordFoldTests {
+
+    @Test("새로 만든 칩은 접혀 있다 — 판을 닫았다 열면 세기가 새 값을 끼우므로 늘 접힌 채 열린다")
+    func madeFolded() throws {
+        let made = try #require(choices("포도주 사람 예수").choices)
+        #expect(made.fold == SearchWordFold())
+    }
+
+    @Test("접힌 칩 누름 → 펼침, 다른 칩 고름 → 그 칩 + 접힘, 고른 칩 다시 → 접기만")
+    func applying() throws {
+        let made = try #require(choices("포도주 사람 예수").choices)
+        let opened = try #require(made.applying(.toggle, at: 1))
+        #expect(opened.fold.isExpanded)
+        #expect(opened.selectedIndex == 0)
+        let wine = try #require(opened.applying(.choose(1), at: 2))
+        #expect(wine.selected.word == "포도주")
+        #expect(wine.fold.isExpanded == false)
+        #expect(wine.fold.changedAt == 2)
+        let reopened = try #require(wine.applying(.toggle, at: 3))
+        let same = try #require(reopened.applying(.choose(1), at: 4))
+        #expect(same.selectedIndex == 1)
+        #expect(same.selected.matches == wine.selected.matches)
+        #expect(same.fold.isExpanded == false)
+        #expect(made.applying(.choose(9), at: 5) == nil)
+    }
+
+    @Test("VoiceOver 쓸기는 펼친 채로 낱말만 바꾼다")
+    func adjustKeepsFold() throws {
+        let made = try #require(choices("포도주 사람 예수").choices)
+        let opened = try #require(made.applying(.toggle, at: 1))
+        let moved = try #require(opened.applying(.adjust(2), at: 7))
+        #expect(moved.fold == opened.fold)
+        #expect(moved.selectedIndex == 2)
+    }
+}
+
 @Suite("구절 찾기 낱말 칩 — 넣는 길")
 struct BibleSearchRowTapTests {
 

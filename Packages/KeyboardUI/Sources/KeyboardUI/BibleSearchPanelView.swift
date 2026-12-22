@@ -50,8 +50,9 @@ struct BibleSearchPanelView: View {
     let theme: ResolvedTheme
     /// 구절 탭 — 조립 지점이 기존 `insertSnippet` 경로로 넣는다(꼬리 정합·학습 차단이 딸려 온다).
     let onRowTap: (BibleSearchRow) -> Void
-    /// 낱말 칩 고르기(번호, 0 = 처음 찾은 말) — 책 고르기는 판이 '전체'로 되돌린다
-    var onSelectWord: (Int) -> Void = { _ in }
+    /// 낱말 칩 일(펼치기·접기, 고르기, VoiceOver 쓸기) — 판정(0.4초 거르기 포함)은 조립 지점이 한다(PDR 11절).
+    /// 낱말이 바뀌면 책 고르기는 '전체'로 돌아간다(`BibleBookPick`)
+    var onWordAction: (SearchWordAction) -> Void = { _ in }
     /// 「돌아가기」 — 패널만 닫고 **검색어는 남긴다**(왕복 설계 UX-1).
     /// 칩이 사라진 뒤로 패널을 닫는 **유일한 길**이다.
     let onClose: () -> Void
@@ -59,7 +60,8 @@ struct BibleSearchPanelView: View {
     /// 선택한 책. nil이면 「전체」. **패널이 스스로 들고 있는다** — 책을 바꾸는 것은
     /// 다시 스캔하는 일이 아니라 이미 받은 결과를 거르는 일이라 조립 지점까지 갈 이유가 없다
     /// (`EmojiGridView`의 카테고리 탭과 같은 선례).
-    @State private var selectedBook: Int?
+    /// 고른 책과 그때의 낱말 번호를 함께 든다(`BibleBookPick`) — 낱말이 **실제로 바뀔 때만** '전체'로 돌아간다
+    @State private var bookPick = BibleBookPick()
 
     private var filters: [BibleBookFilter] {
         BibleBookFilter.filters(for: rows.map(\.match))
@@ -67,14 +69,15 @@ struct BibleSearchPanelView: View {
 
     /// 지금 탭에서 보일 행들. 「전체」면 그대로.
     private var visibleRows: [BibleSearchRow] {
-        guard let selectedBook else { return rows }
-        return rows.filter { $0.match.book == selectedBook }
+        guard let book = effectiveBook else { return rows }
+        return rows.filter { $0.match.book == book }
     }
 
     /// 고른 책이 결과에서 사라졌으면(검색어가 바뀌었다) 「전체」로 되돌린다.
     private var effectiveBook: Int? {
-        guard let selectedBook, rows.contains(where: { $0.match.book == selectedBook }) else { return nil }
-        return selectedBook
+        guard let book = bookPick.shown(word: wordChips?.selectedIndex),
+              rows.contains(where: { $0.match.book == book }) else { return nil }
+        return book
     }
 
     var body: some View {
@@ -92,9 +95,20 @@ struct BibleSearchPanelView: View {
             if let lines = content.messageLines {
                 message(lines)
             } else {
-                bookFilterBar
-                Divider().overlay(theme.backdropText.opacity(0.15))
-                resultList(rowMinHeight: rowMinHeight, previewFit: previewFit)
+                // 위 칸에는 목록 한 줄이 온전히 남는 높이까지만 준다(높이를 낮춘 키보드에서 펼쳐도 목록이 보인다)
+                SearchPanelColumn(listReserve: LongRowWindow.topPadding + rowMinHeight) {
+                    if let wordChips, wordChips.fold.isExpanded {
+                        // 펼친 동안 구분선·책 칩은 숨고 낱말 칩이 여러 줄로 놓인다 — 판 높이는 그대로, 목록이 준다(PDR 11-2)
+                        SearchWordExpandedChips(items: BibleSearchChipRow.items(wordChips), theme: theme, onAction: onWordAction)
+                            .padding(.top, 4)
+                    } else {
+                        bookFilterBar
+                    }
+                    Divider().overlay(theme.backdropText.opacity(0.15))
+                    VStack(spacing: 4) {
+                        resultList(rowMinHeight: rowMinHeight, previewFit: previewFit)
+                    }
+                }
             }
             PanelBarButton(theme: theme, label: BibleSearchText.backToKeyboardLabel, action: onClose) {
                 Text("돌아가기")
@@ -102,6 +116,11 @@ struct BibleSearchPanelView: View {
             }
         }
         .padding(.horizontal, 4)
+        .searchWordFoldAnimation(isExpanded: wordChips?.fold.isExpanded ?? false)
+        // 낱말이 실제로 바뀌면(손가락 고르기·VoiceOver 쓸기) 고른 책을 지운다. 칩이 처음 끼어드는 것은 바뀐 것이 아니다
+        .onChange(of: wordChips?.selectedIndex) { old, new in
+            bookPick = bookPick.following(from: old, to: new)
+        }
     }
 
     // MARK: - 안내 판 — 단어 없음 (2026-12-07)·꺼짐 (2026-12-08)
@@ -154,27 +173,31 @@ struct BibleSearchPanelView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 BibleSearchChipRow(
                     wordChips: wordChips, filters: filters, selectedBook: effectiveBook, theme: theme,
-                    onSelectWord: { index in
-                        // 낱말을 바꾸면 책은 '전체'로 — 책 칩은 그 낱말의 결과로 다시 만든다(PDR bible-search-word-chips 5절)
-                        selectedBook = nil
-                        onSelectWord(index)
-                    },
-                    onSelectBook: { selectedBook = $0 }
+                    onWordAction: onWordAction,
+                    onSelectBook: { book, input in
+                        // 펼침·접힘이 바뀐 뒤 0.4초 안의 손가락 누름은 버린다(PDR 11-5). VoiceOver 동작은 거르지 않는다
+                        guard SearchWordFold.accepts(input, fold: wordChips?.fold, at: ProcessInfo.processInfo.systemUptime) else { return }
+                        bookPick = BibleBookPick(book: book, word: wordChips?.selectedIndex)
+                    }
                 )
                 .padding(.horizontal, 2)
                 .optsOutOfScrollToTop()
             }
             // 고른 책이 화면 밖에 있으면 보이지 않는다 — 위/아래 스와이프로 바뀔 때 특히.
             // (`filter.id`는 `book ?? 0`이고 실제 책 번호는 1~66이라 0이 「전체」다.)
-            // 낱말을 바꿨으면 책 대신 고른 낱말 칩을 보인다 — 책이 '전체'로 바뀌어도 '전체' 칩 쪽으로 밀지 않는다(낱말 칩이 앞이다)
+            // 낱말을 바꿨으면(접힌 채 VoiceOver로 쓸었을 때) 줄 맨 앞의 접힌 칩을 보인다 — '전체' 칩 쪽으로 밀지 않는다(PDR 11-6)
             .onChange(of: scrollKey) { old, new in
                 withAnimation(.easeOut(duration: 0.2)) {
-                    if old.word != new.word, let word = new.word {
-                        proxy.scrollTo(BibleSearchChipRow.wordChipID(word), anchor: .center)
+                    if old.word != new.word {
+                        proxy.scrollTo(SearchWordFoldedChip.scrollID, anchor: .leading)
                     } else {
                         proxy.scrollTo(new.book ?? 0, anchor: .center)
                     }
                 }
+            }
+            // 펼친 칸을 접으면 이 줄이 새로 만들어져 맨 앞에서 시작한다 — 책이 골라져 있으면 움직임 없이 그 책을 보인다(PDR 11-6)
+            .onAppear {
+                if let book = effectiveBook { proxy.scrollTo(book, anchor: .center) }
             }
         }
         .frame(height: 34)
@@ -330,5 +353,31 @@ struct BibleSearchPanelView: View {
         .buttonStyle(.plain)
         .accessibilityLabel("\(row.reference(includingBook: true)), \(preview)")
         .background(theme.characterKey, in: RoundedRectangle(cornerRadius: theme.keyCornerRadius))
+    }
+}
+
+/// 구절 판에서 고른 책과 **고를 때의 낱말 번호**(낱말 칩 접기 고치기, 2026-12-22).
+///
+/// - 낱말이 실제로 바뀌면(번호가 있다가 다른 번호로) 고른 책을 지운다 — 처음 낱말로 돌아와도 예전 책이 되살아나지 않는다.
+/// - 칩이 처음 끼어들거나(nil → 번호) 빠지는 것(번호 → nil)은 바뀐 것이 아니다 — 칩이 늦게 와도 먼저 고른 책을 지킨다(채움글 판의 종류와 같다).
+/// - 0.4초에 걸러진 누름은 번호를 바꾸지 않으므로 책을 지우지 않는다.
+/// - 번호가 바뀐 그 그림(지우기 전)에서는 고를 때의 번호와 달라 책을 보이지 않는다 — 새 목록이 옛 책으로 한 순간 걸러지지 않는다.
+struct BibleBookPick: Equatable {
+
+    /// 고른 책. nil이면 '전체'
+    var book: Int?
+    /// 고를 때의 낱말 번호. 낱말 칩이 오기 전에 골랐으면 nil — 칩이 끼면 그 번호를 받는다
+    var word: Int?
+
+    /// 지금 낱말 번호에서 보일 책
+    func shown(word current: Int?) -> Int? {
+        guard word == nil || word == current else { return nil }
+        return book
+    }
+
+    /// 낱말 번호가 `old`에서 `new`로 갔을 때
+    func following(from old: Int?, to new: Int?) -> BibleBookPick {
+        guard let old, let new else { return BibleBookPick(book: book, word: new) }
+        return old == new ? self : BibleBookPick(book: nil, word: new)
     }
 }

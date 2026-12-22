@@ -59,7 +59,7 @@ struct SnippetSearchPanelViewTests {
     }
 
     private func view(_ panel: SnippetSearchPanel, dark: Bool = false) -> SnippetSearchPanelView {
-        SnippetSearchPanelView(panel: panel, theme: theme(dark: dark), onRowTap: { _ in }, onSelect: { _ in }, onSelectWord: { _ in }, onClose: {})
+        SnippetSearchPanelView(panel: panel, theme: theme(dark: dark), onRowTap: { _ in }, onSelect: { _, _ in }, onWordAction: { _ in }, onClose: {})
     }
 
     // MARK: 그리기
@@ -172,7 +172,7 @@ struct SnippetSearchPanelViewTests {
     // MARK: 고르기 줄
 
     private func filterBar(_ panel: SnippetSearchPanel) throws -> Rendered {
-        try render(SnippetSearchFilterChips(panel: panel, theme: theme(), onSelect: { _ in }, onSelectWord: { _ in }).fixedSize())
+        try render(SnippetSearchFilterChips(panel: panel, theme: theme(), onSelect: { _, _ in }, onWordAction: { _ in }).fixedSize())
     }
 
     @Test("고른 칩만 강조 색 — 고르면 강조가 오른쪽으로 옮겨 간다")
@@ -204,8 +204,8 @@ struct SnippetSearchPanelViewTests {
         let state = KeyboardViewState(layout: .dubeolsik, themeSpec: Self.spec, appearance: .light, toolPages: [tools])
         state.snippetSearchPanel = panel
         return try render(KeyboardRootView(
-            state: state, onEvent: { _ in }, onToolTap: { _ in }, onSnippetSearchRowTap: { _ in }, onSnippetSearchSelect: { _ in },
-            onSnippetSearchWord: { _ in }, onSnippetSearchClose: {}).frame(width: 393))
+            state: state, onEvent: { _ in }, onToolTap: { _ in }, onSnippetSearchRowTap: { _ in }, onSnippetSearchSelect: { _, _ in },
+            onSnippetSearchWordAction: { _ in }, onSnippetSearchClose: {}).frame(width: 393))
     }
 
     @Test("판 값이 있으면 자판 대신 그린다 — 전체 높이는 그대로, 없으면 자판")

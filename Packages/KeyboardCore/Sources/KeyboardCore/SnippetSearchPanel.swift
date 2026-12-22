@@ -1,3 +1,4 @@
+import Foundation
 import TadakDomain
 
 /// 고르기 줄에서 고르는 것 — 목록 판은 전체·단축어, 제목·내용, 훑어보기는 묶음
@@ -150,10 +151,18 @@ public struct SnippetSearchPanel: Sendable {
         return SnippetSearchPanel(catalog: catalog, content: content, wordChoices: choices, filters: filters, selected: selected)
     }
 
-    /// 낱말 칩을 고른 판 — 그 낱말의 목록으로, 종류 고르기는 '전체'로(스크롤은 `listID`가 바뀌어 맨 위로).
-    /// 칩이 없거나 이미 고른 칩·없는 번호면 nil
-    public func choosingWord(_ index: Int) -> SnippetSearchPanel? {
-        guard let next = wordChoices?.selecting(index) else { return nil }
+    /// 낱말 칩 묶음에 한 일(접힌 칩 누름·펼친 칩 누름·VoiceOver 쓸기)을 적용한 판(2026-12-22 접기 — 구절 찾기 판과 한 벌인
+    /// `SearchWordFold.step`). 고른 낱말이 바뀌면 그 낱말의 목록·종류 '전체'(목록은 `listID`가 바뀌어 맨 위로), 펼치기·접기만이면 목록과 종류 고르기가 그대로다.
+    /// 칩이 없거나 아무 일도 없으면 nil. 누름을 받을지(0.4초)는 부르는 쪽이 먼저 본다
+    public func applyingWordAction(_ action: SearchWordAction, at now: TimeInterval) -> SnippetSearchPanel? {
+        guard let choices = wordChoices, let next = choices.applying(action, at: now) else { return nil }
+        guard next.selectedIndex != choices.selectedIndex else {
+            return SnippetSearchPanel(catalog: catalog, content: content, wordChoices: next, filters: filters, selected: selected)
+        }
+        return replacingWordChoices(next)
+    }
+
+    private func replacingWordChoices(_ next: SnippetSearchWordChoices) -> SnippetSearchPanel {
         let filters = Self.filters(for: content, hits: next.selected.hits, catalog: catalog)
         return SnippetSearchPanel(catalog: catalog, content: content, wordChoices: next, filters: filters, selected: filters.first?.scope ?? .all)
     }

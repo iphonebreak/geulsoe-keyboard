@@ -2,62 +2,48 @@ import SwiftUI
 import KeyboardCore
 import TadakDomain
 
-/// 구절 찾기 판 위 줄의 내용 — `[처음 찾은 말] [낱말들] | [전체(5)] [책들]`(v1.6.0, PDR `docs/v1.6.0/design-reviews/bible-search-word-chips.md` 4절).
+/// 구절 찾기 판 위 줄의 내용 — `[지금 고른 말(수) ⌄] | [전체(5)] [책들]`(v1.6.0, PDR `docs/v1.6.0/design-reviews/bible-search-word-chips.md`
+/// 4절 · 11절 낱말 칩 접기).
 ///
 /// 스크롤 밖에서 그려 시험하려고 판에서 뗐다(`SnippetSearchFilterChips` 선례 — macOS `ImageRenderer`는 `ScrollView` 안을 그리지 않는다).
 /// 낱말 칩이 없으면(`wordChips == nil`) 책 칩만 — 낱말 칩 전의 줄과 같은 그림이다(`BibleSearchChipRowTests`가 그림으로 견준다).
+/// 낱말 칩은 늘 **접힌 칩 하나**로 놓인다 — 펼치면 판이 이 줄 대신 펼친 칸(`SearchWordExpandedChips`)을 그린다.
 ///
-/// VoiceOver에서는 묶음마다 **조절 가능한 요소 하나**다 — 낱말 칩 묶음('찾을 말')이 앞, 책 칩 묶음('책 고르기')이 뒤.
+/// VoiceOver에서는 묶음마다 **조절 가능한 요소 하나**다 — 낱말 묶음('찾을 말')이 앞, 책 칩 묶음('책 고르기')이 뒤.
 struct BibleSearchChipRow: View {
-
-    /// 낱말 칩 하나의 최대 폭 — 채움글 찾기 판의 찾은 말 글자와 같은 값. 넘으면 이름 끝을 줄이고 수는 자르지 않는다
-    static let wordChipMaxWidth: CGFloat = SnippetSearchQueryLabel.maxWidth
 
     let wordChips: BibleSearchWordChoices?
     let filters: [BibleBookFilter]
     /// 지금 보이는 책(nil = 전체)
     let selectedBook: Int?
     let theme: ResolvedTheme
-    let onSelectWord: (Int) -> Void
-    let onSelectBook: (Int?) -> Void
+    let onWordAction: (SearchWordAction) -> Void
+    /// 책 고르기 — 손가락 누름(`.tap`)은 판이 접힘 직후 0.4초를 거르고, VoiceOver 동작(`.adjust`)은 거르지 않는다
+    let onSelectBook: (Int?, SearchPanelInput) -> Void
 
     var body: some View {
         HStack(spacing: 6) {
             if let wordChips {
-                wordGroup(wordChips)
+                SearchWordFoldedChip(items: Self.items(wordChips), theme: theme, onAction: onWordAction)
+                    .id(SearchWordFoldedChip.scrollID)
                 separator
             }
             bookGroup
         }
     }
 
-    /// 낱말 칩의 스크롤 자리 — 책 칩 id(`Int`, 0~66)와 겹치지 않게 글자로 둔다
-    static func wordChipID(_ index: Int) -> String { "word-\(index)" }
-
     // MARK: - 낱말 칩
 
-    private func wordGroup(_ choices: BibleSearchWordChoices) -> some View {
-        HStack(spacing: 6) {
-            ForEach(choices.chips.indices, id: \.self) { index in
-                wordChip(choices.chips[index], isSelected: index == choices.selectedIndex) { onSelectWord(index) }
-                    .id(Self.wordChipID(index))
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(BibleSearchText.wordChoiceLabel)
-        .accessibilityValue(choices.spokenValue { BibleCountText.spokenCount($0) })
-        .accessibilityHint(BibleSearchText.wordChoiceHint)
-        .accessibilityAdjustableAction { direction in
-            let offset: Int
-            switch direction {
-            case .increment: offset = 1
-            case .decrement: offset = -1
-            @unknown default: return
-            }
-            let next = choices.selectedIndex + offset
-            guard choices.chips.indices.contains(next) else { return }   // 끝이면 멈춘다(책 줄과 같다)
-            onSelectWord(next)
-        }
+    /// 두 판이 같이 쓰는 낱말 칩 그림의 글자 — 수는 책 칩과 같은 규칙
+    static func items(_ choices: BibleSearchWordChoices) -> SearchWordChipItems {
+        SearchWordChipItems(
+            chips: choices.chips.map { chip in
+                let parts = wordChipParts(chip)
+                return SearchWordChipItems.Chip(name: parts.name, count: parts.count)
+            },
+            selectedIndex: choices.selectedIndex,
+            isExpanded: choices.fold.isExpanded,
+            spokenValue: choices.spokenValue { BibleCountText.spokenCount($0) })
     }
 
     /// 칩 글자 둘 — 이름과 수. 수는 책 칩과 같은 규칙(`BibleSearchPanelView.chipLabel` — 상한이면 괄호를 벗긴다)
@@ -65,13 +51,6 @@ struct BibleSearchChipRow: View {
         BibleCountText.isCapped(chip.count)
             ? (chip.word, " \(BibleCountText.label(chip.count))")
             : (chip.word, "(\(chip.count))")
-    }
-
-    /// 칩 모양은 채움글 찾기 판과 한 벌(`SearchChip`, 2026-12-22 — 그림은 묶기 전과 같다)
-    private func wordChip(_ chip: BibleSearchWordChip, isSelected: Bool, action: @escaping () -> Void) -> some View {
-        let parts = Self.wordChipParts(chip)
-        return SearchChip(label: .named(name: parts.name, count: parts.count, maxWidth: Self.wordChipMaxWidth),
-                          isSelected: isSelected, theme: theme, action: action)
     }
 
     private var separator: some View {
@@ -99,17 +78,17 @@ struct BibleSearchChipRow: View {
             @unknown default: return
             }
             guard let next = BibleBookFilter.neighbor(of: selectedBook, in: filters, offset: offset) else { return }   // 끝이면 멈춘다 — 순환하지 않는다
-            onSelectBook(next.book)
+            onSelectBook(next.book, .adjust)
         }
         .accessibilityAction(named: Text("전체 보기")) {
-            onSelectBook(nil)
+            onSelectBook(nil, .adjust)
         }
     }
 
     private func bookButton(_ filter: BibleBookFilter) -> some View {
         let selected = selectedBook == filter.book
         return SearchChip(label: .text(BibleSearchPanelView.chipLabel(filter)), isSelected: selected, theme: theme) {
-            onSelectBook(filter.book)
+            onSelectBook(filter.book, .tap)
         }
         .accessibilityLabel("\(filter.name) \(BibleCountText.spokenCount(filter.count))")
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)

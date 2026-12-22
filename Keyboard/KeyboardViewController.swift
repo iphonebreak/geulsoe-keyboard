@@ -1544,14 +1544,26 @@ final class KeyboardViewController: UIInputViewController {
             deliver: { [weak self] choices in self?.viewState?.bibleSearchWordChips = choices })
     }
 
-    /// 낱말 칩 고르기 — 그 낱말의 목록으로 바꿔 끼운다(형광펜도 그 낱말). 책 고르기는 판이 '전체'로 되돌린다
-    private func handleBibleWordSelect(_ index: Int) {
+    /// 낱말 칩 일 — 펼치기·접기, 고르기(그 낱말의 목록으로 바꿔 끼우고 접는다, 형광펜도 그 낱말), VoiceOver 쓸기(접힌 채 바꾼다).
+    /// 고른 칩을 다시 누르면 접기만 한다(다시 찾지 않는다). 책 고르기는 낱말이 바뀌면 판이 '전체'로 되돌린다.
+    /// 펼침·접힘이 바뀐 뒤 0.4초 안의 누름은 버린다(PDR `bible-search-word-chips.md` 11절, 판정 `SearchWordFold` 한 벌)
+    private func handleBibleWordAction(_ action: SearchWordAction) {
+        let now = ProcessInfo.processInfo.systemUptime
         guard let viewState, viewState.showsBibleSearchPanel, viewState.bibleSearchPanelContent == .results,
-              let next = viewState.bibleSearchWordChips?.selecting(index) else { return }
+              let chips = viewState.bibleSearchWordChips,
+              SearchWordFold.accepts(action.input, fold: chips.fold, at: now),
+              let next = chips.applying(action, at: now) else { return }
         playToolbarHaptic()
         viewState.bibleSearchWordChips = next
+        guard next.selectedIndex != chips.selectedIndex else { return }   // 펼치기·접기만 — 목록은 그대로
         viewState.bibleSearchQuery = next.selected.word
         viewState.bibleSearchRows = bibleRows(for: next.selected.matches)
+    }
+
+    /// 펼침·접힘이 바뀐 뒤 0.4초 안의 판 누름은 버린다 — 두 판의 목록 줄·책 칩·종류 칩·낱말 칩·접힌 칩이 지난다
+    /// (책 칩은 판이 스스로 거른다, `BibleSearchPanelView`). '돌아가기'와 VoiceOver 쓸기는 거르지 않는다
+    private func acceptsSearchPanelInput(_ input: SearchPanelInput, fold: SearchWordFold?) -> Bool {
+        SearchWordFold.accepts(input, fold: fold, at: ProcessInfo.processInfo.systemUptime)
     }
 
     /// 결과 판·안내 판(단어 없음·꺼짐)을 함께 닫는다 — 닫는 길(도구·'돌아가기'·✕·다른 판·게이트 꺼짐·기능 켜짐·등장)이 모두 여기를 지난다
@@ -1571,6 +1583,7 @@ final class KeyboardViewController: UIInputViewController {
     /// 있을 때만 넣는다 — 첫 누름이 판을 닫아 빨리 두 번 눌러도 한 번만 들어간다(세 종류 모두)
     private func handleBibleRowTap(_ row: BibleSearchRow) {
         guard !cursorCheck.isBusy, let viewState, let inputController else { return }   // 칩 확인 중의 누름은 받지 않는다(v1.6.0)
+        guard acceptsSearchPanelInput(.tap, fold: viewState.bibleSearchWordChips?.fold) else { return }   // 펼치고 접은 직후(11-5)
         let insertion = BibleSearchRowTap.insertion(
             row: row, isPanelOpen: viewState.showsBibleSearchPanel && viewState.bibleSearchPanelContent == .results,
             rows: viewState.bibleSearchRows, first: bibleSearchResult, choices: viewState.bibleSearchWordChips,
@@ -1872,6 +1885,7 @@ final class KeyboardViewController: UIInputViewController {
     /// 앞쪽 낱말 칩의 줄은 지우지 않고 앞에 띄어쓰기 하나를 더해 넣는다(2026-12-22 — 구절 찾기와 같다)
     private func handleSnippetSearchRowTap(_ id: SnippetSearchItemID) {
         guard !cursorCheck.isBusy, let viewState, let inputController else { return }   // 칩 확인 중의 누름은 받지 않는다
+        guard acceptsSearchPanelInput(.tap, fold: viewState.snippetSearchPanel?.wordChoices?.fold) else { return }   // 펼치고 접은 직후
         let insertion = SnippetSearchGate.rowTap(
             id, panel: viewState.snippetSearchPanel, tail: inputController.textTail,
             hasSelectedText: !isSecureField && inputController.hasSelectedText,
@@ -1900,16 +1914,20 @@ final class KeyboardViewController: UIInputViewController {
         }
     }
 
-    private func handleSnippetSearchSelect(_ scope: SnippetSearchScope) {
-        guard let viewState, let panel = viewState.snippetSearchPanel else { return }
+    private func handleSnippetSearchSelect(_ scope: SnippetSearchScope, input: SearchPanelInput) {
+        guard let viewState, let panel = viewState.snippetSearchPanel,
+              acceptsSearchPanelInput(input, fold: panel.wordChoices?.fold) else { return }
         playToolbarHaptic()
         viewState.snippetSearchPanel = panel.selecting(scope)
     }
 
-    /// 낱말 칩 고르기 — 그 낱말의 목록으로 바꿔 끼운다(형광펜도 그 낱말, 종류는 '전체'). 구절 찾기 판처럼 따로 읽지 않는다 —
-    /// VoiceOver는 조절 가능한 요소 '찾을 말'의 값이 바뀐 것을 읽는다
-    private func handleSnippetSearchWord(_ index: Int) {
-        guard let viewState, let panel = viewState.snippetSearchPanel?.choosingWord(index) else { return }
+    /// 낱말 칩 일 — 구절 찾기 판과 한 벌(`handleBibleWordAction`). 고르면 그 낱말의 목록으로 바꿔 끼우고 접는다(종류는 '전체').
+    /// 따로 읽지 않는다 — VoiceOver는 조절 가능한 요소 '찾을 말'의 값이 바뀐 것을 읽는다
+    private func handleSnippetSearchWordAction(_ action: SearchWordAction) {
+        let now = ProcessInfo.processInfo.systemUptime
+        guard let viewState, let current = viewState.snippetSearchPanel,
+              SearchWordFold.accepts(action.input, fold: current.wordChoices?.fold, at: now),
+              let panel = current.applyingWordAction(action, at: now) else { return }
         playToolbarHaptic()
         viewState.snippetSearchPanel = panel
     }
@@ -2709,8 +2727,8 @@ final class KeyboardViewController: UIInputViewController {
             onBibleRowTap: { [weak self] row in
                 DispatchQueue.main.async { self?.handleBibleRowTap(row) }
             },
-            onBibleWordSelect: { [weak self] index in
-                DispatchQueue.main.async { self?.handleBibleWordSelect(index) }
+            onBibleWordAction: { [weak self] action in
+                DispatchQueue.main.async { self?.handleBibleWordAction(action) }
             },
             // U7 — 칩 450ms 무장 허락은 칩이 **동기로** 묻는다(대답이 곧 점선·피드백 여부). 나머지는 다른 탭처럼 한 박자 미룬다
             onSnippetArm: { [weak self] pressed in self?.canArmSnippetChip(pressed) ?? false },
@@ -2737,11 +2755,11 @@ final class KeyboardViewController: UIInputViewController {
             onSnippetSearchRowTap: { [weak self] id in
                 DispatchQueue.main.async { self?.handleSnippetSearchRowTap(id) }
             },
-            onSnippetSearchSelect: { [weak self] scope in
-                DispatchQueue.main.async { self?.handleSnippetSearchSelect(scope) }
+            onSnippetSearchSelect: { [weak self] scope, input in
+                DispatchQueue.main.async { self?.handleSnippetSearchSelect(scope, input: input) }
             },
-            onSnippetSearchWord: { [weak self] index in
-                DispatchQueue.main.async { self?.handleSnippetSearchWord(index) }
+            onSnippetSearchWordAction: { [weak self] action in
+                DispatchQueue.main.async { self?.handleSnippetSearchWordAction(action) }
             },
             onSnippetSearchClose: { [weak self] in
                 DispatchQueue.main.async { self?.handleSnippetSearchClose() }

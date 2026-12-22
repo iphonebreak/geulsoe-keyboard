@@ -93,7 +93,7 @@ struct LongRowListTests {
     private static func view(_ panel: Panel, onTap: @escaping (Int) -> Void = { _ in }) throws -> AnyView {
         switch panel {
         case .snippets:
-            AnyView(SnippetSearchPanelView(panel: try searchPanel(), theme: try theme(), onRowTap: { onTap($0.item) }, onSelect: { _ in }, onSelectWord: { _ in }, onClose: {}))
+            AnyView(SnippetSearchPanelView(panel: try searchPanel(), theme: try theme(), onRowTap: { onTap($0.item) }, onSelect: { _, _ in }, onWordAction: { _ in }, onClose: {}))
         case .bible:
             AnyView(BibleSearchPanelView(query: "사랑", rows: verses, theme: try theme(), onRowTap: { row in
                 onTap(verses.firstIndex(of: row) ?? -1)
@@ -264,7 +264,7 @@ struct LongRowListTests {
     func newScopeStartsAtTop() throws {
         let panel = try Self.searchPanel()
         func view(_ panel: SnippetSearchPanel) throws -> AnyView {
-            AnyView(SnippetSearchPanelView(panel: panel, theme: try Self.theme(), onRowTap: { _ in }, onSelect: { _ in }, onSelectWord: { _ in }, onClose: {}))
+            AnyView(SnippetSearchPanelView(panel: panel, theme: try Self.theme(), onRowTap: { _ in }, onSelect: { _, _ in }, onWordAction: { _ in }, onClose: {}))
         }
         let stage = try Stage(try view(panel))
         defer { stage.window.close() }

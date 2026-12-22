@@ -87,7 +87,7 @@ struct SnippetSearchChipRowTests {
     }
 
     private func row(_ panel: SnippetSearchPanel, dark: Bool = false) -> SnippetSearchFilterChips {
-        SnippetSearchFilterChips(panel: panel, theme: theme(dark: dark), onSelect: { _ in }, onSelectWord: { _ in })
+        SnippetSearchFilterChips(panel: panel, theme: theme(dark: dark), onSelect: { _, _ in }, onWordAction: { _ in })
     }
 
     private static func isSelected(_ c: (r: Int, g: Int, b: Int)) -> Bool { c.b > 150 && c.r < 60 && c.g < 60 }
@@ -205,7 +205,7 @@ struct SnippetSearchChipRowTests {
 
     // MARK: 낱말 칩
 
-    @Test("낱말 칩이 구분선 앞, 종류 칩이 뒤 — 처음 칩과 '전체'가 골라져 있고 굵은 찾은 말 글자는 없다")
+    @Test("접힌 낱말 칩 하나가 구분선 앞, 종류 칩이 뒤 — 접힌 칩과 '전체'가 골라져 있고 굵은 찾은 말 글자는 없다")
     func order() throws {
         let image = try render(row(try Self.withChips()))
         let separator = try #require(image.columns(Self.isSeparator).first)
@@ -214,23 +214,25 @@ struct SnippetSearchChipRowTests {
         #expect(selected[0].upperBound < separator.lowerBound, "처음 칩이 구분선 앞")
         #expect(selected[1].lowerBound > separator.upperBound, "'전체'가 구분선 뒤")
         let chips = image.columns(Self.isChip)
-        #expect(chips.filter { $0.upperBound < separator.lowerBound }.count == 4, "낱말 칩 넷")
+        #expect(chips.filter { $0.upperBound < separator.lowerBound }.count == 1, "낱말 칩 넷이 접힌 칩 하나로")
         #expect(chips.filter { $0.lowerBound > separator.upperBound }.count == 2, "전체, 내용 — 처음 찾은 말은 첫 항목의 내용에서만 나온다")
         #expect(chips.first?.lowerBound ?? .max <= 2, "맨 앞이 칩이다 — 굵은 글자가 아니다")
         #expect(CGFloat(image.height) / Self.scale <= 34, "줄 높이 34 안")
         #expect(image.columns(Self.isSeparator).count == 1, "다시 찾기 칩 앞 구분선은 없다")
     }
 
-    @Test("낱말을 고르면 강조가 그 칩으로 옮겨 가고, 종류 칩은 그 낱말의 수로 바뀐다")
-    func choosingMovesHighlight() throws {
+    @Test("낱말을 고르면 접힌 칩이 그 낱말로 바뀌고(여전히 하나), 종류 칩은 그 낱말의 수로 바뀐다")
+    func choosingChangesFoldedChip() throws {
         let panel = try Self.withChips()
         let first = try render(row(panel))
         let chosen = try render(row(try #require(panel.choosingWord(2))))
-        #expect(chosen.columns(Self.isSelected)[0].lowerBound > first.columns(Self.isSelected)[0].upperBound)
-        #expect(chosen.columns(Self.isChip).count != first.columns(Self.isChip).count || chosen != first)
+        let separator = try #require(chosen.columns(Self.isSeparator).first)
+        #expect(chosen.columns(Self.isChip).filter { $0.upperBound < separator.lowerBound }.count == 1)
+        #expect(chosen.columns(Self.isSelected)[0] != first.columns(Self.isSelected)[0], "'나 같은 죄인' → '같은'으로 칩 폭이 바뀌었다")
+        #expect(chosen != first)
     }
 
-    @Test("처음 찾은 말이 길면 칩은 160pt에서 이름 끝을 줄이고 수는 남긴다")
+    @Test("처음 찾은 말이 길면 접힌 칩은 화살표까지 140pt에서 이름 끝을 줄이고 수는 남긴다")
     func longFirstChip() throws {
         let long = String(repeating: "가나다라 ", count: 6) + "죄인"
         let catalog = SnippetSourceComposer.compose(order: [.userSnippets], userEntries: [
@@ -242,8 +244,8 @@ struct SnippetSearchChipRowTests {
         let choices = try #require(SnippetSearchWordChoices.make(tail: long, isTruncated: false, first: first, catalog: catalog))
         let image = try render(row(opened.withWordChoices(choices)))
         let box = try #require(image.columns(Self.isSelected).first)
-        #expect(CGFloat(box.count) / Self.scale <= SnippetSearchFilterChips.wordChipMaxWidth + 0.5)
-        #expect(CGFloat(box.count) / Self.scale >= SnippetSearchFilterChips.wordChipMaxWidth - 4, "넘쳐서 상한까지 찼다")
+        #expect(CGFloat(box.count) / Self.scale <= SearchWordFoldedChip.maxWidth + 0.5)
+        #expect(CGFloat(box.count) / Self.scale >= SearchWordFoldedChip.maxWidth - 16, "넘쳐서 상한 가까이 찼다(말줄임 뒤 내용 폭에 맞춘다)")
         #expect(SnippetSearchFilterChips.wordChipParts(choices.chips[0]).count == "(1)", "수는 따로 그려 자르지 않는다")
     }
 
@@ -255,10 +257,51 @@ struct SnippetSearchChipRowTests {
         #expect(chips.map(\.word) == ["나 같은 죄인", "나", "같은", "죄인"])
     }
 
-    @Test("스크롤 자리 — 낱말 칩 id는 종류 칩 id와 겹치지 않는다")
-    func scrollIDs() {
-        #expect(SnippetSearchFilterChips.wordChipID(0) != SnippetSearchFilterChips.wordChipID(1))
-        #expect(SnippetSearchFilterChips.wordChipID(0) == BibleSearchChipRow.wordChipID(0), "두 판이 같은 규칙")
+    @Test("두 판이 같은 낱말 칩 그림 글자를 낸다 — 이름, 수, 고른 번호, 펼쳤나, VoiceOver 값")
+    func items() throws {
+        let panel = try Self.withChips()
+        let choices = try #require(panel.wordChoices)
+        let items = SnippetSearchFilterChips.items(choices)
+        #expect(items.chips.map { $0.name + $0.count } == choices.chips.map { SnippetSearchText.chip(name: $0.word, count: $0.count) })
+        #expect(items.selectedIndex == 0 && !items.isExpanded)
+        #expect(items.spokenValue == choices.spokenValue)
+        let opened = try #require(choices.applying(.toggle, at: 0))
+        #expect(SnippetSearchFilterChips.items(opened).isExpanded)
+    }
+
+    // MARK: 펼친 판 — 화면 밖 호스팅 뷰로 판 전체를 그린다(스크롤 안까지)
+
+    @Test("펼친 동안 구분선과 종류 칩은 숨고 낱말 칩이 여러 줄로 놓인다 — 판 높이는 그대로")
+    func expandedPanelHidesFilters() throws {
+        let panel = try Self.withChips()
+        let opened = try #require(panel.applyingWordAction(.toggle, at: 0))
+        let size = CGSize(width: SearchWordFoldViewTests.se2Width, height: 216)
+        func top(_ panel: SnippetSearchPanel) throws -> ScreenPicture {
+            try ScreenPicture.draw(SnippetSearchPanelView(panel: panel, theme: theme(), onRowTap: { _ in }, onSelect: { _, _ in },
+                                                          onWordAction: { _ in }, onClose: {}).background(Color.black), size: size)
+        }
+        let foldedPicture = try top(panel)
+        let openedPicture = try top(opened)
+        func chips(_ picture: ScreenPicture, _ y: Int) -> Int {
+            var count = 0
+            var inside = false
+            for x in 0..<picture.width {
+                let c = picture.rgba(x, y)
+                let chip = (c[2] > 150 && c[0] < 60 && c[1] < 60) || (c[1] > 150 && c[0] < 60 && c[2] < 60)
+                if chip && !inside { count += 1 }
+                inside = chip
+            }
+            return count
+        }
+        func separators(_ picture: ScreenPicture) -> Int {
+            picture.count { x, y in y < Int(40 * Self.scale) && { let c = picture.rgba(x, y); return (30...80).contains(c[0]) && (30...80).contains(c[1]) && c[2] < 20 }() }
+        }
+        let rowY = Int(11 * Self.scale)   // 칩 위 끝(7) 조금 아래 — 칩 글자(가운데)에 걸리지 않는 높이
+        #expect(chips(foldedPicture, rowY) == 3, "접힘: 접힌 칩 + 전체 + 내용")
+        #expect(separators(foldedPicture) > 0)
+        #expect(separators(openedPicture) == 0, "펼친 동안 구분선이 없다")
+        #expect(chips(openedPicture, rowY) == 4, "펼침: 낱말 칩 넷이 한 줄에")
+        #expect(foldedPicture.height == openedPicture.height)
     }
 }
 #endif

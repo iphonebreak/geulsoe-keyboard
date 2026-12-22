@@ -427,3 +427,63 @@ struct SnippetSearchWordCounterTests {
         #expect(delivered == 0)
     }
 }
+
+@Suite("채움글 찾기 낱말 칩 — 접기")
+struct SnippetSearchWordFoldTests {
+
+    private typealias F = SnippetWordFixture
+
+    private func panel(_ tail: String = "나 같은 죄인") throws -> SnippetSearchPanel {
+        guard case .open(let opened) = SnippetSearchGate.toolTap(
+            panel: nil, isSecureTextEntry: false, isSnippetsEnabled: true, catalog: F.sinner, tail: tail, tailIsTruncated: false,
+            hasSelectedText: false, isHeldAfterInsertion: false) else { throw Unopened() }
+        let first = try #require(opened.firstResult)
+        let choices = try #require(SnippetSearchWordChoices.make(tail: tail, isTruncated: false, first: first, catalog: F.sinner))
+        return opened.withWordChoices(choices)
+    }
+    private struct Unopened: Error {}
+
+    @Test("새로 만든 칩은 접혀 있다")
+    func madeFolded() throws {
+        #expect(try F.choices("나 같은 죄인", in: F.sinner)?.fold == SearchWordFold())
+        #expect(try panel().wordChoices?.fold.isExpanded == false)
+    }
+
+    @Test("펼치기·접기만이면 목록·종류 고르기·목록 id가 그대로다(다시 찾지 않는다)")
+    func toggleKeepsList() throws {
+        let start = try panel()
+        let scoped = start.selecting(start.filters.last?.scope ?? .all)
+        let opened = try #require(scoped.applyingWordAction(.toggle, at: 1))
+        #expect(opened.wordChoices?.fold.isExpanded == true)
+        #expect(opened.rows == scoped.rows)
+        #expect(opened.selected == scoped.selected)
+        #expect(opened.listID == scoped.listID)
+        let same = try #require(opened.applyingWordAction(.choose(0), at: 2))
+        #expect(same.wordChoices?.fold.isExpanded == false)
+        #expect(same.selected == scoped.selected, "고른 칩 다시 — 종류 고르기도 그대로")
+        #expect(same.rows == scoped.rows)
+    }
+
+    @Test("다른 칩 고름 → 그 낱말의 목록, 종류는 '전체', 접힘")
+    func chooseOther() throws {
+        let opened = try #require(try panel().applyingWordAction(.toggle, at: 1))
+        let chosen = try #require(opened.applyingWordAction(.choose(2), at: 2))
+        #expect(chosen.wordChoices?.selected.word == "같은")
+        #expect(chosen.wordChoices?.fold.isExpanded == false)
+        #expect(chosen.selected == chosen.filters.first?.scope)
+        let direct = try #require(try panel().choosingWord(2))
+        #expect(chosen.rows == direct.rows)
+    }
+
+    @Test("VoiceOver 쓸기 — 낱말은 바뀌고 접힘은 그대로. 칩이 없는 판·없는 번호는 아무 일 없음")
+    func adjust() throws {
+        let next = try #require(try panel().applyingWordAction(.adjust(1), at: 1))
+        #expect(next.wordChoices?.selected.word == "나")
+        #expect(next.wordChoices?.fold == SearchWordFold())
+        guard case .open(let single) = SnippetSearchGate.toolTap(
+            panel: nil, isSecureTextEntry: false, isSnippetsEnabled: true, catalog: F.sinner, tail: "죄인", tailIsTruncated: false,
+            hasSelectedText: false, isHeldAfterInsertion: false) else { throw Unopened() }
+        #expect(single.applyingWordAction(.toggle, at: 1) == nil)
+        #expect(try panel().applyingWordAction(.choose(9), at: 1) == nil)
+    }
+}

@@ -45,7 +45,7 @@ public struct KeyboardRootView: View {
     private let onDismissSuggestions: (() -> Void)?
     private let onBibleBadgeTap: (() -> Void)?
     private let onBibleRowTap: ((BibleSearchRow) -> Void)?
-    private let onBibleWordSelect: ((Int) -> Void)?
+    private let onBibleWordAction: ((SearchWordAction) -> Void)?
     private let onSnippetArm: ((SnippetSuggestion) -> Bool)?
     private let onSnippetCandidatesOpen: ((SnippetSuggestion) -> Void)?
     private let onSnippetCandidateTap: ((SnippetCandidate) -> Void)?
@@ -55,8 +55,8 @@ public struct KeyboardRootView: View {
     private let onEmojiAlternativeTap: ((String) -> Void)?
     private let onEmojiAlternativesClose: (() -> Void)?
     private let onSnippetSearchRowTap: ((SnippetSearchItemID) -> Void)?
-    private let onSnippetSearchSelect: ((SnippetSearchScope) -> Void)?
-    private let onSnippetSearchWord: ((Int) -> Void)?
+    private let onSnippetSearchSelect: ((SnippetSearchScope, SearchPanelInput) -> Void)?
+    private let onSnippetSearchWordAction: ((SearchWordAction) -> Void)?
     private let onSnippetSearchClose: (() -> Void)?
     private let onBackspaceHoldBegan: ((UInt64) -> Bool)?
     private let onBackspaceHoldEnded: ((UInt64) -> Void)?
@@ -138,7 +138,7 @@ public struct KeyboardRootView: View {
         onDismissSuggestions: (() -> Void)? = nil,
         onBibleBadgeTap: (() -> Void)? = nil,
         onBibleRowTap: ((BibleSearchRow) -> Void)? = nil,
-        onBibleWordSelect: ((Int) -> Void)? = nil,
+        onBibleWordAction: ((SearchWordAction) -> Void)? = nil,
         onSnippetArm: ((SnippetSuggestion) -> Bool)? = nil,
         onSnippetCandidatesOpen: ((SnippetSuggestion) -> Void)? = nil,
         onSnippetCandidateTap: ((SnippetCandidate) -> Void)? = nil,
@@ -148,8 +148,8 @@ public struct KeyboardRootView: View {
         onEmojiAlternativeTap: ((String) -> Void)? = nil,
         onEmojiAlternativesClose: (() -> Void)? = nil,
         onSnippetSearchRowTap: ((SnippetSearchItemID) -> Void)? = nil,
-        onSnippetSearchSelect: ((SnippetSearchScope) -> Void)? = nil,
-        onSnippetSearchWord: ((Int) -> Void)? = nil,
+        onSnippetSearchSelect: ((SnippetSearchScope, SearchPanelInput) -> Void)? = nil,
+        onSnippetSearchWordAction: ((SearchWordAction) -> Void)? = nil,
         onSnippetSearchClose: (() -> Void)? = nil,
         onBackspaceHoldBegan: ((UInt64) -> Bool)? = nil,
         onBackspaceHoldEnded: ((UInt64) -> Void)? = nil,
@@ -175,7 +175,7 @@ public struct KeyboardRootView: View {
         self.onDismissSuggestions = onDismissSuggestions
         self.onBibleBadgeTap = onBibleBadgeTap
         self.onBibleRowTap = onBibleRowTap
-        self.onBibleWordSelect = onBibleWordSelect
+        self.onBibleWordAction = onBibleWordAction
         self.onSnippetArm = onSnippetArm
         self.onSnippetCandidatesOpen = onSnippetCandidatesOpen
         self.onSnippetCandidateTap = onSnippetCandidateTap
@@ -186,7 +186,7 @@ public struct KeyboardRootView: View {
         self.onEmojiAlternativesClose = onEmojiAlternativesClose
         self.onSnippetSearchRowTap = onSnippetSearchRowTap
         self.onSnippetSearchSelect = onSnippetSearchSelect
-        self.onSnippetSearchWord = onSnippetSearchWord
+        self.onSnippetSearchWordAction = onSnippetSearchWordAction
         self.onSnippetSearchClose = onSnippetSearchClose
         self.onBackspaceHoldBegan = onBackspaceHoldBegan
         self.onBackspaceHoldEnded = onBackspaceHoldEnded
@@ -287,7 +287,7 @@ public struct KeyboardRootView: View {
                     wordChips: state.bibleSearchWordChips,
                     theme: theme,
                     onRowTap: onBibleRowTap,
-                    onSelectWord: onBibleWordSelect ?? { _ in },
+                    onWordAction: onBibleWordAction ?? { _ in },
                     onClose: onBibleBadgeTap   // 토글 — 조립 지점이 패널을 닫는다
                 )
                 .frame(height: state.keyboardHeight)
@@ -295,13 +295,13 @@ public struct KeyboardRootView: View {
                 .padding(.bottom, 4)
                 .frame(maxWidth: areaMaxWidth)
             } else if let panel = state.snippetSearchPanel, let onSnippetSearchRowTap, let onSnippetSearchSelect,
-                      let onSnippetSearchWord, let onSnippetSearchClose {
+                      let onSnippetSearchWordAction, let onSnippetSearchClose {
                 SnippetSearchPanelView(
                     panel: panel,
                     theme: theme,
                     onRowTap: onSnippetSearchRowTap,
                     onSelect: onSnippetSearchSelect,
-                    onSelectWord: onSnippetSearchWord,
+                    onWordAction: onSnippetSearchWordAction,
                     onClose: onSnippetSearchClose
                 )
                 .frame(height: state.keyboardHeight)

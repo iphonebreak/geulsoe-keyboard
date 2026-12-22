@@ -80,7 +80,7 @@ struct BibleSearchChipRowTests {
     }
 
     private func row(_ chips: BibleSearchWordChoices?, filters: [BibleBookFilter] = filters, book: Int? = nil) -> BibleSearchChipRow {
-        BibleSearchChipRow(wordChips: chips, filters: filters, selectedBook: book, theme: theme(), onSelectWord: { _ in }, onSelectBook: { _ in })
+        BibleSearchChipRow(wordChips: chips, filters: filters, selectedBook: book, theme: theme(), onWordAction: { _ in }, onSelectBook: { _, _ in })
     }
 
     private static func isSelected(_ c: (r: Int, g: Int, b: Int)) -> Bool { c.b > 150 && c.r < 60 && c.g < 60 }
@@ -126,7 +126,7 @@ struct BibleSearchChipRowTests {
         #expect(new.columns(Self.isSeparator).isEmpty, "구분선이 없다")
     }
 
-    @Test("낱말 칩이 구분선 앞, 책 칩이 뒤 — 처음 칩과 '전체'가 골라져 있다")
+    @Test("접힌 낱말 칩 하나가 구분선 앞, 책 칩이 뒤 — 접힌 칩과 '전체'가 골라져 있다")
     func order() throws {
         let image = try render(row(try Self.wineChoices()))
         let separator = try #require(image.columns(Self.isSeparator).first)
@@ -135,19 +135,21 @@ struct BibleSearchChipRowTests {
         #expect(selected[0].upperBound < separator.lowerBound, "처음 칩이 구분선 앞")
         #expect(selected[1].lowerBound > separator.upperBound, "'전체'가 구분선 뒤")
         let chips = image.columns(Self.isChip)
-        #expect(chips.filter { $0.upperBound < separator.lowerBound }.count == 4, "낱말 칩 넷")
+        #expect(chips.filter { $0.upperBound < separator.lowerBound }.count == 1, "낱말 칩 넷이 접힌 칩 하나로")
         #expect(CGFloat(image.height) / Self.scale <= 34, "줄 높이 34 안")
     }
 
-    @Test("낱말을 고르면 강조가 그 칩으로 옮겨 간다")
-    func selectingMovesHighlight() throws {
+    @Test("낱말을 고르면 접힌 칩이 그 낱말로 바뀐다(여전히 하나)")
+    func selectingChangesFoldedChip() throws {
         let choices = try Self.wineChoices()
-        let first = try render(row(choices)).columns(Self.isSelected)
-        let second = try render(row(try #require(choices.selecting(1)))).columns(Self.isSelected)
-        #expect(second[0].lowerBound > first[0].upperBound)
+        let first = try render(row(choices))
+        let second = try render(row(try #require(choices.selecting(1))))
+        let separator = try #require(second.columns(Self.isSeparator).first)
+        #expect(second.columns(Self.isChip).filter { $0.upperBound < separator.lowerBound }.count == 1)
+        #expect(second.columns(Self.isSelected)[0] != first.columns(Self.isSelected)[0], "'사람 예수(5)' → '포도주(181)'")
     }
 
-    @Test("처음 찾은 말이 길면 칩은 160pt에서 이름 끝을 줄이고 수는 남긴다")
+    @Test("처음 찾은 말이 길면 접힌 칩은 화살표까지 140pt에서 이름 끝을 줄이고 수와 화살표는 남긴다")
     func longFirstWordKeepsCount() throws {
         let long = String(repeating: "가나다라 ", count: 9) + "예수"
         func firstChip(_ count: Int) throws -> (Rendered, ClosedRange<Int>) {
@@ -161,19 +163,31 @@ struct BibleSearchChipRowTests {
         }
         let (five, fiveBox) = try firstChip(5)
         let (many, manyBox) = try firstChip(1_000)
-        #expect(CGFloat(fiveBox.count) / Self.scale <= BibleSearchChipRow.wordChipMaxWidth + 0.5)
-        #expect(CGFloat(manyBox.count) / Self.scale <= BibleSearchChipRow.wordChipMaxWidth + 0.5)
-        #expect(CGFloat(fiveBox.count) / Self.scale >= BibleSearchChipRow.wordChipMaxWidth - 4, "넘쳐서 상한까지 찼다")
-        // 수가 남았으면 칩 오른쪽 끝(수 자리)의 그림이 '(5)'와 ' 999+'로 다르다 — 수가 잘렸다면 둘 다 '…'로 같다
+        #expect(CGFloat(fiveBox.count) / Self.scale <= SearchWordFoldedChip.maxWidth + 0.5)
+        #expect(CGFloat(manyBox.count) / Self.scale <= SearchWordFoldedChip.maxWidth + 0.5)
+        // 넘쳐서 상한 가까이 찼다 — 말줄임한 뒤 내용 폭에 맞춰 화살표를 칩 끝에 붙이므로 한 글자 폭쯤 덜 찰 수 있다
+        #expect(CGFloat(fiveBox.count) / Self.scale >= SearchWordFoldedChip.maxWidth - 16)
+        #expect(CGFloat(manyBox.count) / Self.scale >= SearchWordFoldedChip.maxWidth - 16)
+        // 수가 남았으면 화살표 앞(수 자리)의 그림이 '(5)'와 ' 999+'로 다르다 — 수가 잘렸다면 둘 다 '…'로 같다
+        let arrow = SearchChip.horizontalPadding + SearchChip.foldSymbolSize + SearchChip.foldSymbolGap
         func tail(_ image: Rendered, _ box: ClosedRange<Int>) -> [Int] {
-            let start = box.upperBound - Int(24 * Self.scale)
-            return (start..<box.upperBound - Int(10 * Self.scale)).flatMap { x in (0..<image.height).map { image.rgb(x, $0).b } }
+            let end = box.upperBound - Int(arrow * Self.scale)
+            return (end - Int(16 * Self.scale)..<end).flatMap { x in (0..<image.height).map { image.rgb(x, $0).b } }
         }
         #expect(tail(five, fiveBox) != tail(many, manyBox))
-        // 짧은 낱말 칩은 줄지 않는다
+        // 화살표가 남았다 — 칩 오른쪽 여백 바로 앞, 칩 가운데 높이에 고른 칩 글자색(검정) 픽셀
+        func hasArrow(_ image: Rendered, _ box: ClosedRange<Int>) -> Bool {
+            let end = box.upperBound - Int(SearchChip.horizontalPadding * Self.scale)
+            let middle = (image.height * 35 / 100)..<(image.height * 65 / 100)
+            return (end - Int(SearchChip.foldSymbolSize * Self.scale)..<end).contains { x in
+                middle.contains { let c = image.rgb(x, $0); return c.b < 60 }
+            }
+        }
+        #expect(hasArrow(five, fiveBox) && hasArrow(many, manyBox))
+                // 짧은 낱말은 줄지 않는다
         let wine = try render(row(try Self.wineChoices()))
         let chips = wine.columns(Self.isChip)
-        #expect(CGFloat(chips[1].count) / Self.scale < 120, "'포도주(181)'")
+        #expect(CGFloat(chips[0].count) / Self.scale < 120, "'사람 예수(5) ⌄'")
     }
 
     @Test("칩 글자 — 정확한 수는 괄호, 상한이면 괄호를 벗긴다(책 칩과 같은 규칙)")
@@ -205,7 +219,7 @@ struct BibleSearchChipRowTests {
 
     // MARK: 낱말 바꾸기 — 화면 밖 투명한 창에 판을 올려 눌러 본다
 
-    /// 판을 쥔 대역 — 조립 지점처럼 낱말을 고르면 칩 값과 줄을 바꿔 끼운다
+    /// 판을 쥔 대역 — 조립 지점(`handleBibleWordAction`)처럼 0.4초를 거르고, 낱말이 바뀌면 칩 값과 줄을 바꿔 끼운다
     private struct Harness: View {
         @State var chips: BibleSearchWordChoices?
         @State var rows: [BibleSearchRow]
@@ -215,13 +229,17 @@ struct BibleSearchChipRowTests {
         var body: some View {
             BibleSearchPanelView(
                 query: chips?.selected.word ?? "", rows: rows, wordChips: chips, theme: theme, onRowTap: { _ in },
-                onSelectWord: { index in
-                    guard let next = chips?.selecting(index) else { return }
+                onWordAction: { action in
+                    let now = ProcessInfo.processInfo.systemUptime
+                    guard let current = chips, SearchWordFold.accepts(action.input, fold: current.fold, at: now),
+                          let next = current.applying(action, at: now) else { return }
                     chips = next
-                    rows = rowsFor(next.selected)
+                    if next.selectedIndex != current.selectedIndex { rows = rowsFor(next.selected) }
                 },
                 onClose: {})
             .frame(width: 640, height: 216)
+            // 펼치고 접는 0.2초 움직임을 끈다 — 움직이는 중의 섞인 색은 칩 덩어리를 셀 수 없다(0.4초 거르기는 그대로 본다)
+            .transaction { $0.disablesAnimations = true }
         }
     }
 
@@ -251,9 +269,9 @@ struct BibleSearchChipRowTests {
         return chips
     }
 
-    @Test("낱말을 고르면 책 고르기는 '전체'로 돌아간다 — 고른 책이 다음 낱말에 남지 않는다")
-    func selectingWordResetsBook() throws {
-        // 넓은 판에 짧은 칩 — 줄이 스크롤되지 않아 칩 자리가 그대로다(고른 칩을 가운데로 미는 스크롤은 여기서 보지 않는다)
+    @Test("접힌 칩을 눌러 펼치고 낱말을 고르면 다시 접힌다 — 0.4초 안의 둘째 누름은 버리고, 낱말이 바뀌면 책은 '전체', 고른 칩을 다시 누르면 접기만")
+    func foldAndChoose() throws {
+        // 넓은 판에 짧은 칩 — 줄이 스크롤되지 않아 칩 자리가 그대로다
         let first = BibleSearchResult(matchedQuery: "사람 예수", typedText: "사람 예수", matches: Self.verses(5, book: 16).map {
             BibleVerseMatch(book: 16, chapter: $0.chapter, verse: $0.verse) } + [BibleVerseMatch(book: 1, chapter: 1, verse: 1)])
         // '사람'에도 고른 책(느헤미야, 16)의 절이 있다 — 그래야 책이 저절로 '전체'로 물러나지 않고 되돌리기만 '전체'로 만든다
@@ -271,33 +289,53 @@ struct BibleSearchChipRowTests {
         window.setFrameOrigin(NSPoint(x: -20_000, y: -20_000))
         window.orderFrontRegardless()
         defer { window.close() }
-        func settle() {
+        func settle(_ seconds: TimeInterval) {
             host.layoutSubtreeIfNeeded()
-            RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+            RunLoop.main.run(until: Date().addingTimeInterval(seconds))
             host.layoutSubtreeIfNeeded()
         }
-        func click(_ chip: ClosedRange<Int>) throws {
+        /// 누르고 뗀다 — 다음 확인 전 0.5초(움직임 0.2초와 거르는 0.4초가 지나게)
+        func click(_ chip: ClosedRange<Int>, wait: TimeInterval = 0.5) throws {
             let point = host.convert(CGPoint(x: CGFloat(chip.lowerBound + chip.upperBound) / 2 / Self.scale, y: 21), to: nil)
             for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
                 window.sendEvent(try #require(NSEvent.mouseEvent(
                     with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                     windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0)))
-                settle()
+                settle(0.01)
             }
+            settle(wait)
         }
-        settle()
+        settle(0.1)
 
-        // 처음: 처음 찾은 말과 '전체'가 골라져 있다 — 칩 셋 뒤 넷째가 '전체', 다섯째가 다음 책
+        // 처음: 접힌 칩(고름) | 전체(고름) 느헤미야 창세기
         let start = try Self.topChips(host)
-        // [사람 예수(6)] [사람(7)] [예수(3)] | [전체(6)] [느헤미야(5)] [창세기(1)]
-        #expect(start.map(\.selected) == [true, false, false, true, false, false], "\(start.map(\.x))")
-        try click(start[4].x)
-        let picked = try Self.topChips(host)
-        #expect(picked.map(\.selected) == [true, false, false, false, true, false], "책을 골랐다")
+        #expect(start.map(\.selected) == [true, true, false, false], "\(start.map(\.x))")
+        try click(start[2].x)
+        #expect(try Self.topChips(host).map(\.selected) == [true, false, true, false], "책을 골랐다")
 
-        try click(start[1].x)   // 앞쪽 낱말 '사람' — 책 칩은 그 낱말의 결과로 다시 만든다
-        let after = try Self.topChips(host)
-        #expect(after.map(\.selected).prefix(4) == [false, true, false, true], "낱말이 바뀌고 책은 '전체'")
+        // 펼친다 — 책 칩과 구분선이 숨고 낱말 칩 셋이 놓인다
+        try click(start[0].x, wait: 0.05)
+        let opened = try Self.topChips(host)
+        #expect(opened.map(\.selected) == [true, false, false], "\(opened.map(\.x))")
+        // 펼친 직후(0.4초 안)에 '사람'을 누른다 — 버린다
+        try click(opened[1].x)
+        #expect(try Self.topChips(host).map(\.selected) == [true, false, false], "빠른 둘째 누름은 버렸다")
+
+        // 이제 '사람'을 고른다 — 다시 접히고, 책은 '전체'로
+        try click(opened[1].x)
+        let chosen = try Self.topChips(host)
+        #expect(chosen.map(\.selected).prefix(2) == [true, true], "접힌 칩('사람')과 '전체': \(chosen.map(\.x))")
+        #expect(chosen[0].x != start[0].x, "접힌 칩이 '사람'으로 바뀌었다")
+
+        // 책을 고르고, 펼친 뒤 고른 칩을 다시 누르면 접기만 — 책 고르기가 그대로다
+        try click(chosen[2].x)
+        let booked = try Self.topChips(host).map(\.selected)
+        #expect(booked.prefix(3) == [true, false, true], "책을 골랐다")
+        try click(chosen[0].x)
+        let reopened = try Self.topChips(host)
+        #expect(reopened.map(\.selected) == [false, true, false], "펼침 — '사람'이 고른 칩")
+        try click(reopened[1].x)
+        #expect(try Self.topChips(host).map(\.selected) == booked, "접기만 — 책은 그대로")
     }
 }
 #endif

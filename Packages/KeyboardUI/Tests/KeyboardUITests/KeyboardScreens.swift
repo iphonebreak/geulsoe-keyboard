@@ -16,8 +16,8 @@ enum KeyboardScreen: String, CaseIterable, Sendable {
     case cheonjiin, numberPad
     case emojiPanel, emojiRecentEmpty, emojiAlternatives
     case clipboard, clipboardEmpty, clipboardNoAccess
-    case bibleResults, bibleEmpty, bibleNoWord
-    case searchResults, searchNotFound, searchOff, snippetCandidates
+    case bibleResults, bibleEmpty, bibleNoWord, bibleWordsFolded, bibleWordsExpanded
+    case searchResults, searchNotFound, searchOff, snippetCandidates, searchWordsFolded, searchWordsExpanded
 
     private static let first: [ToolbarTool] = [.cursorLeft, .cursorRight, .clipboard, .emoji]
     private static let userEntries = [
@@ -70,6 +70,17 @@ enum KeyboardScreen: String, CaseIterable, Sendable {
                 BibleSearchRow(match: BibleVerseMatch(book: 43, chapter: 3, verse: 16), text: "하나님이 세상을 이처럼 사랑하사"),
                 BibleSearchRow(match: BibleVerseMatch(book: 46, chapter: 13, verse: 4), text: "사랑은 오래 참고"),
             ]
+        case .bibleWordsFolded, .bibleWordsExpanded:
+            // 낱말 칩 접기(2026-12-22) — 접힌 칩의 화살표, 펼친 칸의 칩들
+            let match = BibleVerseMatch(book: 43, chapter: 3, verse: 16)
+            let first = BibleSearchResult(matchedQuery: "세상 사랑", typedText: "세상 사랑", matches: [match])
+            let choices = try #require(BibleSearchWordChoices.make(tail: "세상 사랑", isTruncated: false, first: first) {
+                BibleSearchResult(matchedQuery: $0, typedText: $0, matches: [match])
+            })
+            state.showsBibleSearchPanel = true
+            state.bibleSearchQuery = "세상 사랑"
+            state.bibleSearchRows = [BibleSearchRow(match: match, text: "하나님이 세상을 이처럼 사랑하사")]
+            state.bibleSearchWordChips = self == .bibleWordsFolded ? choices : try #require(choices.applying(.toggle, at: 0))
         case .bibleEmpty: (state.showsBibleSearchPanel, state.bibleSearchQuery) = (true, "사랑")
         case .bibleNoWord:
             state.showsBibleSearchPanel = true
@@ -77,6 +88,13 @@ enum KeyboardScreen: String, CaseIterable, Sendable {
         case .searchResults: state.snippetSearchPanel = try Self.searchPanel(tail: "사랑")
         case .searchNotFound: state.snippetSearchPanel = try Self.searchPanel(tail: "컴퓨터")
         case .searchOff: state.snippetSearchPanel = try Self.searchPanel(tail: "", enabled: false)
+        case .searchWordsFolded, .searchWordsExpanded:
+            let panel = try Self.searchPanel(tail: "같은 사랑")
+            let catalog = SnippetSourceComposer.compose(order: [.userSnippets], userEntries: Self.userEntries, packs: [:], builtInGroups: []).searchCatalog
+            let first = try #require(panel.firstResult)
+            let choices = try #require(SnippetSearchWordChoices.make(tail: "같은 사랑", isTruncated: false, first: first, catalog: catalog))
+            let folded = panel.withWordChoices(choices)
+            state.snippetSearchPanel = self == .searchWordsFolded ? folded : try #require(folded.applyingWordAction(.toggle, at: 0))
         case .snippetCandidates:
             state.showsSnippetCandidatesPanel = true
             state.snippetCandidates = Self.userEntries.map {
@@ -105,8 +123,8 @@ enum KeyboardScreen: String, CaseIterable, Sendable {
             onCursorMove: { _ in }, onEmojiTap: { _ in }, onClipboardEntryTap: { _ in }, onClipboardEntryDelete: { _ in }, onClipboardClear: {},
             onDismissSuggestions: {}, onBibleBadgeTap: {}, onBibleRowTap: { _ in }, onSnippetArm: { _ in true }, onSnippetCandidatesOpen: { _ in },
             onSnippetCandidateTap: { _ in }, onSnippetCandidatesClose: {}, onEmojiChipArm: { _ in true }, onEmojiAlternativesOpen: { _ in },
-            onEmojiAlternativeTap: { _ in }, onEmojiAlternativesClose: {}, onSnippetSearchRowTap: { _ in }, onSnippetSearchSelect: { _ in },
-            onSnippetSearchWord: { _ in }, onSnippetSearchClose: {}, fillsContainer: true, transparentAbove: true)
+            onEmojiAlternativeTap: { _ in }, onEmojiAlternativesClose: {}, onSnippetSearchRowTap: { _ in }, onSnippetSearchSelect: { _, _ in },
+            onSnippetSearchWordAction: { _ in }, onSnippetSearchClose: {}, fillsContainer: true, transparentAbove: true)
     }
 }
 

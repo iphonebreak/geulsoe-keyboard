@@ -388,14 +388,77 @@ struct KeyboardControllerWiringTests {
         #expect(message.contains("viewState.bibleSearchWordChips = nil"))
     }
 
-    @Test("★ 낱말 칩을 고르면 그 낱말의 목록·형광펜으로 바꿔 끼운다 — 결과 판이 열려 있을 때만")
-    func bibleWordSelectSwapsRows() throws {
-        let body = try Self.block("private func handleBibleWordSelect(_ index: Int) {")
-        #expect(body.contains("guard let viewState, viewState.showsBibleSearchPanel, viewState.bibleSearchPanelContent == .results,"
-            + " let next = viewState.bibleSearchWordChips?.selecting(index) else { return }"))
-        #expect(body.contains("viewState.bibleSearchWordChips = next viewState.bibleSearchQuery = next.selected.word"
-            + " viewState.bibleSearchRows = bibleRows(for: next.selected.matches)"))
-        #expect(try Self.controller().contains("onBibleWordSelect: { [weak self] index in DispatchQueue.main.async { self?.handleBibleWordSelect(index) } },"))
+    @Test("★ 낱말 칩 일은 0.4초 거르기를 지나 접기 판정 한 벌로 — 낱말이 바뀔 때만 목록·형광펜을 바꿔 끼운다, 결과 판이 열려 있을 때만")
+    func bibleWordActionGoesThroughFold() throws {
+        let body = try Self.block("private func handleBibleWordAction(_ action: SearchWordAction) {")
+        #expect(body.hasPrefix(" let now = ProcessInfo.processInfo.systemUptime guard let viewState, viewState.showsBibleSearchPanel,"
+            + " viewState.bibleSearchPanelContent == .results, let chips = viewState.bibleSearchWordChips,"
+            + " SearchWordFold.accepts(action.input, fold: chips.fold, at: now), let next = chips.applying(action, at: now) else { return }"))
+        #expect(body.contains("viewState.bibleSearchWordChips = next guard next.selectedIndex != chips.selectedIndex else { return }"
+            + " viewState.bibleSearchQuery = next.selected.word viewState.bibleSearchRows = bibleRows(for: next.selected.matches)"))
+        #expect(try Self.controller().contains("onBibleWordAction: { [weak self] action in DispatchQueue.main.async { self?.handleBibleWordAction(action) } },"))
+    }
+
+    @Test("★ 펼치고 접은 직후 0.4초는 두 판의 누름을 버린다 — 목록 줄, 책 칩, 종류 칩, 낱말 칩, 접힌 칩. '돌아가기'는 거르지 않는다")
+    func foldGateCoversEveryPanelTap() throws {
+        let gate = try Self.block("private func acceptsSearchPanelInput(_ input: SearchPanelInput, fold: SearchWordFold?) -> Bool {")
+        #expect(gate == " SearchWordFold.accepts(input, fold: fold, at: ProcessInfo.processInfo.systemUptime) ")
+        // 목록 줄 — 넣기 판정보다 먼저(판정이 판을 닫거나 후보를 다시 낼 수 있다)
+        for (opening, line, decision) in [
+            ("private func handleBibleRowTap(_ row: BibleSearchRow) {",
+             "guard acceptsSearchPanelInput(.tap, fold: viewState.bibleSearchWordChips?.fold) else { return }", "BibleSearchRowTap.insertion("),
+            ("private func handleSnippetSearchRowTap(_ id: SnippetSearchItemID) {",
+             "guard acceptsSearchPanelInput(.tap, fold: viewState.snippetSearchPanel?.wordChoices?.fold) else { return }", "SnippetSearchGate.rowTap("),
+        ] {
+            let body = try Self.block(opening)
+            let guardLine = try #require(body.range(of: line), "\(opening)")
+            #expect(guardLine.upperBound <= (try #require(body.range(of: decision))).lowerBound, "\(opening)")
+        }
+        // 종류 칩 — 누름만 거르고 VoiceOver 쓸기는 지나간다(판정이 입력 종류를 본다)
+        let select = try Self.block("private func handleSnippetSearchSelect(_ scope: SnippetSearchScope, input: SearchPanelInput) {")
+        #expect(select.hasPrefix(" guard let viewState, let panel = viewState.snippetSearchPanel, acceptsSearchPanelInput(input, fold: panel.wordChoices?.fold) else { return }"))
+        #expect(try Self.controller().contains("onSnippetSearchSelect: { [weak self] scope, input in DispatchQueue.main.async { self?.handleSnippetSearchSelect(scope, input: input) } },"))
+        // 거르는 곳은 셋(정의 하나 + 목록 줄 둘 + 종류 칩) — 닫기('돌아가기')·도구 누름은 지나지 않는다
+        #expect(try Self.controller().components(separatedBy: "acceptsSearchPanelInput(").count - 1 == 4)
+        for opening in ["private func handleSnippetSearchClose() {", "private func handleBibleBadgeTap() {"] {
+            #expect(!(try Self.block(opening)).contains("SearchWordFold"), "\(opening)")
+        }
+    }
+
+    /// 판 뷰 소스(줄 주석을 떼고 빈칸을 하나로) — 책 칩은 구절 판이 스스로 고르므로 거르기도 판 안에 있다
+    private static func source(_ name: String) throws -> String {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("../../Sources/KeyboardUI/\(name)").standardizedFileURL
+        return try String(contentsOf: url, encoding: .utf8)
+            .split(separator: "\n")
+            .map { line in line.range(of: "//").map { line[..<$0.lowerBound] } ?? line }
+            .joined(separator: " ")
+            .split(whereSeparator: \.isWhitespace)
+            .joined(separator: " ")
+    }
+
+    @Test("★ 구절 판의 책 칩도 같은 시계로 거른다 — 칩 누름은 .tap, VoiceOver 쓸기와 '전체 보기'는 .adjust")
+    func bookChipGateInPanel() throws {
+        let panel = try Self.source("BibleSearchPanelView.swift")
+        #expect(panel.contains("onSelectBook: { book, input in guard SearchWordFold.accepts(input, fold: wordChips?.fold, at: ProcessInfo.processInfo.systemUptime)"
+            + " else { return } bookPick = BibleBookPick(book: book, word: wordChips?.selectedIndex) }"))
+        // 낱말이 실제로 바뀔 때만 고른 책을 지운다 — 판정은 `BibleBookPick`(시험 `BibleBookWordTests`), 판은 낱말 번호를 따라간다
+        #expect(panel.contains(".onChange(of: wordChips?.selectedIndex) { old, new in bookPick = bookPick.following(from: old, to: new) }"))
+        #expect(panel.contains("guard let book = bookPick.shown(word: wordChips?.selectedIndex)"))
+        let row = try Self.source("BibleSearchChipRow.swift")
+        #expect(row.contains("onSelectBook(filter.book, .tap)"))
+        #expect(row.contains("onSelectBook(next.book, .adjust)") && row.contains("onSelectBook(nil, .adjust)"))
+        let chips = try Self.source("SnippetSearchPanelView.swift")
+        #expect(chips.contains("onSelect(filter.scope, .tap)") && chips.contains("onSelect(scope, .adjust)"))
+    }
+
+    @Test("★ 펼쳤나는 낱말 칩 값 안에만 있다 — 판을 닫았다 열면 늘 접혀 있다(호스트가 다시 쓰여도 뷰에 남는 것이 없다)")
+    func foldLivesInValue() throws {
+        #expect(!(try Self.source("SearchWordFoldChips.swift")).contains("@State"))
+        #expect(!(try Self.source("SnippetSearchPanelView.swift")).contains("@State"))
+        let panel = try Self.source("BibleSearchPanelView.swift")
+        #expect(panel.components(separatedBy: "@State").count - 1 == 1, "고른 책과 그때의 낱말 번호(`BibleBookPick`) 하나뿐")
+        #expect(!panel.contains("@State private var isExpanded") && !panel.contains("@State private var fold"))
     }
 
     // MARK: 채움글 찾기 판 낱말 칩 (v1.6.0, PDR `snippet-search-tool.md` '2026-12-22 개정 — 낱말마다 고르는 칩')
@@ -437,11 +500,13 @@ struct KeyboardControllerWiringTests {
         #expect(try Self.controller().components(separatedBy: "snippetSearchPanel = nil").count == 2)
     }
 
-    @Test("★ 채움글 낱말 칩을 고르면 그 낱말의 목록으로 바꿔 끼운다")
-    func snippetWordSelectSwapsList() throws {
-        let body = try Self.block("private func handleSnippetSearchWord(_ index: Int) {")
-        #expect(body.contains("guard let viewState, let panel = viewState.snippetSearchPanel?.choosingWord(index) else { return }"))
+    @Test("★ 채움글 낱말 칩 일도 0.4초 거르기를 지나 같은 판정으로 — 바뀐 판을 끼운다")
+    func snippetWordActionGoesThroughFold() throws {
+        let body = try Self.block("private func handleSnippetSearchWordAction(_ action: SearchWordAction) {")
+        #expect(body.hasPrefix(" let now = ProcessInfo.processInfo.systemUptime guard let viewState, let current = viewState.snippetSearchPanel,"
+            + " SearchWordFold.accepts(action.input, fold: current.wordChoices?.fold, at: now),"
+            + " let panel = current.applyingWordAction(action, at: now) else { return }"))
         #expect(body.contains("viewState.snippetSearchPanel = panel"))
-        #expect(try Self.controller().contains("onSnippetSearchWord: { [weak self] index in DispatchQueue.main.async { self?.handleSnippetSearchWord(index) } },"))
+        #expect(try Self.controller().contains("onSnippetSearchWordAction: { [weak self] action in DispatchQueue.main.async { self?.handleSnippetSearchWordAction(action) } },"))
     }
 }

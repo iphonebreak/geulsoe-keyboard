@@ -1,3 +1,4 @@
+import Foundation
 import TadakDomain
 
 /// 구절 찾기 판의 낱말 칩 하나 — 처음 찾은 말이거나, 꼬리 마지막 줄의 낱말 하나.
@@ -38,17 +39,24 @@ public struct BibleSearchWordChoices: Equatable, Sendable {
     /// 지금 고른 칩 번호 — 0이 처음 찾은 말
     public let selectedIndex: Int
 
+    /// 펼쳤나·마지막으로 바뀐 시각(2026-12-22 접기) — 새로 만든 값은 늘 접혀 있다
+    public let fold: SearchWordFold
+
     public var selected: BibleSearchWordChip { chips[selectedIndex] }
 
-    init(chips: [BibleSearchWordChip], selectedIndex: Int = 0) {
+    init(chips: [BibleSearchWordChip], selectedIndex: Int = 0, fold: SearchWordFold = SearchWordFold()) {
         self.chips = chips
         self.selectedIndex = selectedIndex
+        self.fold = fold
     }
 
-    /// 다른 칩을 고른 값. 이미 고른 칩·없는 번호면 nil(아무 일 없음)
-    public func selecting(_ index: Int) -> BibleSearchWordChoices? {
-        guard chips.indices.contains(index), index != selectedIndex else { return nil }
-        return BibleSearchWordChoices(chips: chips, selectedIndex: index)
+    /// 접힌 칩 누름·펼친 칩 누름·VoiceOver 쓸기를 적용한 값(`SearchWordFold.step` — 두 판이 한 벌). 아무 일도 없으면 nil.
+    /// 누름을 받을지(0.4초)는 부르는 쪽이 먼저 `SearchWordFold.accepts`로 본다
+    public func applying(_ action: SearchWordAction, at now: TimeInterval) -> BibleSearchWordChoices? {
+        guard let step = SearchWordFold.step(action, selectedIndex: selectedIndex, chipCount: chips.count, fold: fold, at: now) else {
+            return nil
+        }
+        return BibleSearchWordChoices(chips: chips, selectedIndex: step.selectedIndex, fold: step.fold)
     }
 
     /// 칩을 만든다 — **주 스레드 밖에서** 부른다(낱말 다섯이면 훑기가 최대 다섯 바퀴 더 돈다, 3절).

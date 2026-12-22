@@ -6,7 +6,9 @@ import TadakDomain
 ///
 /// ```
 /// '사랑' | [전체(357)] [단축어, 제목(42)] [내용(315)]                       ← 가로 스크롤(한 낱말·칩을 세기 전)
-/// [나 같은 죄인(12)] [나(80)] [같은(5)] [죄인(82)] | [전체(12)] …            ← 낱말 칩(2026-12-22)
+/// [나 같은 죄인(12) ⌄] | [전체(12)] [단축어, 제목(3)] …                  ← 낱말 칩, 접힘(2026-12-22)
+/// [나 같은 죄인(12)] [나(80)] [같은(5)]                                     ← 접힌 칩을 누르면 줄 대신 여러 줄로 펼침
+/// [죄인(82)]
 /// ─────────────────────────────────────────
 /// ┌ 나 같은 죄인 살리신      [찬송가 405] ┐
 /// └ 걸린 낱말이 든 본문 줄                ┘
@@ -20,8 +22,10 @@ struct SnippetSearchPanelView: View {
     let panel: SnippetSearchPanel
     let theme: ResolvedTheme
     let onRowTap: (SnippetSearchItemID) -> Void
-    let onSelect: (SnippetSearchScope) -> Void
-    let onSelectWord: (Int) -> Void
+    /// 종류 칩 고르기 — 손가락 누름(`.tap`)은 조립 지점이 접힘 직후 0.4초를 거른다, VoiceOver 쓸기(`.adjust`)는 거르지 않는다
+    let onSelect: (SnippetSearchScope, SearchPanelInput) -> Void
+    /// 낱말 칩 일(펼치기·접기, 고르기, VoiceOver 쓸기) — 판정은 조립 지점(PDR `snippet-search-tool.md` '낱말 칩 접기')
+    let onWordAction: (SearchWordAction) -> Void
     let onClose: () -> Void
 
     var body: some View {
@@ -37,9 +41,19 @@ struct SnippetSearchPanelView: View {
                 PanelMessageLines(lines: lines, theme: theme)
                 Spacer()
             } else {
-                filterBar
-                Divider().overlay(theme.backdropText.opacity(0.15))
-                list(panelWidth: panelWidth)
+                // 위 칸에는 목록 한 줄이 온전히 남는 높이까지만 준다(구절 찾기 판과 한 벌)
+                SearchPanelColumn(listReserve: LongRowWindow.topPadding
+                                  + SnippetSearchRowView.height(minHeight: KeyboardMetrics.listRowMinHeight(panelWidth: panelWidth))) {
+                    if let choices = panel.wordChoices, choices.fold.isExpanded {
+                        // 펼친 동안 구분선·종류 칩은 숨는다 — 판 높이는 그대로, 목록이 준다(구절 찾기 판과 한 벌)
+                        SearchWordExpandedChips(items: SnippetSearchFilterChips.items(choices), theme: theme, onAction: onWordAction)
+                            .padding(.top, 4)
+                    } else {
+                        filterBar
+                    }
+                    Divider().overlay(theme.backdropText.opacity(0.15))
+                    list(panelWidth: panelWidth)
+                }
             }
             PanelBarButton(theme: theme, label: BibleSearchText.backToKeyboardLabel, action: onClose) {
                 Text(SnippetSearchText.back)
@@ -47,25 +61,30 @@ struct SnippetSearchPanelView: View {
             }
         }
         .padding(.horizontal, 4)
+        .searchWordFoldAnimation(isExpanded: panel.wordChoices?.fold.isExpanded ?? false)
     }
 
     private var filterBar: some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
-                SnippetSearchFilterChips(panel: panel, theme: theme, onSelect: onSelect, onSelectWord: onSelectWord)
+                SnippetSearchFilterChips(panel: panel, theme: theme, onSelect: onSelect, onWordAction: onWordAction)
                     .padding(.horizontal, 2)
                     .optsOutOfScrollToTop()
             }
-            // 위아래로 쓸어 고른 칩이 화면 밖에 있지 않게. 낱말을 바꿨으면 종류 대신 고른 낱말 칩을 보인다
-            // (종류가 '전체'로 바뀌어도 '전체' 칩 쪽으로 밀지 않는다 — 낱말 칩이 앞이다, 구절 찾기 판과 같다)
+            // 위아래로 쓸어 고른 칩이 화면 밖에 있지 않게. 낱말을 바꿨으면(접힌 채 VoiceOver로 쓸었을 때) 줄 맨 앞의 접힌 칩을 보인다
+            // ('전체' 칩 쪽으로 밀지 않는다 — 구절 찾기 판과 같다)
             .onChange(of: panel.listID) { old, new in
                 withAnimation(.easeOut(duration: 0.2)) {
                     if old.word != new.word {
-                        proxy.scrollTo(SnippetSearchFilterChips.wordChipID(new.word), anchor: .center)
+                        proxy.scrollTo(SearchWordFoldedChip.scrollID, anchor: .leading)
                     } else {
                         proxy.scrollTo(panel.selected, anchor: .center)
                     }
                 }
+            }
+            // 펼친 칸을 접으면 이 줄이 새로 만들어져 맨 앞에서 시작한다 — 종류가 골라져 있으면 움직임 없이 그 칩을 보인다
+            .onAppear {
+                if panel.selected != panel.filters.first?.scope { proxy.scrollTo(panel.selected, anchor: .center) }
             }
         }
         .frame(height: 34)
@@ -85,65 +104,45 @@ struct SnippetSearchPanelView: View {
     }
 }
 
-/// 고르기 줄의 내용 — 낱말 칩(있을 때) 또는 찾은 말, 그리고 고르기 칩. 스크롤 밖에서 그려 시험하려고 뗐다.
+/// 고르기 줄의 내용 — 접힌 낱말 칩(있을 때) 또는 찾은 말, 그리고 고르기 칩. 스크롤 밖에서 그려 시험하려고 뗐다.
 ///
-/// 낱말 칩(2026-12-22, PDR `snippet-search-tool.md` '2026-12-22 개정 — 낱말마다 고르는 칩')이 있으면 맨 앞의 굵은 찾은 말 글자 대신
-/// `[처음 찾은 말] [낱말들] | [고르기 칩]`. 없으면(한 낱말·세기 전·훑어보기) 지금 그림 그대로다(`SnippetSearchChipRowTests`가 픽셀로 견준다).
-/// 칩 모양은 구절 찾기 판과 한 벌(`SearchChip`).
+/// 낱말 칩(2026-12-22, PDR `snippet-search-tool.md` '낱말마다 고르는 칩' · '낱말 칩 접기')이 있으면 맨 앞의 굵은 찾은 말 글자 대신
+/// `[지금 고른 말(수) ⌄] | [고르기 칩]`. 없으면(한 낱말·세기 전·훑어보기) 지금 그림 그대로다(`SnippetSearchChipRowTests`가 픽셀로 견준다).
+/// 칩 모양과 접기는 구절 찾기 판과 한 벌(`SearchChip`·`SearchWordFoldedChip`).
 struct SnippetSearchFilterChips: View {
-
-    /// 낱말 칩 하나의 최대 폭 — 찾은 말 글자·구절 찾기 낱말 칩과 같은 값. 넘으면 이름 끝을 줄이고 수는 자르지 않는다
-    static let wordChipMaxWidth: CGFloat = SnippetSearchQueryLabel.maxWidth
 
     let panel: SnippetSearchPanel
     let theme: ResolvedTheme
-    let onSelect: (SnippetSearchScope) -> Void
-    let onSelectWord: (Int) -> Void
+    let onSelect: (SnippetSearchScope, SearchPanelInput) -> Void
+    let onWordAction: (SearchWordAction) -> Void
 
     var body: some View {
         HStack(spacing: 6) {
             if let choices = panel.wordChoices {
-                wordGroup(choices)
+                SearchWordFoldedChip(items: Self.items(choices), theme: theme, onAction: onWordAction)
+                    .id(SearchWordFoldedChip.scrollID)
                 SearchChipSeparator(theme: theme)
             }
             filters
         }
     }
 
-    /// 낱말 칩의 스크롤 자리 — 고르기 칩 id(`SnippetSearchScope`)와 겹치지 않게 글자로 둔다(구절 찾기 판과 같은 규칙)
-    static func wordChipID(_ index: Int) -> String { BibleSearchChipRow.wordChipID(index) }
+    /// 두 판이 같이 쓰는 낱말 칩 그림의 글자
+    static func items(_ choices: SnippetSearchWordChoices) -> SearchWordChipItems {
+        SearchWordChipItems(
+            chips: choices.chips.map { chip in
+                let parts = wordChipParts(chip)
+                return SearchWordChipItems.Chip(name: parts.name, count: parts.count)
+            },
+            selectedIndex: choices.selectedIndex,
+            isExpanded: choices.fold.isExpanded,
+            spokenValue: choices.spokenValue)
+    }
 
     /// 칩 글자 둘 — 이름과 수. 고르기 칩과 같은 `SnippetSearchText.chip` 모양(따옴표 없음, 수는 괄호)
     static func wordChipParts(_ chip: SnippetSearchWordChip) -> (name: String, count: String) {
         let label = SnippetSearchText.chip(name: chip.word, count: chip.count)
         return (chip.word, String(label.dropFirst(chip.word.count)))
-    }
-
-    /// VoiceOver에서는 **조절 가능한 요소 하나** '찾을 말'이다 — 구절 찾기 판의 낱말 칩 묶음과 같은 이름·힌트·값 모양
-    private func wordGroup(_ choices: SnippetSearchWordChoices) -> some View {
-        HStack(spacing: 6) {
-            ForEach(choices.chips.indices, id: \.self) { index in
-                let parts = Self.wordChipParts(choices.chips[index])
-                SearchChip(label: .named(name: parts.name, count: parts.count, maxWidth: Self.wordChipMaxWidth),
-                           isSelected: index == choices.selectedIndex, theme: theme) { onSelectWord(index) }
-                    .id(Self.wordChipID(index))
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(BibleSearchText.wordChoiceLabel)
-        .accessibilityValue(choices.spokenValue)
-        .accessibilityHint(BibleSearchText.wordChoiceHint)
-        .accessibilityAdjustableAction { direction in
-            let offset: Int
-            switch direction {
-            case .increment: offset = 1
-            case .decrement: offset = -1
-            @unknown default: return
-            }
-            let next = choices.selectedIndex + offset
-            guard choices.chips.indices.contains(next) else { return }   // 끝이면 멈춘다(고르기 줄과 같다)
-            onSelectWord(next)
-        }
     }
 
     /// VoiceOver에서는 **조절 가능한 요소 하나**다(구절 판의 책 고르기 줄 선례) — 칩을 하나씩 지나야 목록에 닿지 않게
@@ -154,7 +153,7 @@ struct SnippetSearchFilterChips: View {
                 SearchChipSeparator(theme: theme)
             }
             ForEach(panel.filters) { filter in
-                SearchChip(label: .text(filter.chipLabel), isSelected: filter.scope == panel.selected, theme: theme) { onSelect(filter.scope) }
+                SearchChip(label: .text(filter.chipLabel), isSelected: filter.scope == panel.selected, theme: theme) { onSelect(filter.scope, .tap) }
                     .id(filter.scope)
             }
         }
@@ -169,7 +168,7 @@ struct SnippetSearchFilterChips: View {
             case .decrement: offset = -1
             @unknown default: return
             }
-            if let scope = panel.neighbor(offset: offset) { onSelect(scope) }
+            if let scope = panel.neighbor(offset: offset) { onSelect(scope, .adjust) }
         }
     }
 }
@@ -194,14 +193,18 @@ struct SnippetSearchQueryLabel: View {
     }
 }
 
-/// 제 폭만큼, 그러나 `maxWidth`까지만(구절 찾기 판의 낱말 칩도 쓴다). 가로 스크롤 안에서는 제안 폭이 없어 `.frame(maxWidth:)`가 글을 줄이지 못하고 넘치게 둔다
+/// 제 폭만큼, 그러나 `maxWidth`까지만(낱말 칩 `SearchChip`도 쓴다). 가로 스크롤 안에서는 제안 폭이 없어 `.frame(maxWidth:)`가 글을 줄이지 못하고 넘치게 둔다
 struct WidthCap: Layout {
 
     let maxWidth: CGFloat
+    /// 줄였을 때 실제 내용 폭으로 줄어드나 — 말줄임한 글은 받은 폭보다 좁게 그려져 오른쪽이 빈다. 접힌 낱말 칩은 화살표가 칩 끝에
+    /// 붙어야 해서 켠다(2026-12-22). 다른 자리는 그림을 바꾸지 않으려고 끈 채 둔다
+    var hugsContent = false
 
     private func size(of subview: LayoutSubview, proposal: ProposedViewSize) -> CGSize {
         let width = min(subview.sizeThatFits(.unspecified).width, maxWidth, proposal.width ?? .infinity)
-        return CGSize(width: width, height: subview.sizeThatFits(ProposedViewSize(width: width, height: nil)).height)
+        let fitted = subview.sizeThatFits(ProposedViewSize(width: width, height: nil))
+        return CGSize(width: hugsContent ? min(fitted.width, width) : width, height: fitted.height)
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
@@ -215,6 +218,11 @@ struct WidthCap: Layout {
 
 /// 줄 하나 — 채움글 후보 판의 줄(`SnippetCandidateRow`)과 같은 치수에 형광펜을 더했다
 struct SnippetSearchRowView: View {
+
+    /// 두 줄(제목 14 굵게 + 본문 13.5, 사이 2) + 위아래 7 — 판이 목록 한 줄 몫을 남길 때 쓴다(`SnippetSearchRowHeightTests`가 그린 높이와 견준다)
+    static let contentHeight: CGFloat = 50
+
+    static func height(minHeight: CGFloat) -> CGFloat { max(minHeight, contentHeight) }
 
     let text: SnippetSearchRowText
     let theme: ResolvedTheme
