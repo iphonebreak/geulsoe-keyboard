@@ -61,6 +61,8 @@ public struct KeyboardRootView: View {
     private let onBackspaceHoldBegan: ((UInt64) -> Bool)?
     private let onBackspaceHoldEnded: ((UInt64) -> Void)?
     private let onBackspaceTick: ((UInt64, BackspaceRepeatPhase) -> Void)?
+    private let onPanelTap: (() -> Void)?
+    private let acceptsKeyPress: ((CGPoint?) -> Bool)?
     private let inputModeSwitchButton: ((Color) -> AnyView)?
     /// 한영 키에 지구본을 합친 배열에서 한영 키의 터치를 시스템 키보드 목록으로 넘기는 통로 — iOS 조립 지점만 만든다
     private let inputModeListHandler: InputModeListHandler?
@@ -117,6 +119,10 @@ public struct KeyboardRootView: View {
     ///   - onBackspaceHoldBegan: ⌫ 터치다운(동기) — 누름 세대를 받고 단어 단계 허용 여부를 돌려준다(PDR `backspace-word-acceleration.md`).
     ///   - onBackspaceHoldEnded: ⌫ 누름 끝(동기) — 손 뗌·터치 잃음·사라짐.
     ///   - onBackspaceTick: ⌫ 반복 박자(글자·닻·단어). nil이면 현행 글자 반복만.
+    ///   - onPanelTap: 자판 자리를 덮는 판 안을 손가락으로 눌러 판이 닫힐 수 있는 누름(줄·칸·돌아가기) — **동기로**, 그 콜백보다 먼저 부른다
+    ///     (v1.6.0, PDR `key-after-panel-tap.md` 2절 '건다'만 — 툴바 도구·배지·✕는 부르지 않는다. 돌아가기 셋은 툴바와 같은 콜백이라 여기서만 가른다).
+    ///   - acceptsKeyPress: 자판 키가 닿을 때(동기) 그 누름을 받는지 — 인자는 닿은 자리(창 좌표, 모르면 nil). 거짓이면 그 누름 전체를 버린다
+    ///     (판을 닫은 누름의 둘째, `PanelTapKeyGuard`). nil이면 늘 받는다.
     ///   - fillsContainer: 상자를 전부 채우고 내용을 **하단 정렬**한다 (14차 H1). 기본 `false` = 기존 동작.
     ///   - transparentAbove: 배경을 **내용 뒤에만** 칠하고 그 위는 투명하게 둔다 (16차). 기본 `false` = 기존 동작.
     public init(
@@ -154,6 +160,8 @@ public struct KeyboardRootView: View {
         onBackspaceHoldBegan: ((UInt64) -> Bool)? = nil,
         onBackspaceHoldEnded: ((UInt64) -> Void)? = nil,
         onBackspaceTick: ((UInt64, BackspaceRepeatPhase) -> Void)? = nil,
+        onPanelTap: (() -> Void)? = nil,
+        acceptsKeyPress: ((CGPoint?) -> Bool)? = nil,
         fillsContainer: Bool = false,
         transparentAbove: Bool = false
     ) {
@@ -191,6 +199,8 @@ public struct KeyboardRootView: View {
         self.onBackspaceHoldBegan = onBackspaceHoldBegan
         self.onBackspaceHoldEnded = onBackspaceHoldEnded
         self.onBackspaceTick = onBackspaceTick
+        self.onPanelTap = onPanelTap
+        self.acceptsKeyPress = acceptsKeyPress
         self.fillsContainer = fillsContainer
         self.transparentAbove = transparentAbove
     }
@@ -260,8 +270,8 @@ public struct KeyboardRootView: View {
                 SnippetCandidatesPanelView(
                     candidates: state.snippetCandidates,
                     theme: theme,
-                    onRowTap: onSnippetCandidateTap,
-                    onClose: onSnippetCandidatesClose
+                    onRowTap: panelTap(onSnippetCandidateTap),
+                    onClose: panelTap(onSnippetCandidatesClose)
                 )
                 .frame(height: state.keyboardHeight)
                 .padding(.horizontal, 3)
@@ -272,8 +282,8 @@ public struct KeyboardRootView: View {
                 EmojiAlternativesPanelView(
                     panel: panel,
                     theme: theme,
-                    onCellTap: onEmojiAlternativeTap,
-                    onClose: onEmojiAlternativesClose
+                    onCellTap: panelTap(onEmojiAlternativeTap),
+                    onClose: panelTap(onEmojiAlternativesClose)
                 )
                 .frame(height: state.keyboardHeight)
                 .padding(.horizontal, 3)
@@ -286,9 +296,9 @@ public struct KeyboardRootView: View {
                     content: state.bibleSearchPanelContent,
                     wordChips: state.bibleSearchWordChips,
                     theme: theme,
-                    onRowTap: onBibleRowTap,
+                    onRowTap: panelTap(onBibleRowTap),
                     onWordAction: onBibleWordAction ?? { _ in },
-                    onClose: onBibleBadgeTap   // 토글 — 조립 지점이 패널을 닫는다
+                    onClose: panelTap(onBibleBadgeTap)   // 토글 — 조립 지점이 패널을 닫는다(툴바 배지와 같은 콜백 — 판 안 누름은 여기서만 가른다)
                 )
                 .frame(height: state.keyboardHeight)
                 .padding(.horizontal, 3)
@@ -299,10 +309,10 @@ public struct KeyboardRootView: View {
                 SnippetSearchPanelView(
                     panel: panel,
                     theme: theme,
-                    onRowTap: onSnippetSearchRowTap,
+                    onRowTap: panelTap(onSnippetSearchRowTap),
                     onSelect: onSnippetSearchSelect,
                     onWordAction: onSnippetSearchWordAction,
-                    onClose: onSnippetSearchClose
+                    onClose: panelTap(onSnippetSearchClose)
                 )
                 .frame(height: state.keyboardHeight)
                 .padding(.horizontal, 3)
@@ -314,10 +324,10 @@ public struct KeyboardRootView: View {
                     entries: state.clipboardEntries,
                     historyEnabled: state.clipboardHistoryEnabled,
                     theme: theme,
-                    onEntryTap: onClipboardEntryTap,
+                    onEntryTap: panelTap(onClipboardEntryTap),
                     onEntryDelete: { onClipboardEntryDelete?($0) },
                     onClearAll: { onClipboardClear?() },
-                    onClose: { onToolTap(.clipboard) }  // 토글 — 조립 지점이 패널을 닫는다
+                    onClose: panelTap { onToolTap(.clipboard) }  // 토글 — 조립 지점이 패널을 닫는다(툴바 도구와 같은 콜백 — 판 안 누름은 여기서만 가른다)
                 )
                 .frame(height: state.keyboardHeight)
                 .padding(.horizontal, 3)
@@ -331,7 +341,7 @@ public struct KeyboardRootView: View {
                     theme: theme,
                     onEmojiTap: onEmojiTap,
                     onBackspace: { onEvent(.backspace) },
-                    onClose: { onToolTap(.emoji) }  // 토글 — 조립 지점이 패널을 닫는다
+                    onClose: panelTap { onToolTap(.emoji) }  // 토글 — 조립 지점이 패널을 닫는다(툴바 도구와 같은 콜백 — 판 안 누름은 여기서만 가른다)
                 )
                 .frame(height: state.keyboardHeight)
                 .padding(.horizontal, 3)
@@ -374,7 +384,8 @@ public struct KeyboardRootView: View {
                 onBackspaceHoldBegan: onBackspaceHoldBegan,
                 onBackspaceHoldEnded: onBackspaceHoldEnded,
                 onBackspaceTick: onBackspaceTick,
-                inputModeList: inputModeListHandler
+                inputModeList: inputModeListHandler,
+                acceptsKeyPress: acceptsKeyPress
             )
             .frame(height: state.keyboardHeight)
             .padding(.horizontal, 3)
@@ -394,6 +405,26 @@ public struct KeyboardRootView: View {
             .accessibilityHidden(true)
             .frame(maxWidth: .infinity)
             .frame(height: height)
+    }
+
+    // MARK: - 판 안 누름 표시 (v1.6.0, PDR `key-after-panel-tap.md` 2·4절)
+
+    /// 판 안을 눌러 판이 닫힐 수 있는 콜백을 감싼다 — `onPanelTap`을 **동기로 먼저** 부르고 원래 콜백을 부른다.
+    /// 2절 표의 '건다'(줄·칸·돌아가기·닫기)에만 쓴다 — 낱말·책·종류 칩, 클립보드 지우기, 이모지 칸·⌫(판이 남는다)와 툴바 도구·배지·✕는 감싸지 않는다
+    private func panelTap(_ action: @escaping () -> Void) -> () -> Void {
+        guard let onPanelTap else { return action }
+        return {
+            onPanelTap()
+            action()
+        }
+    }
+
+    private func panelTap<Value>(_ action: @escaping (Value) -> Void) -> (Value) -> Void {
+        guard let onPanelTap else { return action }
+        return { value in
+            onPanelTap()
+            action(value)
+        }
     }
 
     // 툴바 구현은 SuggestionToolbar (별도 View) — 후보 프로퍼티 읽기 격리
@@ -1058,6 +1089,8 @@ struct KeyboardLayoutView: View {
     var onBackspaceTick: ((UInt64, BackspaceRepeatPhase) -> Void)? = nil
     /// 시스템 키보드 목록 통로 — 목록을 여는 키(`opensInputModeList`)의 키캡에만 넘긴다
     var inputModeList: InputModeListHandler? = nil
+    /// 키가 닿을 때 그 누름을 받는지 — 모든 키캡에 넘긴다(판을 닫은 누름의 둘째 거르기, `PanelTapKeyGuard`, v1.6.0)
+    var acceptsKeyPress: ((CGPoint?) -> Bool)? = nil
 
     var body: some View {
         GeometryReader { geometry in
@@ -1115,7 +1148,8 @@ struct KeyboardLayoutView: View {
                 onBackspaceHoldBegan: key.event == .backspace ? onBackspaceHoldBegan : nil,
                 onBackspaceHoldEnded: key.event == .backspace ? onBackspaceHoldEnded : nil,
                 onBackspaceTick: key.event == .backspace ? onBackspaceTick : nil,
-                inputModeList: key.opensInputModeList ? inputModeList : nil
+                inputModeList: key.opensInputModeList ? inputModeList : nil,
+                acceptsPress: acceptsKeyPress
             )
         }
     }

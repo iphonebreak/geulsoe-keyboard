@@ -232,6 +232,10 @@ final class KeyboardViewController: UIInputViewController {
     private static var lastUnfoldedScreen: KeypadScreen?
     /// 이번 등장에서 `viewWillAppear`가 왔는가 — 그 전의 레이아웃은 화면 크기가 틀리게 온다(펼친 듀오에서도 접은 화면 값, 실측 2026-12-18)
     private var hasBegunAppearing = false
+    /// 판을 닫은 누름의 둘째 누름 거르기(v1.6.0, PDR `docs/v1.6.0/design-reviews/key-after-panel-tap.md`) — 판 안 누름의 시각과 자리.
+    /// 판정은 KeyboardCore `PanelTapKeyGuard`, 여기는 시계·자리만 댄다. **호스트가 아니라 이 인스턴스에 둔다** — 나타날 때·사라질 때 비운다.
+    /// 자리는 메모리에만 둔다(저장·로그·분석에 넣지 않는다)
+    private var panelTapKeyGuard = PanelTapKeyGuard()
     /// 칩 확인(v1.6.0, PDR `docs/v1.6.0/design-reviews/stale-field-guard.md`) — 칩·줄이 지우기 전에 커서를 한 칸 갔다 오게 해
     /// 지울 글이 정말 커서 앞에 있는지 본다. 판정은 KeyboardCore `CursorCheckCoordinator`, 여기는 커서 옮기기·알림 넘기기·시간 재기만
     private lazy var cursorCheck: CursorCheckCoordinator = {
@@ -445,6 +449,7 @@ final class KeyboardViewController: UIInputViewController {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         hasBegunAppearing = true   // 여기부터 화면 크기가 맞다 — 아래 높이·안전 여백·배경이 이 값을 본다
+        panelTapKeyGuard.reset()   // 키보드를 내렸다 올린 직후의 키는 받는다(지난 등장의 판 누름이 남지 않게)
         cursorCheck.resetForAppearance()   // 칩 확인 — 옮기기에 답을 준 적이 있는지는 뜰 때마다 새로 센다
         // 최초 등장·재등장 모두 화면을 붙이기 전에 설정과 입력란 상태를 준비한다.
         // 재사용 호스트는 viewWillDisappear에서 떼어 둔 채로 갱신해 중간 상태를 렌더하지 않는다.
@@ -742,6 +747,7 @@ final class KeyboardViewController: UIInputViewController {
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         hasBegunAppearing = false
+        panelTapKeyGuard.reset()
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -889,6 +895,23 @@ final class KeyboardViewController: UIInputViewController {
     /// 커서가 있는 문서의 번호 — 칸에 이어지지 않은 동안에는 nil. **프록시에서 바로 읽지 않는다**(비어 있으면 키보드가 죽는다)
     private var documentIdentifier: UUID? {
         DocumentIdentifier.read(from: textDocumentProxy, getter: #selector(getter: UITextDocumentProxy.documentIdentifier))
+    }
+
+    // MARK: - 판을 닫은 누름의 둘째 누름 (v1.6.0, PDR `docs/v1.6.0/design-reviews/key-after-panel-tap.md`)
+
+    /// 판 안을 손가락으로 눌렀다 — 그 누름의 자리는 입력 뷰 히트 테스트가 적어 둔 마지막 터치 자리다
+    private func recordPanelTap() {
+        let touch = (view as? ClickableInputView)?.lastTouchLocation
+        panelTapKeyGuard.recordPanelTap(at: ProcessInfo.processInfo.systemUptime,
+                                        location: touch.map { PanelTapKeyGuard.Location(x: $0.x, y: $0.y) })
+    }
+
+    /// 지금 `location`(창 좌표)에 닿은 키 누름을 받나 — 키캡·지구본 단추가 닿을 때 한 번 묻는다
+    fileprivate func acceptsKeyPress(at location: CGPoint?) -> Bool {
+        panelTapKeyGuard.acceptsKeyPress(
+            at: ProcessInfo.processInfo.systemUptime,
+            location: location.map { PanelTapKeyGuard.Location(x: $0.x, y: $0.y) },
+            assistiveTechnologyRunning: UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning)
     }
 
     // MARK: - 칩 확인 (v1.6.0, PDR `docs/v1.6.0/design-reviews/stale-field-guard.md`)
@@ -2770,6 +2793,10 @@ final class KeyboardViewController: UIInputViewController {
             onBackspaceTick: { [weak self] hold, phase in
                 DispatchQueue.main.async { self?.handleBackspaceTick(hold, phase) }
             },
+            // 판 안 누름(줄·칸·돌아가기) — 단추가 손을 뗀 때 **동기로**, 판을 닫는 콜백보다 먼저. 둘째 누름의 히트 테스트가 덮기 전에 자리를 옮겨 적는다
+            onPanelTap: { [weak self] in self?.recordPanelTap() },
+            // 키가 닿을 때 동기로 — 판을 닫은 누름의 둘째(0.4초 안·30pt 안)는 키캡이 통째로 버린다
+            acceptsKeyPress: { [weak self] location in self?.acceptsKeyPress(at: location) ?? true },
             fillsContainer: Self.fillInputViewWithHost,   // 14차 H1 — 상자 전체 채움 + 하단 정렬
             transparentAbove: Self.transparentAboveContent  // 16차 — 자판 사각형 뒤에만 칠한다
         )
@@ -3328,6 +3355,16 @@ final class KeyboardViewController: UIInputViewController {
 private final class ClickableInputView: UIInputView, UIInputViewAudioFeedback {
     var enableInputClicksWhenVisible: Bool { true }
 
+    /// 마지막 터치의 히트 테스트 자리(창 좌표) — 판 안 누름의 자리를 알려고 적기만 한다(`PanelTapKeyGuard`, v1.6.0).
+    /// 둘째 누름의 히트 테스트가 덮으므로 판 누름을 알리는 순간(`onPanelTap`) VC가 옮겨 적는다. 메모리에만 둔다(저장·로그·분석 없음)
+    private(set) var lastTouchLocation: CGPoint?
+
+    /// 결과는 `super` 그대로다 — 인식기를 더하지 않아 칩·단추·키의 반응 경로가 바뀌지 않는다
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        if event?.type == .touches { lastTouchLocation = convert(point, to: nil) }
+        return super.hitTest(point, with: event)
+    }
+
     /// 키보드가 실제로 차지해야 하는 높이.
     ///
     /// 시스템은 등장 직전 입력 뷰를 **제 기본 높이**로 한두 패스 잡는다(아이폰 17 Pro 세로 실측
@@ -3549,7 +3586,10 @@ private struct InputModeSwitchButton: UIViewRepresentable {
     let color: Color
 
     func makeUIView(context: Context) -> UIButton {
-        let button = UIButton(type: .system)
+        let button = GuardedInputModeButton(type: .system)
+        button.acceptsPress = { [weak controller] location in
+            (controller as? KeyboardViewController)?.acceptsKeyPress(at: location) ?? true
+        }
         button.setImage(UIImage(systemName: "globe"), for: .normal)
         if let controller {
             button.addTarget(controller,
@@ -3561,6 +3601,54 @@ private struct InputModeSwitchButton: UIViewRepresentable {
 
     func updateUIView(_ uiView: UIButton, context: Context) {
         uiView.tintColor = UIColor(color)
+    }
+}
+
+/// 숫자 패드의 지구본 단추 — 키캡 터치 층을 지나지 않으므로 같은 판정을 여기서 한다(v1.6.0, PDR `key-after-panel-tap.md` 4절).
+/// 판을 닫은 누름의 둘째 누름이면 그 터치를 `super`에 넘기지 않는다 — 넘기면 `handleInputModeList`가 짧은 탭을 다음 키보드로,
+/// 길게 누르기를 키보드 목록으로 판정한다. **그 터치의 움직임·끝·취소도 넘기지 않는다**(시작 없는 끝을 받지 않게)
+private final class GuardedInputModeButton: UIButton {
+
+    /// 닿은 자리(창 좌표)의 누름을 받나 — 닿을 때 한 번 묻는다
+    var acceptsPress: ((CGPoint) -> Bool)?
+    /// 넘기지 않은 터치 — 손을 뗄 때까지 버린다
+    private var refused: Set<ObjectIdentifier> = []
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        let passed = touches.filter { touch in
+            // 새로 닿은 터치다 — 끝을 못 받고 남은 옛 표시(같은 객체를 다시 쓴 경우)는 지우고 다시 묻는다
+            refused.remove(ObjectIdentifier(touch))
+            guard acceptsPress?(touch.location(in: nil)) ?? true else {
+                refused.insert(ObjectIdentifier(touch))
+                return false
+            }
+            return true
+        }
+        guard !passed.isEmpty else { return }
+        super.touchesBegan(passed, with: event)
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        let passed = touches.filter { !refused.contains(ObjectIdentifier($0)) }
+        guard !passed.isEmpty else { return }
+        super.touchesMoved(passed, with: event)
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        let passed = forgetting(touches)
+        guard !passed.isEmpty else { return }
+        super.touchesEnded(passed, with: event)
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        let passed = forgetting(touches)
+        guard !passed.isEmpty else { return }
+        super.touchesCancelled(passed, with: event)
+    }
+
+    /// 끝난 터치 가운데 넘긴 것만 남기고, 버린 것은 잊는다
+    private func forgetting(_ touches: Set<UITouch>) -> Set<UITouch> {
+        touches.filter { refused.remove(ObjectIdentifier($0)) == nil }
     }
 }
 
