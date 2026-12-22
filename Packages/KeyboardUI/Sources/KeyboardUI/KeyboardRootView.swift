@@ -45,6 +45,7 @@ public struct KeyboardRootView: View {
     private let onDismissSuggestions: (() -> Void)?
     private let onBibleBadgeTap: (() -> Void)?
     private let onBibleRowTap: ((BibleSearchRow) -> Void)?
+    private let onBibleWordSelect: ((Int) -> Void)?
     private let onSnippetArm: ((SnippetSuggestion) -> Bool)?
     private let onSnippetCandidatesOpen: ((SnippetSuggestion) -> Void)?
     private let onSnippetCandidateTap: ((SnippetCandidate) -> Void)?
@@ -137,6 +138,7 @@ public struct KeyboardRootView: View {
         onDismissSuggestions: (() -> Void)? = nil,
         onBibleBadgeTap: (() -> Void)? = nil,
         onBibleRowTap: ((BibleSearchRow) -> Void)? = nil,
+        onBibleWordSelect: ((Int) -> Void)? = nil,
         onSnippetArm: ((SnippetSuggestion) -> Bool)? = nil,
         onSnippetCandidatesOpen: ((SnippetSuggestion) -> Void)? = nil,
         onSnippetCandidateTap: ((SnippetCandidate) -> Void)? = nil,
@@ -173,6 +175,7 @@ public struct KeyboardRootView: View {
         self.onDismissSuggestions = onDismissSuggestions
         self.onBibleBadgeTap = onBibleBadgeTap
         self.onBibleRowTap = onBibleRowTap
+        self.onBibleWordSelect = onBibleWordSelect
         self.onSnippetArm = onSnippetArm
         self.onSnippetCandidatesOpen = onSnippetCandidatesOpen
         self.onSnippetCandidateTap = onSnippetCandidateTap
@@ -281,8 +284,10 @@ public struct KeyboardRootView: View {
                     query: state.bibleSearchQuery,
                     rows: state.bibleSearchRows,
                     content: state.bibleSearchPanelContent,
+                    wordChips: state.bibleSearchWordChips,
                     theme: theme,
                     onRowTap: onBibleRowTap,
+                    onSelectWord: onBibleWordSelect ?? { _ in },
                     onClose: onBibleBadgeTap   // 토글 — 조립 지점이 패널을 닫는다
                 )
                 .frame(height: state.keyboardHeight)

@@ -167,8 +167,8 @@ struct SnippetSearchQueryLabel: View {
     }
 }
 
-/// 제 폭만큼, 그러나 `maxWidth`까지만. 가로 스크롤 안에서는 제안 폭이 없어 `.frame(maxWidth:)`가 글을 줄이지 못하고 넘치게 둔다
-private struct WidthCap: Layout {
+/// 제 폭만큼, 그러나 `maxWidth`까지만(구절 찾기 판의 낱말 칩도 쓴다). 가로 스크롤 안에서는 제안 폭이 없어 `.frame(maxWidth:)`가 글을 줄이지 못하고 넘치게 둔다
+struct WidthCap: Layout {
 
     let maxWidth: CGFloat
 

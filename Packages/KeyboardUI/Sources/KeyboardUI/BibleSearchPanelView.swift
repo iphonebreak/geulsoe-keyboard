@@ -44,9 +44,14 @@ struct BibleSearchPanelView: View {
     /// 모양은 클립보드 판의 빈 상태와 같다(`ClipboardPanelView` 빈 상태: 위아래 Spacer, 14pt, 가운데 정렬, 글자 색 0.6).
     /// 아래 '돌아가기' 막대는 결과 판과 같다(같은 `onClose` — 도구 토글).
     var content: BibleSearchPanelContent = .results
+    /// 판 위 줄 앞의 「처음 찾은 말 + 낱말들」(v1.6.0, PDR `docs/v1.6.0/design-reviews/bible-search-word-chips.md`).
+    /// nil이면 책 칩만 — 낱말 칩 전의 판과 같다. 고르면 조립 지점이 `query`·`rows`를 그 낱말의 것으로 바꿔 끼운다
+    var wordChips: BibleSearchWordChoices? = nil
     let theme: ResolvedTheme
     /// 구절 탭 — 조립 지점이 기존 `insertSnippet` 경로로 넣는다(꼬리 정합·학습 차단이 딸려 온다).
     let onRowTap: (BibleSearchRow) -> Void
+    /// 낱말 칩 고르기(번호, 0 = 처음 찾은 말) — 책 고르기는 판이 '전체'로 되돌린다
+    var onSelectWord: (Int) -> Void = { _ in }
     /// 「돌아가기」 — 패널만 닫고 **검색어는 남긴다**(왕복 설계 UX-1).
     /// 칩이 사라진 뒤로 패널을 닫는 **유일한 길**이다.
     let onClose: () -> Void
@@ -141,53 +146,53 @@ struct BibleSearchPanelView: View {
     /// ★ **실제 낭독·이동은 확인하지 못했다** — 실기·시뮬레이터가 금지된 작업이었다.
     /// 이동 규칙과 값 문자열만 순수 함수로 내려(`BibleBookFilter.neighbor`·`spokenValue`)
     /// 테스트로 잠갔다.
+    ///
+    /// ★ v1.6.0 — 줄 내용과 이 VoiceOver 수식은 `BibleSearchChipRow`로 옮겼다(낱말 칩 묶음 '찾을 말'이 앞에 붙는다).
+    /// 낱말 칩이 없으면 책 칩만 그리는 같은 그림이다(`BibleSearchChipRowTests`).
     private var bookFilterBar: some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(filters) { filter in
-                        bookButton(filter).id(filter.id)
-                    }
-                }
+                BibleSearchChipRow(
+                    wordChips: wordChips, filters: filters, selectedBook: effectiveBook, theme: theme,
+                    onSelectWord: { index in
+                        // 낱말을 바꾸면 책은 '전체'로 — 책 칩은 그 낱말의 결과로 다시 만든다(PDR bible-search-word-chips 5절)
+                        selectedBook = nil
+                        onSelectWord(index)
+                    },
+                    onSelectBook: { selectedBook = $0 }
+                )
                 .padding(.horizontal, 2)
                 .optsOutOfScrollToTop()
             }
             // 고른 책이 화면 밖에 있으면 보이지 않는다 — 위/아래 스와이프로 바뀔 때 특히.
             // (`filter.id`는 `book ?? 0`이고 실제 책 번호는 1~66이라 0이 「전체」다.)
-            .onChange(of: effectiveBook) { _, book in
+            // 낱말을 바꿨으면 책 대신 고른 낱말 칩을 보인다 — 책이 '전체'로 바뀌어도 '전체' 칩 쪽으로 밀지 않는다(낱말 칩이 앞이다)
+            .onChange(of: scrollKey) { old, new in
                 withAnimation(.easeOut(duration: 0.2)) {
-                    proxy.scrollTo(book ?? 0, anchor: .center)
+                    if old.word != new.word, let word = new.word {
+                        proxy.scrollTo(BibleSearchChipRow.wordChipID(word), anchor: .center)
+                    } else {
+                        proxy.scrollTo(new.book ?? 0, anchor: .center)
+                    }
                 }
             }
         }
         .frame(height: 34)
         .padding(.top, 4)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(BibleSearchText.bookFilterLabel)
-        .accessibilityValue(spokenFilterValue)
-        .accessibilityHint("위아래로 쓸어서 책을 바꿔요")
-        .accessibilityAdjustableAction { direction in
-            let offset: Int
-            switch direction {
-            case .increment: offset = 1
-            case .decrement: offset = -1
-            @unknown default: return
-            }
-            guard let next = BibleBookFilter.neighbor(
-                of: effectiveBook, in: filters, offset: offset
-            ) else { return }   // 끝이면 멈춘다 — 순환하지 않는다
-            selectedBook = next.book
-        }
-        .accessibilityAction(named: Text("전체 보기")) {
-            selectedBook = nil
-        }
     }
 
-    /// 조절 가능한 요소가 읽어 줄 값 — 「시편, 24건, 40개 중 3번째」.
-    private var spokenFilterValue: String {
-        BibleBookFilter.spokenValue(of: effectiveBook, in: filters) {
-            BibleCountText.spokenCount($0)
-        }
+    /// 위 줄을 어디로 스크롤하나 — 고른 낱말(칩이 없으면 nil)과 고른 책
+    private struct ScrollKey: Equatable {
+        let word: Int?
+        let book: Int?
+    }
+
+    private var scrollKey: ScrollKey { ScrollKey(word: wordChips?.selectedIndex, book: effectiveBook) }
+
+    /// 목록 id — 책이나 낱말을 바꾸면 목록을 새로 만들어 맨 위부터 보인다. 낱말 칩이 없으면 책만 본다(낱말 칩 전과 같은 값)
+    static func listID(word: Int?, book: Int?) -> String {
+        guard let word else { return "\(book ?? -1)" }
+        return "\(word)-\(book ?? -1)"
     }
 
     /// 필터 칩의 글자.
@@ -207,29 +212,6 @@ struct BibleSearchPanelView: View {
         BibleCountText.isCapped(filter.count)
             ? "\(filter.name) \(BibleCountText.label(filter.count))"
             : "\(filter.name)(\(filter.count))"
-    }
-
-    private func bookButton(_ filter: BibleBookFilter) -> some View {
-        let selected = effectiveBook == filter.book
-        return Button {
-            selectedBook = filter.book
-        } label: {
-            Text(Self.chipLabel(filter))
-                .font(.system(size: 13, weight: selected ? .semibold : .regular))
-                .monospacedDigit()
-                .foregroundStyle(selected ? theme.keyboardBackground : theme.keyText)
-                .lineLimit(1)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(
-                    selected ? theme.accent : theme.functionKey,
-                    in: Capsule()
-                )
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(filter.name) \(BibleCountText.spokenCount(filter.count))")
-        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
 
     // MARK: - 형광펜 (사용자 지시 2026-09-21)
@@ -314,7 +296,7 @@ struct BibleSearchPanelView: View {
                 resultRow(row, minHeight: rowMinHeight, previewFit: previewFit)
             }
             // 책을 바꾸면 스크롤을 맨 위로 — 목록을 새로 만든다 (EmojiGridView와 같은 수법)
-            .id(effectiveBook ?? -1)
+            .id(Self.listID(word: wordChips?.selectedIndex, book: effectiveBook))
         }
     }
 

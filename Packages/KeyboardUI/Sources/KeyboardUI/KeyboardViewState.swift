@@ -94,6 +94,10 @@ public final class KeyboardViewState {
     public var bibleSearchQuery: String
     /// 패널에 그릴 결과 행들 (랭킹 순). 조립 지점이 본문을 읽어 미리보기까지 만들어 넣는다.
     public var bibleSearchRows: [BibleSearchRow]
+    /// 판 위 줄의 「처음 찾은 말 + 낱말들」 고르기(v1.6.0, PDR `bible-search-word-chips.md`). nil이면 칩 없음 — 판은 낱말 칩 전과 같다.
+    /// 판을 열 때 조립 지점이 주 스레드 밖에서 세어 **한 번에** 넣고(그동안 nil), 판을 닫으면 비운다. 고른 칩 번호도 이 값이 쥔다
+    /// (넣는 길이 칩마다 달라 조립 지점이 알아야 한다). 낱말·수는 사용자 입력에서 나온다 — 화면에만 쓴다.
+    public var bibleSearchWordChips: BibleSearchWordChoices?
 
     // MARK: - 채움글 후보 고르기 (U7 — 칩 길게 누르기)
 

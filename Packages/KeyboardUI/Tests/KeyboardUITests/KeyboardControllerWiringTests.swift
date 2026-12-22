@@ -338,4 +338,63 @@ struct KeyboardControllerWiringTests {
         let rebuildRange = try #require(ifNeeded.range(of: "rebuildSuggestionEngine(token:"))
         #expect(guardRange.lowerBound < rebuildRange.lowerBound, "만드는 줄은 켜짐 검사 뒤에 있다")
     }
+
+    // MARK: 구절 찾기 판 낱말 칩 (v1.6.0, PDR `bible-search-word-chips.md`)
+
+    @Test("★ 구절 줄 누름은 판정 하나(BibleSearchRowTap)를 지난다 — 판이 열려 있고 지금 목록의 줄일 때만, 넣기는 insertSearched 한 줄. 빠지면 앞쪽 낱말 줄을 빨리 두 번 눌러 두 번 들어간다")
+    func bibleRowTapGoesThroughDecision() throws {
+        let body = try Self.block("private func handleBibleRowTap(_ row: BibleSearchRow) {")
+        #expect(body.contains("guard !cursorCheck.isBusy, let viewState, let inputController else { return }"))
+        #expect(body.contains("let insertion = BibleSearchRowTap.insertion( row: row, isPanelOpen: viewState.showsBibleSearchPanel && viewState.bibleSearchPanelContent == .results,"
+            + " rows: viewState.bibleSearchRows, first: bibleSearchResult, choices: viewState.bibleSearchWordChips,"
+            + " prefixEnabled: settings.bibleSnippetPrefixEnabled, tail: inputController.textTail,"
+            + " hasSelectedText: !isSecureField && inputController.hasSelectedText,"
+            + " isHeldAfterInsertion: inputController.holdsSnippetsAfterInsertion)"))
+        #expect(body.contains("guard insertion != .none else {"))
+        // 판을 닫은 뒤에 넣는다 — 첫 누름이 판을 닫아 둘째 누름이 판정에서 걸린다
+        // 글 순서만 보면 닫기를 넣기 함수 안(`defer` 등)으로 옮겨도 통과한다 — 닫기는 한 번뿐이고, 넣기 함수를 만들기 **앞**에서 바로 부른다
+        #expect(body.components(separatedBy: "closeBibleSearchPanel()").count == 2, "닫기는 한 곳")
+        #expect(body.contains("playToolbarHaptic() closeBibleSearchPanel() let commit: () -> Void = {"))
+        let close = try #require(body.range(of: "closeBibleSearchPanel()"))
+        let commitStart = try #require(body.range(of: "let commit: () -> Void = {"))
+        let insert = try #require(body.range(of: "inputController.insertSearched(insertion)"))
+        #expect(close.lowerBound < commitStart.lowerBound && commitStart.lowerBound < insert.lowerBound)
+        // 지우는 길만 칩 확인
+        #expect(body.contains("if case .replace(let suggestion) = insertion { replaceAfterCursorCheck(.snippet(suggestion), commit: commit) } else { commit() }"))
+        #expect(!body.contains("insertSnippet("), "넣기는 insertSearched 한 줄")
+    }
+
+    @Test("★ 낱말 수는 판을 열 때 센다 — 결과 판을 연 뒤, 칩은 비운 채로 시작. 도구 아이콘 수의 예약에는 덧붙이지 않는다")
+    func bibleWordCountStartsOnOpen() throws {
+        let open = try Self.block("private func openBibleSearchPanel() {")
+        #expect(open.contains("viewState.bibleSearchWordChips = nil"))
+        #expect(open.hasSuffix("viewState.showsBibleSearchPanel = true startBibleWordCount(first: result) "))
+        let start = try Self.block("private func startBibleWordCount(first: BibleSearchResult) {")
+        #expect(start.contains("tail: inputController.textTail, isTruncated: inputController.textTailIsTruncated, first: first,"))
+        #expect(start.contains("(self?.viewState?.showsBibleSearchPanel == true && self?.viewState?.bibleSearchPanelContent == .results, self?.bibleSearchResult?.typedText)"))
+        #expect(start.contains("deliver: { [weak self] choices in self?.viewState?.bibleSearchWordChips = choices }"))
+        // 세기는 여기서만 시작한다 — 손이 멈출 때마다 세지 않는다
+        #expect(try Self.controller().components(separatedBy: "startBibleWordCount(").count == 3, "정의 하나와 부르는 곳 하나")
+        #expect(try Self.controller().components(separatedBy: ".start( tail:").count == 2)
+    }
+
+    @Test("★ 판을 닫으면 세기를 멈추고 칩을 비운다 — 닫는 길이 모두 지나는 한 곳에서. 안내 판을 열 때도")
+    func bibleWordCountCancelledOnClose() throws {
+        let close = try Self.block("private func closeBibleSearchPanel() {")
+        #expect(close.contains("bibleWordCounter?.cancel()"))
+        #expect(close.contains("viewState.bibleSearchWordChips = nil"))
+        let message = try Self.block("private func openBibleMessagePanel(_ content: BibleSearchPanelContent) {")
+        #expect(message.contains("bibleWordCounter?.cancel()"))
+        #expect(message.contains("viewState.bibleSearchWordChips = nil"))
+    }
+
+    @Test("★ 낱말 칩을 고르면 그 낱말의 목록·형광펜으로 바꿔 끼운다 — 결과 판이 열려 있을 때만")
+    func bibleWordSelectSwapsRows() throws {
+        let body = try Self.block("private func handleBibleWordSelect(_ index: Int) {")
+        #expect(body.contains("guard let viewState, viewState.showsBibleSearchPanel, viewState.bibleSearchPanelContent == .results,"
+            + " let next = viewState.bibleSearchWordChips?.selecting(index) else { return }"))
+        #expect(body.contains("viewState.bibleSearchWordChips = next viewState.bibleSearchQuery = next.selected.word"
+            + " viewState.bibleSearchRows = bibleRows(for: next.selected.matches)"))
+        #expect(try Self.controller().contains("onBibleWordSelect: { [weak self] index in DispatchQueue.main.async { self?.handleBibleWordSelect(index) } },"))
+    }
 }

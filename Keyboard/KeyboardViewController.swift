@@ -65,6 +65,10 @@ final class KeyboardViewController: UIInputViewController {
     /// 마지막 스캔 결과. 배지 건수·패널 내용·✕ 삭제 길이가 전부 여기서 나온다.
     /// **스케줄러가 들고 있는 그 값 하나**다 — 조립 지점은 읽기만 한다.
     private var bibleSearchResult: BibleSearchResult? { bibleSearchScheduler?.result }
+
+    /// 구절 찾기 판의 낱말 수 세기(v1.6.0, PDR `bible-search-word-chips.md` 3절) — 판을 처음 열 때 만든다(꺼진 사용자에게 만들지 않는다).
+    /// 낱말·수는 사용자 입력에서 나온다 — 화면에만 싣고 저장·로그·분석에 넣지 않는다
+    private var bibleWordCounter: BibleSearchWordCounter?
     private let bundledSnippetRepository: SnippetRepository = BundledSnippetRepository()
     private let greetingsSnippetRepository: SnippetRepository = BundledSnippetRepository(resourceName: "Greetings")
     private let userSnippetRepository: SnippetRepository = AppGroupSnippetRepository()
@@ -1480,8 +1484,10 @@ final class KeyboardViewController: UIInputViewController {
     private func openBibleMessagePanel(_ content: BibleSearchPanelContent) {
         guard let viewState, let announcement = content.announcement else { return }
         bibleSearchScheduler?.cancel()
+        bibleWordCounter?.cancel()
         viewState.bibleSearchQuery = ""
         viewState.bibleSearchRows = []
+        viewState.bibleSearchWordChips = nil
         if viewState.showsEmojiPanel { viewState.showsEmojiPanel = false }
         if viewState.showsClipboardPanel { viewState.showsClipboardPanel = false }
         closeSnippetCandidatesPanel()   // 패널 분기에서 구절 판보다 앞이다
@@ -1498,13 +1504,8 @@ final class KeyboardViewController: UIInputViewController {
     private func openBibleSearchPanel() {
         guard let viewState, let result = bibleSearchResult, !result.matches.isEmpty else { return }
         viewState.bibleSearchQuery = result.matchedQuery
-        viewState.bibleSearchRows = result.matches.compactMap { match in
-            guard let text = bibleRepository.text(
-                book: match.book, chapter: match.chapter, verse: match.verse
-            ) else { return nil }
-            // 창은 패널이 자기 폭에서 자른다(백로그 21 — 넓은 아이패드에서 28자에서 끊겼다)
-            return BibleSearchRow(match: match, text: text)
-        }
+        viewState.bibleSearchRows = bibleRows(for: result.matches)
+        viewState.bibleSearchWordChips = nil   // 낱말 칩은 다 센 뒤 한 번에 들어온다
         if viewState.showsEmojiPanel { viewState.showsEmojiPanel = false }
         if viewState.showsClipboardPanel { viewState.showsClipboardPanel = false }
         closeSnippetCandidatesPanel()   // U7 — 후보 패널이 패널 분기 맨 앞이다
@@ -1512,52 +1513,90 @@ final class KeyboardViewController: UIInputViewController {
         closeSnippetSearchPanel()
         viewState.bibleSearchPanelContent = .results
         viewState.showsBibleSearchPanel = true
+        startBibleWordCount(first: result)
+    }
+
+    /// 주소마다 본문을 그때 한 번 읽어 줄을 만든다 — 판을 열 때와 낱말 칩을 고를 때(최대 1,000절, 주 스레드)
+    private func bibleRows(for matches: [BibleVerseMatch]) -> [BibleSearchRow] {
+        matches.compactMap { match in
+            guard let text = bibleRepository.text(
+                book: match.book, chapter: match.chapter, verse: match.verse
+            ) else { return nil }
+            // 창은 패널이 자기 폭에서 자른다(백로그 21 — 넓은 아이패드에서 28자에서 끊겼다)
+            return BibleSearchRow(match: match, text: text)
+        }
+    }
+
+    /// 판을 열 때 낱말 수를 센다(PDR `bible-search-word-chips.md` 3절) — 주 스레드 밖에서, 다 세면 칩을 **한 번에** 넣는다.
+    /// 도구 아이콘의 수(스케줄러)에는 아무것도 덧붙이지 않는다. 판을 닫거나 다시 열면 늦은 결과를 버린다(`BibleSearchWordCounter`)
+    private func startBibleWordCount(first: BibleSearchResult) {
+        guard let inputController else { return }
+        let counter = bibleWordCounter ?? BibleSearchWordCounter(cascade: bibleSearchCascade)
+        bibleWordCounter = counter
+        counter.start(
+            tail: inputController.textTail, isTruncated: inputController.textTailIsTruncated, first: first,
+            currentState: { [weak self] in
+                (self?.viewState?.showsBibleSearchPanel == true && self?.viewState?.bibleSearchPanelContent == .results,
+                 self?.bibleSearchResult?.typedText)
+            },
+            deliver: { [weak self] choices in self?.viewState?.bibleSearchWordChips = choices })
+    }
+
+    /// 낱말 칩 고르기 — 그 낱말의 목록으로 바꿔 끼운다(형광펜도 그 낱말). 책 고르기는 판이 '전체'로 되돌린다
+    private func handleBibleWordSelect(_ index: Int) {
+        guard let viewState, viewState.showsBibleSearchPanel, viewState.bibleSearchPanelContent == .results,
+              let next = viewState.bibleSearchWordChips?.selecting(index) else { return }
+        playToolbarHaptic()
+        viewState.bibleSearchWordChips = next
+        viewState.bibleSearchQuery = next.selected.word
+        viewState.bibleSearchRows = bibleRows(for: next.selected.matches)
     }
 
     /// 결과 판·안내 판(단어 없음·꺼짐)을 함께 닫는다 — 닫는 길(도구·'돌아가기'·✕·다른 판·게이트 꺼짐·기능 켜짐·등장)이 모두 여기를 지난다
     private func closeBibleSearchPanel() {
         guard let viewState else { return }
+        bibleWordCounter?.cancel()   // 세는 중이면 멈추고, 늦게 온 수는 버린다
         viewState.showsBibleSearchPanel = false
         if viewState.bibleSearchPanelContent != .results { viewState.bibleSearchPanelContent = .results }
         viewState.bibleSearchRows = []
         viewState.bibleSearchQuery = ""
+        viewState.bibleSearchWordChips = nil
     }
 
-    /// 구절 탭 — **기존 채움글 삽입 경로**를 그대로 탄다.
-    /// 꼬리 정합 검사(QA BLOCK-2)·이중 탭 방어·학습 차단이 전부 딸려 온다.
+    /// 구절 탭 — 넣을지·어떻게 넣을지는 `BibleSearchRowTap`이 가른다(v1.6.0, PDR `bible-search-word-chips.md` 6절).
+    /// 처음 찾은 말·마지막 낱말 목록은 그 말을 지우고 넣는 **기존 채움글 삽입 경로**(칩 확인·꼬리 정합·학습 차단),
+    /// 앞쪽 낱말 목록은 지우지 않고 앞에 띄어쓰기 하나를 더해 넣는다(`insertBrowsedSnippet`). 판이 열려 있고 그 줄이 지금 목록에
+    /// 있을 때만 넣는다 — 첫 누름이 판을 닫아 빨리 두 번 눌러도 한 번만 들어간다(세 종류 모두)
     private func handleBibleRowTap(_ row: BibleSearchRow) {
-        guard !cursorCheck.isBusy else { return }   // 칩 확인 중의 누름은 받지 않는다(v1.6.0)
+        guard !cursorCheck.isBusy, let viewState, let inputController else { return }   // 칩 확인 중의 누름은 받지 않는다(v1.6.0)
+        let insertion = BibleSearchRowTap.insertion(
+            row: row, isPanelOpen: viewState.showsBibleSearchPanel && viewState.bibleSearchPanelContent == .results,
+            rows: viewState.bibleSearchRows, first: bibleSearchResult, choices: viewState.bibleSearchWordChips,
+            prefixEnabled: settings.bibleSnippetPrefixEnabled, tail: inputController.textTail,
+            hasSelectedText: !isSecureField && inputController.hasSelectedText,
+            isHeldAfterInsertion: inputController.holdsSnippetsAfterInsertion)
+        guard insertion != .none else {
+            // 앞쪽 낱말이 선택 영역·보류로 거절됐으면 후보 줄 갱신이 판을 닫는다(얼림 분기의 `allowsSnippetInsertion`)
+            if viewState.showsBibleSearchPanel { updateSuggestionBar() }
+            return
+        }
         playToolbarHaptic()
-        guard inputController != nil, let result = bibleSearchResult else { return }
-        let match = row.match
-        guard let body = bibleRepository.text(
-            book: match.book, chapter: match.chapter, verse: match.verse
-        ) else { return }
-
-        // 머리말은 **정규 표기**다 — 사용자가 친 것(「사랑해」)은 절 주소가 아니다.
-        // 채움글 성경 경로가 쓰는 모양(`[창 1:1] `)을 그대로 따른다.
-        let reference = row.reference(includingBook: true)
-        let suggestion = SnippetSuggestion(
-            // 지울 구간은 문서에 실제로 있는 원문이다 (계획서 2-7 N-4)
-            trigger: result.typedText,
-            title: reference,
-            body: body,
-            prefix: settings.bibleSnippetPrefixEnabled ? "[\(reference)] " : nil
-        )
         closeBibleSearchPanel()
-        // 칩 확인(v1.6.0) — 찾은 말부터 커서까지를 지우므로 커서로 확인한 뒤 넣는다
-        replaceAfterCursorCheck(.snippet(suggestion)) { [weak self] in
+        let commit: () -> Void = { [weak self] in
             guard let self, let inputController = self.inputController else { return }
             let revision = inputController.documentRevision
             // 거절(꼬리 어긋남·K1 보류·K4 선택 영역) — 문서는 그대로, 후보를 다시 낸다(사용자 편집이 아니다)
-            guard inputController.insertSnippet(suggestion) else {
+            guard inputController.insertSearched(insertion) else {
                 self.updateSuggestionBar()
                 return
             }
-            self.refreshLayout()
-            self.suppressesWordSuggestionsAfterCursorMove = false
-            self.releaseEmojiChipSuppressionIfDocumentChanged(since: revision)
-            self.updateSuggestionBar(userEdited: true)
+            self.finishSnippetInsertion(since: revision)
+        }
+        // 칩 확인(v1.6.0) — 지우는 길만(찾은 말부터 커서까지). 앞쪽 낱말은 지우지 않아 바로 넣는다
+        if case .replace(let suggestion) = insertion {
+            replaceAfterCursorCheck(.snippet(suggestion), commit: commit)
+        } else {
+            commit()
         }
     }
 
@@ -2640,6 +2679,9 @@ final class KeyboardViewController: UIInputViewController {
             },
             onBibleRowTap: { [weak self] row in
                 DispatchQueue.main.async { self?.handleBibleRowTap(row) }
+            },
+            onBibleWordSelect: { [weak self] index in
+                DispatchQueue.main.async { self?.handleBibleWordSelect(index) }
             },
             // U7 — 칩 450ms 무장 허락은 칩이 **동기로** 묻는다(대답이 곧 점선·피드백 여부). 나머지는 다른 탭처럼 한 박자 미룬다
             onSnippetArm: { [weak self] pressed in self?.canArmSnippetChip(pressed) ?? false },

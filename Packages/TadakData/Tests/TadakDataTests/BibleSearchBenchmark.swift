@@ -108,6 +108,39 @@ struct BibleSearchBenchmark {
         }
     }
 
+    /// ★ **다섯 낱말 하나씩 세기** (v1.6.0, PDR `docs/v1.6.0/design-reviews/bible-search-word-chips.md` 3절).
+    ///
+    /// 구절 찾기 판을 열 때 꼬리의 낱말마다 `BibleSearchCascade.search(tail: 낱말)`을 한 번씩 부른다(주 스레드 밖).
+    /// 낱말 하나짜리 꼬리의 캐스케이드는 **정확 한 번, 0건이고 공백 뺀 4글자 이상이면 느슨 한 번**이다 —
+    /// TadakData는 KeyboardCore를 모르므로 그 차례를 여기에 그대로 옮긴다(두 글자 미만은 세지 않는다).
+    @Test("★ 다섯 낱말 하나씩 세기 — 판을 열 때")
+    func fiveWordCounts() {
+        let repository = BundledBibleRepository().makeSearcher()
+
+        func count(_ word: String) -> Int {
+            guard word.count >= 2 else { return 0 }
+            let exact = repository.search(word, limit: 1_000)
+            guard exact.isEmpty, word.count >= 4 else { return exact.count }
+            return repository.searchIgnoringSpaces(word, limit: 1_000).count
+        }
+
+        let tails = [
+            ("사장님 예시", "포도주 사람 예수"),
+            ("실사용 문장", "그래서 내가 말했잖아 지금 당장 어디예요"),
+            ("비싼 낱말 다섯", "위해서가 어디예요 자네에겐 시간이야 괴물이야"),
+            ("흔한 낱말 다섯", "사랑 믿음 은혜 하나님 사람"),
+        ]
+        print("\n[다섯 낱말 하나씩 세기 — 40회]")
+        for (name, tail) in tails {
+            let words = tail.split(separator: " ").suffix(5).map(String.init)
+            let counts = words.map(count)
+            let runs = (0..<40).map { _ in milliseconds { for word in words { _ = count(word) } } }.sorted()
+            print(String(format: "  %-16@ 최소 %5.2f / 중앙 %5.2f / 최대 %5.2f ms  %@",
+                         name as NSString, runs.first ?? 0, runs[runs.count / 2], runs.last ?? 0,
+                         counts.map(String.init).joined(separator: ",") as NSString))
+        }
+    }
+
     /// 느슨 스캔이 **정확 스캔보다 얼마나 비싼가** — 공백 건너뛰기 비교가 붙는 값이다.
     @Test("★ 띄어쓰기 무시 — 한 번 스캔 비용")
     func spaceInsensitiveCost() {
