@@ -33,35 +33,49 @@ struct KeypadPositionValueTests {
         #expect(KeypadWidthLevel.allCases.map(\.displayName) == ["좁게", "보통", "넓게"])
     }
 
-    @Test("툴바 순환(가운데 있는 화면) — 왼쪽 → 오른쪽 → 가운데 → 왼쪽, 끔에서는 왼쪽 (14절 R1)")
+    @Test("★ 툴바 순환(가운데 있는 화면) — 왼쪽 → 오른쪽 → 가운데 → 끔 → 왼쪽 (2026-12-22 개정, v1.6.0)")
     func cycledWithMiddle() {
         #expect(KeypadPosition.left.cycled(includesMiddle: true) == .right)
         #expect(KeypadPosition.right.cycled(includesMiddle: true) == .middle)
-        #expect(KeypadPosition.middle.cycled(includesMiddle: true) == .left)
+        #expect(KeypadPosition.middle.cycled(includesMiddle: true) == .full)
         #expect(KeypadPosition.full.cycled(includesMiddle: true) == .left)
     }
 
-    @Test("★ 툴바 순환(가운데 없는 화면 — 아이폰 세로) — 왼쪽 ↔ 오른쪽, 끔·저장된 가운데에서는 왼쪽 (2026-12-13)")
+    @Test("★ 툴바 순환(가운데 없는 화면 — 아이폰 세로) — 왼쪽 → 오른쪽 → 끔 → 왼쪽, 저장된 가운데에서는 왼쪽 (2026-12-22 개정)")
     func cycledWithoutMiddle() {
         #expect(KeypadPosition.left.cycled(includesMiddle: false) == .right)
-        #expect(KeypadPosition.right.cycled(includesMiddle: false) == .left)
-        #expect(KeypadPosition.middle.cycled(includesMiddle: false) == .left)
+        #expect(KeypadPosition.right.cycled(includesMiddle: false) == .full)
         #expect(KeypadPosition.full.cycled(includesMiddle: false) == .left)
+        // 아이폰에 저장돼 있던 가운데는 끔으로 보인다(`shown`) — 끔처럼 누르면 왼쪽
+        #expect(KeypadPosition.middle.cycled(includesMiddle: false) == .left)
     }
 
-    @Test("순환은 끔으로 가지 않는다 — 가운데 있는 화면은 세 번, 없는 화면은 두 번 누르면 제자리")
-    func cycleNeverTurnsOff() {
-        for start in [KeypadPosition.left, .right, .middle] {
-            let next = start.cycled(includesMiddle: true)
-            #expect(next.cycled(includesMiddle: true).cycled(includesMiddle: true) == start)
-            #expect(next != .full)
+    @Test("★ 순환에 끔이 들어 있다 — 가운데 있는 화면은 네 번, 없는 화면은 세 번 누르면 제자리 (2026-12-22, 옛 '끔으로 가지 않는다' 대체)")
+    func cycleIncludesOff() {
+        for start in KeypadPosition.allCases {
+            var position = start
+            var visited: [KeypadPosition] = []
+            for _ in 0..<4 {
+                position = position.cycled(includesMiddle: true)
+                visited.append(position)
+            }
+            #expect(position == start)
+            #expect(Set(visited) == Set(KeypadPosition.allCases), "네 위치를 한 번씩 지난다")
         }
-        for start in [KeypadPosition.left, .right] {
-            #expect(start.cycled(includesMiddle: false).cycled(includesMiddle: false) == start)
+        for start in [KeypadPosition.full, .left, .right] {
+            var position = start
+            var visited: [KeypadPosition] = []
+            for _ in 0..<3 {
+                position = position.cycled(includesMiddle: false)
+                visited.append(position)
+            }
+            #expect(position == start)
+            #expect(Set(visited) == [.full, .left, .right])
         }
         for start in KeypadPosition.allCases {
-            #expect(start.cycled(includesMiddle: false) != .full)
             #expect(start.cycled(includesMiddle: false) != .middle, "가운데 없는 화면은 가운데로 가지 않는다")
+            #expect(start.cycled(includesMiddle: true) != start, "순환에 제자리가 없다")
+            #expect(start.cycled(includesMiddle: false) != start || start == .middle, "순환에 제자리가 없다")
         }
     }
 

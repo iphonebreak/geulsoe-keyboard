@@ -95,7 +95,7 @@ struct KeypadPositionModelTests {
 @Suite("자판 위치 — 툴바 「한 손 키보드」 순환 (14절 R1)")
 struct KeypadPositionCycleTests {
 
-    @Test("★ 넓은 화면: 왼쪽 → 오른쪽 → 가운데 → 왼쪽 — 누를 때마다 기억에 쓴다, 전체 접근이면 거울에도")
+    @Test("★ 넓은 화면: 왼쪽 → 오른쪽 → 가운데 → 끔 → 왼쪽 — 누를 때마다 기억에 쓴다, 전체 접근이면 거울에도 (2026-12-22 개정)")
     func cyclesAndSaves() {
         let memory = CountingStore(), mirror = CountingStore()
         let model = KeypadPositionModel(memoryStore: memory, mirrorStore: mirror)
@@ -104,28 +104,66 @@ struct KeypadPositionCycleTests {
 
         #expect(model.advance(kind: .wideScreen, hasFullAccess: true) == .right)
         #expect(model.advance(kind: .wideScreen, hasFullAccess: true) == .middle)
+        #expect(model.advance(kind: .wideScreen, hasFullAccess: true) == .full)
         #expect(model.advance(kind: .wideScreen, hasFullAccess: true) == .left)
         #expect(model.position == .left)
         #expect(Array(memory.saves.dropFirst(memoryBase)) == [
             KeypadPositionMemory(seenRevision: 3, position: .right),
             KeypadPositionMemory(seenRevision: 3, position: .middle),
+            KeypadPositionMemory(seenRevision: 3, position: .full),
             KeypadPositionMemory(seenRevision: 3, position: .left)
         ], "앱 번호를 함께 적어야 다음 설정 읽기에서 키보드 값이 이긴다")
-        #expect(mirror.saves.count == mirrorBase + 3)
+        #expect(mirror.saves.count == mirrorBase + 4)
     }
 
-    @Test("★ 아이폰 세로: 왼쪽 → 오른쪽 → 왼쪽 — 가운데를 건너뛴다 (16절, 2026-12-13)")
+    @Test("★ 아이폰 세로: 왼쪽 → 오른쪽 → 끔 → 왼쪽 — 가운데를 건너뛴다 (2026-12-22 개정)")
     func phoneCyclesWithoutMiddle() {
         let memory = CountingStore()
         let model = KeypadPositionModel(memoryStore: memory, mirrorStore: CountingStore())
         model.reconcile(settings: settings(.left, revision: 3), hasFullAccess: false)
         #expect(model.advance(kind: .phonePortrait, hasFullAccess: false) == .right)
+        #expect(model.advance(kind: .phonePortrait, hasFullAccess: false) == .full)
         #expect(model.advance(kind: .phonePortrait, hasFullAccess: false) == .left)
         #expect(model.advance(kind: .phonePortrait, hasFullAccess: false) == .right)
         #expect(!memory.saves.contains { $0.position == .middle })
     }
 
-    @Test("★ 아이폰에 저장돼 있던 가운데·끔 — 누르면 왼쪽, 저장값은 누르기 전까지 그대로", arguments: [KeypadPosition.middle, .full])
+    @Test("★ 도구로 끈 끔은 키보드를 내렸다 띄워도 남는다 — 새 모델이 같은 앱 번호로 기억을 읽는다 (2026-12-22)",
+          arguments: [true, false])
+    func offSurvivesReload(hasFullAccess: Bool) {
+        let memory = CountingStore(), mirror = CountingStore()
+        let appSettings = settings(.left, revision: 5)
+        let first = KeypadPositionModel(memoryStore: memory, mirrorStore: mirror)
+        first.reconcile(settings: appSettings, hasFullAccess: hasFullAccess)
+        _ = first.advance(kind: .phonePortrait, hasFullAccess: hasFullAccess)   // 오른쪽
+        #expect(first.advance(kind: .phonePortrait, hasFullAccess: hasFullAccess) == .full)
+
+        // 키보드를 내렸다 띄움 — 컨트롤러가 새로 만들어져 모델도 새로, 저장소(전용 컨테이너·App Group)는 그대로
+        let second = KeypadPositionModel(memoryStore: memory, mirrorStore: mirror)
+        second.reconcile(settings: appSettings, hasFullAccess: hasFullAccess)
+        #expect(second.position == .full, "앱 값(왼쪽)이 아니라 도구로 고른 끔")
+        #expect(second.advance(kind: .phonePortrait, hasFullAccess: hasFullAccess) == .left, "끔에서 다시 누르면 왼쪽")
+    }
+
+    @Test("★ 도구로 끄면 거울에 끔이 적혀 설정 앱 줄이 '끔'으로 보인다 — 전체 접근일 때 (2026-12-22)")
+    func offReachesMirror() {
+        let mirror = CountingStore()
+        let model = KeypadPositionModel(memoryStore: CountingStore(), mirrorStore: mirror)
+        let appSettings = settings(.right, revision: 2)
+        model.reconcile(settings: appSettings, hasFullAccess: true)
+        #expect(model.advance(kind: .wideScreen, hasFullAccess: true) == .middle)
+        #expect(model.advance(kind: .wideScreen, hasFullAccess: true) == .full)
+        #expect(mirror.stored == KeypadPositionMemory(seenRevision: 2, position: .full))
+        // 설정 앱 줄(`OneHandedKeyboardChoice.displayed`)이 쓰는 판정 그대로 — 가운데 있는 화면·없는 화면 모두 끔
+        let shown = KeypadPositionResolver.displayed(appPosition: appSettings.keypadPosition,
+                                                     appRevision: appSettings.keypadPositionRevision,
+                                                     mirror: mirror.stored)
+        #expect(shown == .full)
+        #expect(shown.shown(includesMiddle: true).displayName == "끔")
+        #expect(shown.shown(includesMiddle: false).displayName == "끔")
+    }
+
+    @Test("★ 아이폰에 저장돼 있던 가운데·끔 — 누르면 왼쪽(가운데는 끔으로 보인다), 저장값은 누르기 전까지 그대로", arguments: [KeypadPosition.middle, .full])
     func phoneStoredMiddleOrFullGoesLeft(start: KeypadPosition) {
         let memory = CountingStore()
         let model = KeypadPositionModel(memoryStore: memory, mirrorStore: CountingStore())

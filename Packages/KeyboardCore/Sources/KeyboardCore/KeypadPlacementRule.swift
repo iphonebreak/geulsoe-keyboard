@@ -49,7 +49,8 @@ public struct KeypadPlacement: Equatable, Sendable {
     public var isCompact: Bool { keypadWidth != nil }
 
     /// 툴바 「한 손 키보드」 도구를 누르면 갈 위치 — 아이콘·VoiceOver 힌트가 그린다(16절).
-    /// 넓은 화면은 왼쪽 → 오른쪽 → 가운데 → 왼쪽, 아이폰 세로는 왼쪽 ↔ 오른쪽(끔·저장된 가운데는 왼쪽).
+    /// 넓은 화면은 왼쪽 → 오른쪽 → 가운데 → 끔 → 왼쪽, 아이폰 세로는 왼쪽 → 오른쪽 → 끔 → 왼쪽(저장된 가운데는 왼쪽 — 2026-12-22 개정).
+    /// 끔이어도 `kind`는 화면 판정 그대로라 도구는 툴바에 남고, 다시 누르면 왼쪽이다.
     /// 실제로 옮기는 `KeypadPositionModel.advance(kind:)`와 같은 식(`cycled(includesMiddle: kind.offersMiddle)`)이다.
     public var toolDestination: KeypadPosition {
         position.cycled(includesMiddle: kind.offersMiddle)

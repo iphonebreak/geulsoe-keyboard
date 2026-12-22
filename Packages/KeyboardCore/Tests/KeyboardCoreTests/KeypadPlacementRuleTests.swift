@@ -102,7 +102,10 @@ struct KeypadPlacementRuleTests {
         let placement = KeypadPlacementRule.placement(stored: stored, widthLevel: .standard,
                                                       screenShortSide: screen.shortSide, viewWidth: screen.viewWidth)
         if placement.position == .middle { #expect(placement.kind.offersMiddle) }
-        #expect(placement.toolDestination != .full, "순환은 끔으로 가지 않는다")
+        // 2026-12-22 개정 — 옛 「순환은 끔으로 가지 않는다」 대신: 끔으로 가는 것은 순환의 마지막 칸(넓은 화면 가운데, 아이폰 세로 오른쪽)에서뿐
+        if placement.toolDestination == .full {
+            #expect(placement.position == (placement.kind.offersMiddle ? .middle : .right))
+        }
         if !placement.kind.offersMiddle { #expect(placement.toolDestination != .middle) }
     }
 
@@ -130,15 +133,32 @@ struct KeypadPlacementRuleTests {
         #expect(KeypadPlacementRule.wideScreenMinimumWidth == KeypadPosition.wideScreenMinimumWidth, "기준 수는 한 곳에서 온다")
     }
 
-    @Test("★ 도구가 갈 위치 — 넓은 화면은 왼쪽 → 오른쪽 → 가운데 → 왼쪽, 아이폰 세로는 왼쪽 ↔ 오른쪽(저장된 가운데·끔은 왼쪽)",
+    @Test("★ 도구가 갈 위치 — 넓은 화면은 왼쪽 → 오른쪽 → 가운데 → 끔 → 왼쪽, 아이폰 세로는 왼쪽 → 오른쪽 → 끔 → 왼쪽(저장된 가운데는 왼쪽) (2026-12-22 개정)",
           arguments: KeypadPosition.allCases)
     func toolDestination(stored: KeypadPosition) {
         let wide = KeypadPlacementRule.placement(stored: stored, widthLevel: .standard, screenShortSide: 820, viewWidth: 820)
         let phone = KeypadPlacementRule.placement(stored: stored, widthLevel: .standard, screenShortSide: 402, viewWidth: 402)
-        let expectedWide: [KeypadPosition: KeypadPosition] = [.full: .left, .left: .right, .right: .middle, .middle: .left]
-        let expectedPhone: [KeypadPosition: KeypadPosition] = [.full: .left, .left: .right, .right: .left, .middle: .left]
+        let expectedWide: [KeypadPosition: KeypadPosition] = [.full: .left, .left: .right, .right: .middle, .middle: .full]
+        let expectedPhone: [KeypadPosition: KeypadPosition] = [.full: .left, .left: .right, .right: .full, .middle: .left]
         #expect(wide.toolDestination == expectedWide[stored])
         #expect(phone.toolDestination == expectedPhone[stored])
+    }
+
+    @Test("★ 도구로 끈 뒤에도 도구가 툴바에 남는다 — 끔이어도 화면 판정(kind)은 그대로라 툴바가 도구를 접지 않는다 (2026-12-22)",
+          arguments: [(820.0, 820.0), (402, 402), (673, 673)])
+    func offKeepsToolOnToolbar(screen: (Double, Double)) {
+        let on = KeypadPlacementRule.placement(stored: .left, widthLevel: .standard, screenShortSide: screen.0, viewWidth: screen.1)
+        let off = KeypadPlacementRule.placement(stored: .full, widthLevel: .standard, screenShortSide: screen.0, viewWidth: screen.1)
+        #expect(on.kind != .full)
+        #expect(off.position == .full)
+        #expect(off.kind == on.kind, "끔이 화면 판정을 바꾸지 않는다")
+        #expect(off.toolDestination == .left, "다시 누르면 왼쪽")
+
+        // 조립 지점(VC)과 같은 식 — `keypadPositionAvailable: placement.kind != .full`
+        var settings = KeyboardSettings()
+        settings.disabledTools.removeAll { $0 == .oneHanded }   // 도구는 기본 꺼짐 — 툴바에 둔 사용자
+        let tools = settings.visibleTools(isSecureTextEntry: false, keypadPositionAvailable: off.kind != .full)
+        #expect(tools.contains(.oneHanded))
     }
 
     // MARK: 경계

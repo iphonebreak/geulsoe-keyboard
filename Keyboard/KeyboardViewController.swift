@@ -2256,7 +2256,7 @@ final class KeyboardViewController: UIInputViewController {
         case .snippetSearch:
             handleSnippetSearchToolTap()
         case .oneHanded:
-            // 한 손 키보드 순환(v1.5.0 14절 R1·16절) — 넓은 화면은 왼쪽 → 오른쪽 → 가운데, 아이폰 세로는 왼쪽 ↔ 오른쪽.
+            // 한 손 키보드 순환(v1.5.0 14절 R1·16절, 2026-12-22 개정) — 넓은 화면은 왼쪽 → 오른쪽 → 가운데 → 끔, 아이폰 세로는 왼쪽 → 오른쪽 → 끔.
             // 화면 판정은 아이콘이 그린 것과 같은 `viewState.keypadPlacement.kind`를 넘긴다(아이콘 = 실제로 갈 곳).
             // 조합·연타를 끊지 않는다(애플 한 손 키보드 버튼과 같다 — R7). 배치·높이는 코디네이터의 `onChange`가 다시 건다
             keypadPositionCoordinator.advance(kind: viewState?.keypadPlacement.kind ?? keypadPlacement.kind, hasFullAccess: hasFullAccess)
