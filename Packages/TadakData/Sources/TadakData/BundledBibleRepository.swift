@@ -158,6 +158,10 @@ public struct BundledBibleSearcher: BibleVerseSearching {
         scanner?.search(query, limit: limit) ?? []
     }
 
+    public func searchJoiningTypedSpaces(_ query: String, limit: Int) -> [BibleVerseMatch] {
+        scanner?.searchJoiningTypedSpaces(query, limit: limit) ?? []
+    }
+
     public func searchIgnoringSpaces(_ query: String, limit: Int) -> [BibleVerseMatch] {
         scanner?.searchIgnoringSpaces(query, limit: limit) ?? []
     }

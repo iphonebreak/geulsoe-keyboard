@@ -17,13 +17,13 @@ import TadakDomain
 /// 그 숫자로는 아무 것도 판단할 수 없다. 근거 표는
 /// `docs/v1.1.0/design-reviews/v1.1.0-round2-findings.md` A-1(macOS 호스트 / swiftc -O).
 ///
-/// ## 최악은 10회다 (2026-09-21 오후)
+/// ## 최악은 11회다 (2026-12-23 — 붙인 말·가지치기 둘)
 ///
 /// 이 파일은 한때 **8회·20회 계약을 코드로 박아 둔 곳**이었다. 계약 이력:
-/// 8회(조사 결합 검사) → **5회**(말끝 떼기 제거) → **10회**(띄어쓰기 무시 추가).
-///
-/// 마지막 것은 **정확 5회 + 느슨 5회**다. 정확이 전부 0건일 때만 느슨이 돌므로
-/// **지금 되는 검색은 여전히 5회에서 끝난다** — 10회는 *0건인 입력*의 값이다.
+/// 8회(조사 결합 검사) → **5회**(말끝 떼기 제거) → **10회**(띄어쓰기 무시 추가, 정확 5 + 느슨 5)
+/// → **11회**(붙인 말 추가 — 차례만 바꾸면 14회, 가지치기 둘로 줄였다.
+/// 설계 `docs/v1.6.0/design-reviews/joined-space-search.md` 3-2절, 셈은 `BibleSearchCascade` 머리 주석).
+/// 11회는 마지막 낱말이 한 글자이고 끝 두 낱말이 모두 한 글자일 때뿐이고, 그 밖은 9회다.
 /// (반론 F-2 「성능 계약과 벤치 불일치」는 여기서 계속 닫혀 있다.)
 ///
 /// ## ★ 여기서 재는 것은 호스트 숫자다 — 실기가 아니다
@@ -71,47 +71,144 @@ struct BibleSearchBenchmark {
     ///
     /// 그래서 **실사용 문장**을 넣고 **최소·중앙·최대를 전부** 찍는다.
     /// `min`만 찍으면 사용자가 겪는 나쁜 쪽이 안 보인다.
+    ///
+    /// 한 바퀴는 **새 차례**(가지치기 둘 + 창마다 똑같은 말 → 붙인 말 + 모두 무시, 2026-12-23)다 — `newCascade`.
     @Test("★ 캐스케이드 한 바퀴 — 꼬리별 최소·중앙·최대")
     func worstCaseCascade() {
         let repository = BundledBibleRepository().makeSearcher()
-
-        /// 꼬리 하나가 도는 창 다섯 — 캐스케이드가 실제로 훑는 순서 그대로.
-        func windows(_ tail: String) -> [String] {
-            let words = tail.split(separator: " ")
-            return (1...min(words.count, 5)).reversed().map {
-                words.suffix($0).joined(separator: " ")
-            }
-        }
-
-        /// 정확 5회 + 느슨 5회 = 한 바퀴.
-        func roundMilliseconds(_ tail: String) -> Double {
-            milliseconds {
-                for query in windows(tail) {
-                    _ = repository.search(query, limit: 1_000)
-                    _ = repository.searchIgnoringSpaces(query, limit: 1_000)
-                }
-            }
-        }
 
         let tails = [
             ("벤치 fixture", "둘 셋 넷 다섯 은혜로운말씀"),
             ("실사용 문장", "그래서 내가 말했잖아 지금 당장 어디예요"),
             ("비싼 낱말 다섯", "위해서가 어디예요 자네에겐 시간이야 괴물이야"),
+            ("앞 창이 걸림", "포도주 사람 예수"),
+            ("붙인 말", "주 이름 으로"),
+            ("붙인 말 셋", "하나님 의 사랑"),
         ]
         print("\n[캐스케이드 한 바퀴 — 40회]  예산 16.7ms")
         for (name, tail) in tails {
-            let runs = (0..<40).map { _ in roundMilliseconds(tail) }.sorted()
+            var scans = 0
+            let runs = (0..<40).map { _ in
+                milliseconds { scans = 0; _ = Self.newCascade(tail, repository, scans: &scans) }
+            }.sorted()
             let median = runs[runs.count / 2]
-            print(String(format: "  %-16@ 최소 %5.2f / 중앙 %5.2f / 최대 %5.2f ms  (예산의 %.0f%%)",
-                         name as NSString, runs.first ?? 0, median, runs.last ?? 0,
-                         (runs.last ?? 0) / 16.7 * 100))
+            print(String(format: "  %-16@ 최소 %5.2f / 중앙 %5.2f / 최대 %5.2f ms  훑기 %d회",
+                         name as NSString, runs.first ?? 0, median, runs.last ?? 0, scans))
         }
+    }
+
+    /// ★ **지금(예전 차례)과 새 차례 견주기** (2026-12-23) — 같은 꼬리, 같은 실행에서 잰다(측정용 사본을 따로 두지 않는다).
+    ///
+    /// 꼬리는 단어 사전(`tools/data/ko_50k.txt`, 저장소 밖에 두지 않고 gitignore된 자리) 앞 3,000 낱말로 만든
+    /// 다섯 낱말 300개 + 끝이 흔한 성경 낱말인 100개 + 예시. 사전이 없으면 예시만 잰다. 꼬리마다 5회 최소값.
+    @Test("★ 지금과 새 차례 — 평균·최악·훑기")
+    func oldVersusNewOrder() throws {
+        let repository = BundledBibleRepository().makeSearcher()
+        var tails: [String] = []
+        let dictionary = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("tools/data/ko_50k.txt")
+        if let text = try? String(contentsOf: dictionary, encoding: .utf8) {
+            let words = text.split(separator: "\n").prefix(3_000).compactMap { $0.split(separator: " ").first.map(String.init) }
+            for i in 0..<300 { tails.append((0..<5).map { words[(i * 7 + $0 * 131) % words.count] }.joined(separator: " ")) }
+            let common = ["사랑", "믿음", "은혜", "하나님", "예수", "기도", "말씀", "소망", "평안", "감사"]
+            for i in 0..<100 {
+                tails.append((0..<4).map { words[(i * 11 + $0 * 97) % words.count] }.joined(separator: " ") + " " + common[i % 10])
+            }
+        }
+        tails += [
+            "둘 셋 넷 다섯 은혜로운말씀", "그래서 내가 말했잖아 지금 당장 어디예요", "위해서가 어디예요 자네에겐 시간이야 괴물이야",
+            "사랑 믿음 은혜 하나님 사람", "오늘 저녁 뭐 먹을까 사랑", "이 그 저 내 네 사랑", "포도주 사람 예수", "주 이름 으로",
+            "주의 이름 으로", "믿음 으로", "하나님 의 사랑", "사랑 하는 자", "사랑 을", "이름 이", "여호와 는 나의 목자 시니",
+            "사람 예수", "너는 가라", "오래참음", "오래 참음", "주의 이름으로", "아주", "사람 아주", "우리 가서",
+        ]
+        typealias Order = (String, BundledBibleSearcher, inout Int) -> String?
+        let orders: [(String, Order)] = [("지금", Self.oldCascade), ("새 차례", Self.newCascade)]
+        print("\n[지금과 새 차례 — 꼬리 \(tails.count)개, 5회 최소값]  평균ms / 최악ms / 평균 훑기 / 최대 훑기")
+        for (name, order) in orders {
+            var total = 0.0, worst = 0.0, scanTotal = 0, scanMax = 0
+            for tail in tails {
+                var scans = 0
+                let ms = best(of: 5) { scans = 0; _ = order(tail, repository, &scans) }
+                total += ms
+                worst = max(worst, ms)
+                scanTotal += scans
+                scanMax = max(scanMax, scans)
+            }
+            print(String(format: "  %-8@ %5.2f / %5.2f / %4.1f / %d", name as NSString, total / Double(tails.count), worst,
+                         Double(scanTotal) / Double(tails.count), scanMax))
+        }
+    }
+
+    private static func windows(_ tail: String) -> [String] {
+        let words = tail.split(whereSeparator: { $0.isWhitespace })
+        guard let last = words.last else { return [] }
+        return (1...min(words.count, 5)).map { String(tail[words[words.count - $0].startIndex..<last.endIndex]) }
+    }
+
+    private static func letters(_ text: String) -> Int { text.filter { !$0.isWhitespace }.count }
+
+    /// 예전 차례(2026-09-21 ~ 12-22) — 창5~1 똑같은 말, 전부 0이면 창5~1 모두 무시.
+    private static func oldCascade(_ tail: String, _ searcher: BundledBibleSearcher, scans: inout Int) -> String? {
+        let all = windows(tail).reversed()
+        for query in all where query.count >= 2 {
+            scans += 1
+            if !searcher.search(query, limit: 1_000).isEmpty { return query }
+        }
+        for query in all where letters(query) >= 4 {
+            scans += 1
+            if !searcher.searchIgnoringSpaces(query, limit: 1_000).isEmpty { return query }
+        }
+        return nil
+    }
+
+    /// 새 차례 — `KeyboardCore.BibleSearchCascade.search(tail:)`를 옮긴 것(TadakData는 KeyboardCore를 모른다).
+    /// 가지치기 둘 → 창마다 똑같은 말 → 붙인 말(`SpacedQueryRule.allowsJoining`과 같은 문턱) → 모두 무시.
+    private static func newCascade(_ tail: String, _ searcher: BundledBibleSearcher, scans: inout Int) -> String? {
+        let all = windows(tail)
+        guard let lastWord = all.first else { return nil }
+        func exact(_ query: String) -> Bool? {
+            guard query.count >= 2 else { return nil }
+            scans += 1
+            return !searcher.search(query, limit: 1_000).isEmpty
+        }
+        func joined(_ query: String) -> Bool {
+            scans += 1
+            return !searcher.searchJoiningTypedSpaces(query, limit: 1_000).isEmpty
+        }
+        func anywhere() -> String? {
+            for query in all.reversed() where letters(query) >= 4 {
+                scans += 1
+                if !searcher.searchIgnoringSpaces(query, limit: 1_000).isEmpty { return query }
+            }
+            return nil
+        }
+        func allowsJoining(_ query: String) -> Bool {
+            guard !query.contains(where: \.isNewline) else { return false }   // 줄바꿈은 띄운 자리가 아니다
+            let parts = query.split(whereSeparator: { $0.isWhitespace })
+            guard parts.count >= 2 else { return false }
+            return letters(query) >= 4 || (letters(query) == 3 && parts.count == 2 && parts[1].count == 1)
+        }
+        let lastWordHit = exact(lastWord)
+        if lastWordHit == false { return anywhere() }
+        var lastTwoJoined = false
+        if all.count >= 2 {
+            lastTwoJoined = joined(all[1])
+            if !lastTwoJoined { return lastWordHit == true ? lastWord : anywhere() }
+        }
+        for size in stride(from: all.count, through: 1, by: -1) {
+            let query = all[size - 1]
+            if (size == 1 ? lastWordHit : exact(query)) == true { return query }
+            if size >= 2, allowsJoining(query), size == 2 ? lastTwoJoined : joined(query) { return query }
+        }
+        return anywhere()
     }
 
     /// ★ **다섯 낱말 하나씩 세기** (v1.6.0, PDR `docs/v1.6.0/design-reviews/bible-search-word-chips.md` 3절).
     ///
     /// 구절 찾기 판을 열 때 꼬리의 낱말마다 `BibleSearchCascade.search(tail: 낱말)`을 한 번씩 부른다(주 스레드 밖).
-    /// 낱말 하나짜리 꼬리의 캐스케이드는 **정확 한 번, 0건이고 공백 뺀 4글자 이상이면 느슨 한 번**이다 —
+    /// 낱말 하나짜리 꼬리의 캐스케이드는 **정확 한 번, 0건이고 공백 뺀 4글자 이상이면 느슨 한 번**이다
+    /// (한 낱말에는 붙인 말이 없다 — 2026-12-23 차례에서도 그대로) —
     /// TadakData는 KeyboardCore를 모르므로 그 차례를 여기에 그대로 옮긴다(두 글자 미만은 세지 않는다).
     @Test("★ 다섯 낱말 하나씩 세기 — 판을 열 때")
     func fiveWordCounts() {

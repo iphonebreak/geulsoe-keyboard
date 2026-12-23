@@ -4,6 +4,9 @@ import TadakDomain
 @testable import KeyboardCore
 
 /// 질의마다 정해 둔 답을 주는 대역 — 정확 답과 띄어쓰기 무시 답을 따로 둔다.
+///
+/// ★ 답은 본문의 성질(긴 창이 걸리면 그 꼬리 쪽 짧은 창도 걸린다 — `BibleVerseSearching` 끝 주석)을 지켜 적는다.
+/// 캐스케이드가 그 성질에 기대 가지친다(2026-12-23). 붙인 말은 똑같은 말과 같은 답을 준다.
 private final class AnswerSearcher: BibleVerseSearching, @unchecked Sendable {
 
     private let exact: [String: [BibleVerseMatch]]
@@ -15,6 +18,8 @@ private final class AnswerSearcher: BibleVerseSearching, @unchecked Sendable {
     }
 
     func search(_ query: String, limit: Int) -> [BibleVerseMatch] { Array((exact[query] ?? []).prefix(limit)) }
+    /// 붙인 말은 똑같은 말과 같은 답 — 똑같은 말 ⊂ 붙인 말(프로토콜 끝 주석의 본문 성질)
+    func searchJoiningTypedSpaces(_ query: String, limit: Int) -> [BibleVerseMatch] { search(query, limit: limit) }
     func searchIgnoringSpaces(_ query: String, limit: Int) -> [BibleVerseMatch] { Array((loose[query] ?? []).prefix(limit)) }
 }
 
@@ -81,10 +86,14 @@ struct BibleSearchWordChoicesTests {
 
     @Test("같은 낱말이 두 번이면 칩 하나 — 마지막 자리면 마지막 낱말 칩")
     func duplicateKeepsLastPosition() {
-        let searcher = AnswerSearcher(["사람 예수 사람": verses(2), "사람": verses(10), "예수": verses(20)])
+        let searcher = AnswerSearcher([
+            "사람 예수 사람": verses(2), "예수 사람": verses(2), "사람": verses(10), "예수": verses(20),
+        ])
         #expect(summary(choices("사람 예수 사람", searcher: searcher).choices)
                 == ["처음 사람 예수 사람 2", "앞쪽 예수 20", "마지막 사람 10"])
-        let twice = AnswerSearcher(["사람 사람 예수": verses(2), "사람": verses(10), "예수": verses(20)])
+        let twice = AnswerSearcher([
+            "사람 사람 예수": verses(2), "사람 예수": verses(2), "사람": verses(10), "예수": verses(20),
+        ])
         #expect(summary(choices("사람 사람 예수", searcher: twice).choices)
                 == ["처음 사람 사람 예수 2", "앞쪽 사람 10", "마지막 예수 20"])
     }
