@@ -96,6 +96,11 @@ public struct SnippetSearchPanel: Sendable {
         Self.hits(content, wordChoices)?.query
     }
 
+    /// 지금 목록의 내용을 찾은 띄어쓰기 규칙 — 형광펜·둘째 줄이 같은 규칙으로 칠한다(2026-12-23). 목록 판이 아니면 nil
+    public var searchedBodyRule: SnippetBodyRule? {
+        Self.hits(content, wordChoices)?.bodyRule
+    }
+
     /// 안내 판이면 가운데 두 줄, 줄이 있는 판이면 nil
     public var messageLines: [String]? {
         switch content {

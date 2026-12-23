@@ -147,28 +147,76 @@ struct SnippetSearcherTests {
         #expect(find("빛이 있네", in: Self.catalog())?.lastWord?.count == 1, "'있네'도 한 개 — 그래도 있다")
     }
 
-    /// 정답 — 긴 말부터 하나씩 **모든 항목**을 본다
-    private static func longestFirst(_ windows: [SnippetSearchQuery], in catalog: SnippetSearchCatalog) -> SnippetSearchResult? {
+    /// 정답 — 긴 말부터 하나씩 **모든 항목**을 본다(지름길 없음). 차례는 설계 `joined-space-search.md` 4절 그대로:
+    /// 창마다 단축어·제목 ∪ 내용(똑같은 말, 한 항목도 없으면 붙인 말), 모두 0이면 내용 모두 무시(긴 창부터)
+    static func longestFirst(_ windows: [SnippetSearchQuery], in catalog: SnippetSearchCatalog) -> SnippetSearchResult? {
         guard let last = windows.last else { return nil }
+        func lastWord(_ query: SnippetSearchQuery) -> SnippetSearchHits? {
+            query.wordCount == 1 ? nil : fullWordHits(last, in: catalog)
+        }
         for query in windows {
-            let hits = SnippetSearcher.hits(for: query, in: catalog)
+            var hits = SnippetSearcher.hits(for: query, in: catalog)
+            if hits.bodies.isEmpty, SpacedQueryRule.allowsJoining(query.text) {
+                let joined = fullBodies(query, .joined, in: catalog, excluding: Set(hits.titles))
+                if !joined.isEmpty { hits = SnippetSearchHits(query: query, titles: hits.titles, bodies: joined, bodyRule: .joined) }
+            }
             guard hits.count > 0 else { continue }
-            let lastWord = SnippetSearcher.hits(for: last, in: catalog)
-            return SnippetSearchResult(hits: hits, lastWord: query.wordCount == 1 ? nil : lastWord)
+            return SnippetSearchResult(hits: hits, lastWord: lastWord(query))
+        }
+        for query in windows where SpacedQueryRule.allowsAnywhere(query.text) {
+            let anywhere = fullBodies(query, .anywhere, in: catalog, excluding: [])
+            guard !anywhere.isEmpty else { continue }
+            return SnippetSearchResult(hits: SnippetSearchHits(query: query, titles: [], bodies: anywhere, bodyRule: .anywhere),
+                                       lastWord: lastWord(query))
         }
         return nil
     }
 
-    @Test("★ 마지막 낱말에 걸린 항목만 봐도 결과와 순서가 같다 — 무작위 4,000번")
+    /// 낱말 하나의 값 — 똑같은 말, 0이고 4글자 이상이면 내용 모두 무시(모든 항목)
+    static func fullWordHits(_ query: SnippetSearchQuery, in catalog: SnippetSearchCatalog) -> SnippetSearchHits {
+        let exact = SnippetSearcher.hits(for: query, in: catalog)
+        guard exact.count == 0, SpacedQueryRule.allowsAnywhere(query.text) else { return exact }
+        return SnippetSearchHits(query: query, titles: [], bodies: fullBodies(query, .anywhere, in: catalog, excluding: []), bodyRule: .anywhere)
+    }
+
+    /// 낱말로 찾는 묶음의 모든 항목에서 내용만 `rule`로
+    static func fullBodies(
+        _ query: SnippetSearchQuery, _ rule: SnippetBodyRule, in catalog: SnippetSearchCatalog, excluding: Set<SnippetSearchItemID>
+    ) -> [SnippetSearchItemID] {
+        let scanner = SnippetTextScanner(query: query.text)
+        var found: [SnippetSearchItemID] = []
+        for (section, value) in catalog.sections.enumerated() where value.isWordSearchable {
+            for item in 0..<value.count {
+                let id = SnippetSearchItemID(section: section, item: item)
+                guard !excluding.contains(id), let body = catalog.body(id), scanner.firstWordStart(in: body, rule: rule) != nil else { continue }
+                found.append(id)
+            }
+        }
+        return found
+    }
+
+    @Test("★ 지름길 두 갈래로 봐도 모든 항목을 본 것과 결과·순서·단계가 같다 — 무작위 4,000번")
     func narrowedScanMatchesFullScan() {
-        var generator = SystemRandomNumberGenerator()
+        // 씨앗을 고정한다 — 단계별 개수 단언이 실행마다 흔들리지 않게(2026-12-23)
+        var generator = SnippetSeededGenerator(seed: 0x2026_1223)
         let alphabet = ["가", "가", "나", "나", "다", "A", "a", "4", " ", " ", " ", ".", "ㅅ", "ᆢ", "e\u{301}", "\u{600}", "😀", "\n"]
         func make(_ upper: Int) -> String { (0..<Int.random(in: 0...upper, using: &generator)).map { _ in alphabet.randomElement(using: &generator)! }.joined() }
         var multiWordHits = 0
+        var rules: [SnippetBodyRule: Int] = [:]
         for _ in 0..<4_000 {
             let tail = make(9)
-            // 반은 친 글을 통째로 넣는다 — 그러지 않으면 여러 낱말이 걸리는 일이 드물다
-            func body() -> String { "글 " + make(10) + (Bool.random(using: &generator) ? tail : "") }
+            // 반은 친 글을 넣는다 — 그러지 않으면 여러 낱말이 걸리는 일이 드물다. 띄어쓰기를 뺀 것(붙인 말)·
+            // 글자 사이에 띄어쓰기를 끼운 것(모두 무시)도 섞는다(2026-12-23)
+            func body() -> String {
+                let typed: String
+                switch Int.random(in: 0..<6, using: &generator) {
+                case 0, 1: typed = tail
+                case 2: typed = tail.filter { !$0.isWhitespace }
+                case 3: typed = tail.map { Bool.random(using: &generator) ? "\($0) " : "\($0)" }.joined()
+                default: typed = ""
+                }
+                return "글 " + make(10) + typed
+            }
             let songs = ExternalPack(name: "노래", license: "", mode: .numbered, template: PackTemplate(
                 patterns: [TemplatePattern(prefix: "노래", suffix: "장")], titleFormat: "노래 {n}장",
                 items: [4, 44].map { PackTemplateItem(n: $0, title: make(5), body: body()) }))
@@ -177,8 +225,11 @@ struct SnippetSearcherTests {
             let result = SnippetSearcher.search(windows, in: catalog)
             #expect(result == Self.longestFirst(windows, in: catalog))
             if let result, result.hits.query.wordCount > 1 { multiWordHits += 1 }
+            if let rule = result?.hits.bodyRule, !(result?.hits.bodies.isEmpty ?? true) { rules[rule, default: 0] += 1 }
         }
         #expect(multiWordHits > 500, "여러 낱말이 걸리는 경우가 실제로 나와야 한다")
+        #expect(rules[.joined, default: 0] > 40, "붙인 말로 걸리는 경우가 실제로 나와야 한다")
+        #expect(rules[.anywhere, default: 0] > 5, "모두 무시로 걸리는 경우가 실제로 나와야 한다")
     }
 
     @Test("옛 결합형 낱자에 붙은 말 — 마지막 낱말만으로는 안 걸려도 긴 말은 찾는다")
@@ -312,5 +363,20 @@ struct SnippetSearcherTests {
     func nonContiguousStorage() {
         let bridged = NSString(string: "첫사랑 그리고 사랑") as String
         #expect(find("사랑", in: user(Self.entry(["가"], "가", bridged)))?.hits.bodies.count == 1)
+    }
+}
+
+/// 씨앗이 같으면 같은 수열을 내는 생성기(SplitMix64) — 무작위 시험을 실행마다 같게 한다
+private struct SnippetSeededGenerator: RandomNumberGenerator {
+    private var state: UInt64
+
+    init(seed: UInt64) { state = seed }
+
+    mutating func next() -> UInt64 {
+        state &+= 0x9E37_79B9_7F4A_7C15
+        var value = state
+        value = (value ^ (value >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        value = (value ^ (value >> 27)) &* 0x94D0_49BB_1331_11EB
+        return value ^ (value >> 31)
     }
 }

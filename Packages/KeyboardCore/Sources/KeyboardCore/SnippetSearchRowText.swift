@@ -24,7 +24,7 @@ public struct SnippetSearchRowText: Equatable, Sendable {
 /// 줄 글을 만든다 — **그 줄을 그릴 때만** 부른다(목록은 번호만 든다).
 ///
 /// 둘째 줄: 내용에서 걸렸으면 걸린 낱말이 든 줄, 단축어에서 걸렸고 제목에 그 말이 없으면 그 단축어, 나머지는 본문 첫 줄.
-/// 본문 줄은 어느 쪽이든 낱말 첫머리만 칠한다.
+/// 본문 줄은 어느 쪽이든 낱말 첫머리만 칠한다 — 내용을 찾은 띄어쓰기 규칙(`SnippetSearchHits.bodyRule`, 2026-12-23)으로.
 public struct SnippetSearchRowComposer {
 
     /// 둘째 줄 글이 못 쓰는 폭(pt) — 판 좌우 4씩, 줄 좌우 12씩, 여유 4
@@ -35,6 +35,8 @@ public struct SnippetSearchRowComposer {
     /// 목록 판이면 지금 목록의 찾을 말(고른 낱말)의 스캐너, 훑어보기면 nil(형광펜 없음)
     private let scanner: SnippetTextScanner?
     private let number: Int?
+    /// 내용을 찾은 띄어쓰기 규칙 — 본문 줄은 이 규칙으로만 칠한다(붙인 말 결과에서 모두 무시 자리를 칠하지 않는다)
+    private let bodyRule: SnippetBodyRule
 
     public init(panel: SnippetSearchPanel, panelWidth: Double) {
         self.panel = panel
@@ -47,6 +49,7 @@ public struct SnippetSearchRowComposer {
             scanner = nil
             number = nil
         }
+        bodyRule = panel.searchedBodyRule ?? .exact
     }
 
     public func row(_ id: SnippetSearchItemID) -> SnippetSearchRowText? {
@@ -81,7 +84,7 @@ public struct SnippetSearchRowComposer {
     private func resultDetail(_ item: SnippetSearchItem, title: SnippetSearchLine, _ scanner: SnippetTextScanner) -> SnippetSearchLine {
         let matchedTrigger = item.triggers.first { scanner.compactMatch(in: $0) != nil }
         let isNumberHit = item.number != nil && item.number == number
-        if matchedTrigger == nil, !isNumberHit, scanner.compactMatch(in: item.ownTitle) == nil, let hit = scanner.firstWordStart(in: item.body) {
+        if matchedTrigger == nil, !isNumberHit, scanner.compactMatch(in: item.ownTitle) == nil, let hit = scanner.firstWordStart(in: item.body, rule: bodyRule) {
             return bodyLine(item.body, hit: hit, scanner)
         }
         if let matchedTrigger, title.highlights.isEmpty {
@@ -90,7 +93,7 @@ public struct SnippetSearchRowComposer {
             return Self.line(prefix + trigger, marks: marks.map { $0.shifted(by: prefix.count) })
         }
         let line = SnippetPreviewLine.firstLine(of: item.body), characters = Array(line)
-        return Self.line(characters, marks: Self.characterRanges(of: scanner.wordStarts(in: line), in: characters))
+        return Self.line(characters, marks: Self.characterRanges(of: scanner.wordStarts(in: line, rule: bodyRule), in: characters))
     }
 
     /// 걸린 낱말이 든 본문 줄 — 길면 걸린 자리 둘레만. 칠할 자리는 **줄 전체에서** 찾은 뒤 창으로 옮긴다
@@ -104,7 +107,7 @@ public struct SnippetSearchRowComposer {
         // 들여쓰기는 뺀다
         let line = String(body[lineStart..<lineEnd].drop(while: \.isWhitespace))
         let characters = Array(line)
-        let marks = Self.characterRanges(of: scanner.wordStarts(in: line), in: characters)
+        let marks = Self.characterRanges(of: scanner.wordStarts(in: line, rule: bodyRule), in: characters)
         guard let first = marks.first else { return SnippetSearchLine(line) }
         let window = BibleVersePreview.windowBounds(
             characterCount: characters.count, match: first, windowLength: fit.windowLength, pullLength: fit.visibleLength)

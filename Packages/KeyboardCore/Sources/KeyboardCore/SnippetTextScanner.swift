@@ -1,7 +1,21 @@
 import Foundation
 import TadakDomain
 
+/// 내용(본문)을 어느 띄어쓰기 규칙으로 찾았나 — 한 찾기 결과에서 내용 단계는 하나다(PDR `joined-space-search.md` 4절).
+///
+/// - `exact` 똑같은 말 — 띄어쓰기까지 그대로(지금과 같다)
+/// - `joined` 붙인 말 — 사용자가 띄운 자리에서만 본문 띄어쓰기가 있어도·없어도 맞는다
+/// - `anywhere` 모두 무시 — 띄어쓰기를 어디서나 무시한다
+///
+/// 셋 다 **낱말 첫머리**에서 시작해야 맞고, **줄바꿈은 띄운 자리로 치지 않는다**(둘째 줄 글이 걸린 자리가 든 한 줄을 보인다).
+public enum SnippetBodyRule: Hashable, Sendable {
+    case exact, joined, anywhere
+}
+
 /// 채움글 글 안에서 찾을 말을 **UTF-8 바이트로 바로** 찾는다(PDR `snippet-search-tool.md` 3-2·9-1절).
+///
+/// 단축어·제목은 띄어쓰기를 빼고 어디든, 내용은 낱말 첫머리만 — 내용의 띄어쓰기 규칙은 `SnippetBodyRule`(똑같은 말 먼저,
+/// 없으면 붙인 말, 끝으로 모두 무시 — 차례는 `SnippetSearcher`가 정한다, 2026-12-23 `joined-space-search.md` 4절).
 ///
 /// 사본·색인을 만들지 않는다 — 메모리에 있는 글을 그 자리에서 훑고, 이어져 있지 않은 글만 그때 사본을 쓴다.
 /// ★ 본문에 `String.contains`를 쓰지 않는다(맥에서도 866곡 한 바퀴에 82ms).
@@ -10,32 +24,46 @@ struct SnippetTextScanner {
 
     /// 본문용 — 찾을 말 그대로, A~Z는 소문자로
     private let needle: [UInt8]
-    /// 단축어·제목용 — 띄어쓰기를 뺀 것
+    /// 단축어·제목용 — 띄어쓰기를 뺀 것. 내용의 붙인 말·모두 무시도 이 바이트로 찾는다
     private let compactNeedle: [UInt8]
+    /// `compactNeedle` 바이트마다 '바로 앞에 사용자가 띄웠나' — 붙인 말의 표(글자 첫 바이트에만 참이 선다)
+    private let typedGaps: [Bool]
     /// 찾을 말 첫 글자의 마지막 바이트 자리 — 한글 첫 바이트(`0xEA~0xED`)는 거의 모든 글자가 같아 이것부터 찾는다
     private let anchor: Int
 
     init(query: String) {
         needle = query.utf8.map(Self.folded)
         compactNeedle = SnippetEntry.normalizedTrigger(query).utf8.map(Self.folded)
+        var gaps: [Bool] = []
+        var pendingGap = false
+        for character in query {
+            if character.isWhitespace {
+                pendingGap = !gaps.isEmpty
+                continue
+            }
+            gaps += [pendingGap] + Array(repeating: false, count: character.utf8.count - 1)
+            pendingGap = false
+        }
+        typedGaps = gaps
         anchor = max(0, (query.unicodeScalars.first.map { UTF8.width($0) } ?? 1) - 1)
     }
 
     // MARK: 내용 — 낱말 첫머리만
 
-    /// 본문에서 낱말 첫머리에 있는 첫 자리. 없으면 nil
-    func firstWordStart(in text: String) -> Range<Int>? {
+    /// 본문에서 낱말 첫머리에 있는 첫 자리. 없으면 nil.
+    /// - Parameter rule: 띄어쓰기 규칙 — 붙인 말·모두 무시면 맞은 구간에 건너뛴 본문 띄어쓰기가 든다
+    func firstWordStart(in text: String, rule: SnippetBodyRule = .exact) -> Range<Int>? {
         guard !needle.isEmpty else { return nil }
-        return Self.withBytes(of: text) { nextWordStart(in: $0, from: 0) }
+        return Self.withBytes(of: text) { nextWordStart(in: $0, from: 0, rule: rule) }
     }
 
     /// 낱말 첫머리에 있는 자리 전부(겹치지 않게) — 형광펜
-    func wordStarts(in text: String) -> [Range<Int>] {
+    func wordStarts(in text: String, rule: SnippetBodyRule = .exact) -> [Range<Int>] {
         guard !needle.isEmpty else { return [] }
         return Self.withBytes(of: text) { bytes in
             var found: [Range<Int>] = []
             var from = 0
-            while let range = nextWordStart(in: bytes, from: from) {
+            while let range = nextWordStart(in: bytes, from: from, rule: rule) {
                 found.append(range)
                 from = range.upperBound
             }
@@ -43,16 +71,76 @@ struct SnippetTextScanner {
         }
     }
 
-    private func nextWordStart(in bytes: UnsafeBufferPointer<UInt8>, from: Int) -> Range<Int>? {
+    /// 띄어쓰기를 빼고 **어디든** 들어 있나(낱말 첫머리·줄바꿈을 보지 않는다) — 붙인 말·모두 무시 단계가 볼 항목을 미리 고른다.
+    /// 붙인 말·모두 무시로 긴 말이 맞은 항목에는 마지막 낱말이 띄어쓰기만 끼어 들어 있다(`SnippetSearcher.search`)
+    ///
+    /// 한 줄 안의 띄어쓰기만 넘는다 — 뒤 단계가 줄을 건너 맞는 일이 없으므로 그것으로 충분하다. 첫 글자 앵커를 `memchr`로 찾는다
+    /// (3MB 팩을 한 바이트씩 훑으면 맥에서도 몇 ms가 든다).
+    func containsCompact(in text: String) -> Bool {
+        guard !compactNeedle.isEmpty else { return false }
+        return Self.withBytes(of: text) { bytes in
+            var start = 0
+            let lastStart = bytes.count - compactNeedle.count
+            while start <= lastStart {
+                guard let hit = nextAnchor(in: bytes, from: start + anchor, through: lastStart + anchor) else { return false }
+                start = hit - anchor
+                if spacedEnd(in: bytes, from: start, rule: .anywhere) != nil { return true }
+                start += 1
+            }
+            return false
+        }
+    }
+
+    private func nextWordStart(in bytes: UnsafeBufferPointer<UInt8>, from: Int, rule: SnippetBodyRule) -> Range<Int>? {
+        let target = rule == .exact ? needle : compactNeedle
+        guard !target.isEmpty else { return nil }
         var start = from
-        let lastStart = bytes.count - needle.count
+        let lastStart = bytes.count - target.count
         while start <= lastStart {
+            // 앵커는 첫 글자 안이라 셋 모두 같은 자리다(첫 글자 앞에는 띄어쓰기가 없다)
             guard let hit = nextAnchor(in: bytes, from: start + anchor, through: lastStart + anchor) else { return nil }
             start = hit - anchor
-            if matches(bytes, at: start), Self.isWordStart(bytes, at: start) { return start..<(start + needle.count) }
+            if Self.isWordStart(bytes, at: start) {
+                if rule == .exact {
+                    if matches(bytes, at: start) { return start..<(start + needle.count) }
+                } else if let end = spacedEnd(in: bytes, from: start, rule: rule) {
+                    return start..<end
+                }
+            }
             start += 1
         }
         return nil
+    }
+
+    /// 붙인 말·모두 무시로 `start`에서 맞으면 끝 자리. 본문 띄어쓰기는 **한 줄 안의 것만** 건너뛴다(줄바꿈은 경계).
+    private func spacedEnd(in bytes: UnsafeBufferPointer<UInt8>, from start: Int, rule: SnippetBodyRule) -> Int? {
+        var index = start
+        var matched = 0
+        while index < bytes.count {
+            if matched > 0, let space = Self.inlineWhitespaceLength(bytes, at: index) {
+                guard rule == .anywhere || typedGaps[matched] else { return nil }
+                index += space
+                continue
+            }
+            guard Self.folded(bytes[index]) == compactNeedle[matched] else { return nil }
+            index += 1
+            matched += 1
+            if matched == compactNeedle.count { return index }
+        }
+        return nil
+    }
+
+    /// 한 줄 안의 띄어쓰기 글자 바이트 수 — 줄바꿈(LF·VT·FF·CR·NEL·줄/문단 구분자)은 nil. 띄어쓰기가 아니어도 nil
+    private static func inlineWhitespaceLength(_ bytes: UnsafeBufferPointer<UInt8>, at index: Int) -> Int? {
+        let length = whitespaceLength(bytes, at: index)
+        guard length > 0 else { return nil }
+        let byte = bytes[index]
+        if (0x0A...0x0D).contains(byte) { return nil }
+        if byte == 0xC2, index + 1 < bytes.count, bytes[index + 1] == 0x85 { return nil }
+        if byte == 0xE2, index + 2 < bytes.count, bytes[index + 1] == 0x80, bytes[index + 2] == 0xA8 || bytes[index + 2] == 0xA9 {
+            return nil
+        }
+        return length
     }
 
     private func nextAnchor(in bytes: UnsafeBufferPointer<UInt8>, from: Int, through last: Int) -> Int? {

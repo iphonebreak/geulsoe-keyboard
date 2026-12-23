@@ -62,6 +62,15 @@ public struct SnippetSearchCatalog: Sendable {
         }
     }
 
+    /// 항목 본문만 — 찾기(`SnippetSearcher`의 붙인 말·모두 무시 단계)가 쓴다. 줄 글을 만들지 않는다. 번호가 어긋나면 nil
+    func body(_ id: SnippetSearchItemID) -> String? {
+        guard sections.indices.contains(id.section), id.item >= 0, id.item < sections[id.section].count else { return nil }
+        switch sections[id.section].items {
+        case .entries(let entries): return entries[id.item].body
+        case .template(let template): return template.items[id.item].body
+        }
+    }
+
     // MARK: 만들기 — `SnippetSourceComposer`만 부른다
 
     mutating func append(entries: [SnippetEntry], origin: SnippetOrigin) {
