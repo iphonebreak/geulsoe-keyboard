@@ -7,7 +7,7 @@ import CoreGraphics
 ///
 /// - 첫 손가락만 따라간다 — 같은 키에 둘째 손가락이 닿아도 첫 누름을 건드리지 않는다(DragGesture도 한 손가락 제스처였다)
 /// - 움직임은 **닿은 자리부터의 가로 이동량** — `DragGesture.Value.translation.width`와 같은 뜻(트랙패드가 쓴다)
-/// - 끝은 한 번만 알린다 — 손 뗌(`ended`)·시스템 취소(`lost`)·다른 인식기에 밀린 초기화(`reset` → `lost`) 중 먼저 온 것
+/// - 끝은 한 번만 알린다 — 손 뗌(`ended`)·시스템 취소(`lost`)·창에 붙은 인식기에 밀린 초기화(`reset` → `lost`, `KeyTouchPrevention`) 중 먼저 온 것
 struct KeyTouchTracker<TouchID: Hashable> {
 
     enum Event: Equatable {

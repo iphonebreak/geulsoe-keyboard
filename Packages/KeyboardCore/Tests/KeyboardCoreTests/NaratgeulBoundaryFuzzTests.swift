@@ -148,7 +148,7 @@ struct NaratgeulBoundaryFuzzTests {
         switch boundary {
         case .completeWord:
             let current = controller.currentWord
-            return controller.completeWord(completion) ? replaced(current, completion) : before
+            return controller.completeWord(completion, expectingRun: current) ? replaced(current, completion) : before
         case .insertSnippet:
             let trigger = String(controller.textTail.suffix(1 + random.int(below: 2)))
             let suggestion = SnippetSuggestion(trigger: trigger, title: "제목", body: snippetBody)

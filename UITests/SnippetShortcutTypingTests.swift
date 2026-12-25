@@ -824,6 +824,10 @@ final class SnippetShortcutTypingTests: XCTestCase {
         // 자판이 한글 모드인지 확인 — 기호 페이지가 남아 있으면 첫 글자가 엉뚱하게 들어간다
         layer = .hangul
         returnToHangulIfNeeded()
+        // 글쇠는 마지막으로 고른 언어로 뜬다(v1.6.0) — 영어면 자모 키를 못 찾는다
+        if try startInHangul(keyboard: keyboard, tapLanguageKey: { tapKey("한영 전환", settle: 0.4) }) {
+            notes.append("영어로 떠서 한글로 맞췄다")
+        }
     }
 
     /// 글쇠를 올린다 — **지구본은 길게**(탭은 다음 자판으로 순환할 뿐이다).

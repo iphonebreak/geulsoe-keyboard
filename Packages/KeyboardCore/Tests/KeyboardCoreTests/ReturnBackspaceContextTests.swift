@@ -541,7 +541,7 @@ struct B2SnapshotIsolationTests {
         for host in DocumentHost.allCases {
             let (document, controller) = B2Script.run("서울⏎⌫", host: host, layout: layout, returnKeyIsDefault: true)
             let before = document.text
-            let replaced = controller.completeWord("서울역")
+            let replaced = controller.completeWord("서울역", expectingRun: controller.currentWord)
             if host.sendsBackspaceEcho || host == .silent {
                 // 메아리 또는 B2-C 확인이 문서로 꼬리를 다시 세웠다 — 문서가 정말 「서울」로 끝나니 바꾸는 게 맞다
                 #expect(replaced && document.text == "서울역", "\(host) · \(layout)")

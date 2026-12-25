@@ -123,14 +123,68 @@ struct BibleByteScanner: Sendable {
         let occurrences: Int
     }
 
-    func search(_ query: String, limit: Int) -> [BibleVerseMatch] {
-        guard query.count >= Self.minimumQueryLength else { return [] }
-        return run(needle: Array(query.utf8), limit: limit, skippingSpaces: false)
+    /// 본문 띄어쓰기를 어디서 건너뛰나 — 찾기 세 단계(PDR `docs/v1.6.0/design-reviews/joined-space-search.md` 2절)
+    ///
+    /// 찾을 말의 공백은 늘 빼고 비교한다(똑같은 말만 빼지 않는다). 본문 공백을 만났을 때 이 규칙 **하나만** 본다.
+    private enum Spacing {
+        /// 똑같은 말 — 본문 공백도 글자처럼 그대로 맞춘다
+        case exact
+        /// 붙인 말 — 찾을 말의 바이트마다 '바로 앞에 사용자가 띄웠나'. 참인 자리 앞에서만 본문 공백을 건너뛴다
+        case typedGaps([Bool])
+        /// 모두 무시 — 어느 자리에서든 건너뛴다(표가 전부 참인 경우와 같다)
+        case anywhere
+
+        var skipsSpaces: Bool {
+            if case .exact = self { return false }
+            return true
+        }
+
+        /// 찾을 말 `index`번째 바이트 앞의 본문 공백을 건너뛰어도 되나
+        @inline(__always)
+        func allowsSpace(before index: Int) -> Bool {
+            switch self {
+            case .exact: return false
+            case .typedGaps(let gaps): return gaps[index]
+            case .anywhere: return true
+            }
+        }
     }
 
-    /// **띄어쓰기를 보지 않는** 검색 — needle에서 공백을 빼고, 본문 쪽 공백은 건너뛰며 비교한다.
+    func search(_ query: String, limit: Int) -> [BibleVerseMatch] {
+        guard query.count >= Self.minimumQueryLength else { return [] }
+        return run(needle: Array(query.utf8), limit: limit, spacing: .exact)
+    }
+
+    /// **붙인 말** — 사용자가 **띄운 자리에서만** 본문 띄어쓰기가 있어도·없어도(여러 칸이어도) 맞는다.
+    /// 사용자가 붙여 쓴 글자 사이에 본문 띄어쓰기가 끼면 맞지 않는다(2026-12-23, PDR `joined-space-search.md` 2절).
     ///
-    /// 「오래참음」이 본문의 「오래 참음」을 찾는다. 랭킹·상한 규칙은 정확 스캔과 **완전히 같다**
+    /// 「이름 으로」가 본문의 「이름으로」와 「이름 으로」를 찾고, 「사람 아주」는 「사람아 주」를 찾지 않는다.
+    /// 찾을 말의 공백은 몇 칸이든 띄운 자리 하나다. 랭킹·상한·편집 안내 거르기·정의형 판정은 같은 `run`을 탄다.
+    /// **최소 글자 수(네 글자, 세 글자 규칙)는 여기서 보지 않는다** — 도메인 규칙이라 캐스케이드가 건다.
+    func searchJoiningTypedSpaces(_ query: String, limit: Int) -> [BibleVerseMatch] {
+        var needle: [UInt8] = []
+        var gaps: [Bool] = []
+        var characterCount = 0
+        var pendingGap = false
+        for character in query {
+            if character.isWhitespace {
+                pendingGap = !needle.isEmpty
+                continue
+            }
+            for (offset, byte) in character.utf8.enumerated() {
+                needle.append(byte)
+                gaps.append(offset == 0 && pendingGap)
+            }
+            characterCount += 1
+            pendingGap = false
+        }
+        guard characterCount >= Self.minimumQueryLength else { return [] }
+        return run(needle: needle, limit: limit, spacing: .typedGaps(gaps))
+    }
+
+    /// **띄어쓰기를 보지 않는** 검색(모두 무시) — needle에서 공백을 빼고, 본문 쪽 공백은 **어느 자리에서든** 건너뛰며 비교한다.
+    ///
+    /// 「오래참음」이 본문의 「오래 참음」을 찾는다. 사용자가 띄운 자리에서만 건너뛰는 것은 `searchJoiningTypedSpaces`다. 랭킹·상한 규칙은 정확 스캔과 **완전히 같다**
     /// (같은 `run`을 탄다).
     ///
     /// **최소 길이 4자는 여기서 보지 않는다** — 「구절은 낱말 둘 이상」이라는 판단은 도메인 규칙이라
@@ -138,10 +192,10 @@ struct BibleByteScanner: Sendable {
     func searchIgnoringSpaces(_ query: String, limit: Int) -> [BibleVerseMatch] {
         let squeezed = query.filter { !$0.isWhitespace }
         guard squeezed.count >= Self.minimumQueryLength else { return [] }
-        return run(needle: Array(squeezed.utf8), limit: limit, skippingSpaces: true)
+        return run(needle: Array(squeezed.utf8), limit: limit, spacing: .anywhere)
     }
 
-    private func run(needle: [UInt8], limit: Int, skippingSpaces: Bool) -> [BibleVerseMatch] {
+    private func run(needle: [UInt8], limit: Int, spacing: Spacing) -> [BibleVerseMatch] {
         guard limit > 0, verseCount > 0, !needle.isEmpty else { return [] }
 
         // 최희소 바이트 앵커 — needle 안에서 본문 빈도가 가장 낮은 바이트의 자리
@@ -150,7 +204,7 @@ struct BibleByteScanner: Sendable {
             anchor = i
         }
 
-        let hits = scan(needle: needle, anchor: anchor, skippingSpaces: skippingSpaces)
+        let hits = scan(needle: needle, anchor: anchor, spacing: spacing)
         guard !hits.isEmpty else { return [] }
 
         // (나) 같은 장에 몇 절이나 맞았는가 — 스캔이 끝난 뒤 집계한다
@@ -178,7 +232,7 @@ struct BibleByteScanner: Sendable {
     }
 
     /// 맞은 절 **전부**를 모은다 — 자르지 않는다(자르는 것은 정렬 뒤 호출자 몫).
-    private func scan(needle: [UInt8], anchor: Int, skippingSpaces: Bool) -> [Hit] {
+    private func scan(needle: [UInt8], anchor: Int, spacing: Spacing) -> [Hit] {
         data.withUnsafeBytes { raw -> [Hit] in
             guard let base = raw.baseAddress?.assumingMemoryBound(to: UInt8.self) else { return [] }
             let total = raw.count
@@ -206,7 +260,7 @@ struct BibleByteScanner: Sendable {
                     let occurrences = Self.countMatches(
                         in: verse, length: length,
                         needle: needlePointer, needleLength: needleLength, anchor: anchor,
-                        anchorByte: anchorByte, skippingSpaces: skippingSpaces
+                        anchorByte: anchorByte, spacing: spacing
                     )
                     guard occurrences > 0 else { continue }
                     // 본문이 아니라 편집 안내가 든 34절은 검색 결과에서 뺀다
@@ -218,7 +272,7 @@ struct BibleByteScanner: Sendable {
                     let head = Self.matchLength(
                         in: verse, from: 0, length: length,
                         needle: needlePointer, needleLength: needleLength,
-                        skippingSpaces: skippingSpaces
+                        spacing: spacing
                     )
                     if head > 0, length >= head + 3 {
                         let tail = verse + head
@@ -244,7 +298,7 @@ struct BibleByteScanner: Sendable {
 
     /// 절 하나에서 needle이 몇 번 나오는지 — **앵커 바이트로 건너뛰며** 센다.
     ///
-    /// ## 띄어쓰기 무시일 때 시작점을 물려 보는 이유
+    /// ## 공백을 건너뛸 때(붙인 말·모두 무시) 시작점을 물려 보는 이유
     ///
     /// 앵커가 needle의 `anchor`번째 바이트라 정확 비교에서는 시작점이 `position - anchor`로 확정된다.
     /// 그런데 본문에 공백이 끼면 실제 시작점이 **그보다 공백 수만큼 앞**이다.
@@ -257,10 +311,11 @@ struct BibleByteScanner: Sendable {
         needleLength: Int,
         anchor: Int,
         anchorByte: Int32,
-        skippingSpaces: Bool
+        spacing: Spacing
     ) -> Int {
         // 매치가 s에서 시작하면 앵커 바이트는 s+anchor에 있다. 공백이 끼면 그만큼 뒤로 밀리므로
         // 느슨 비교에서는 앵커를 찾아볼 구간이 끝까지 늘어난다.
+        let skippingSpaces = spacing.skipsSpaces
         let highest = skippingSpaces
             ? length - 1
             : length - needleLength + anchor
@@ -280,7 +335,7 @@ struct BibleByteScanner: Sendable {
                     guard start >= consumedUntil else { continue }
                     let matched = matchLength(
                         in: verse, from: start, length: length,
-                        needle: needle, needleLength: needleLength, skippingSpaces: true
+                        needle: needle, needleLength: needleLength, spacing: spacing
                     )
                     if matched > 0 {
                         count += 1
@@ -301,8 +356,10 @@ struct BibleByteScanner: Sendable {
 
     /// `start`에서 시작해 needle이 **몇 바이트를 소비하며** 맞는가. 안 맞으면 0.
     ///
-    /// 느슨 비교는 **본문 쪽 공백만 건너뛴다** — needle은 이미 공백이 빠진 상태다.
-    /// 그래서 돌려주는 길이는 **공백을 포함한 본문 구간의 길이**다
+    /// 공백을 건너뛰는 비교는 **본문 쪽 공백만 건너뛴다** — needle은 이미 공백이 빠진 상태다.
+    /// 건너뛸 수 있는 자리는 `spacing`이 정한다: 모두 무시는 어디서든, 붙인 말은 사용자가 띄운 자리(그 바이트 바로 앞)에서만.
+    /// 그래서 「사람 아주」(띄운 자리는 '아' 앞)는 본문 「사람아 주」의 '주' 앞 공백에서 멈춘다.
+    /// 돌려주는 길이는 **공백을 포함한 본문 구간의 길이**다
     /// (「오래 참음」을 「오래참음」으로 찾으면 13바이트가 아니라 공백 1바이트를 더한 값).
     /// 정의형 판정이 그 뒤에 오는 조사를 보려면 이 값이 필요하다.
     private static func matchLength(
@@ -311,10 +368,10 @@ struct BibleByteScanner: Sendable {
         length: Int,
         needle: UnsafePointer<UInt8>,
         needleLength: Int,
-        skippingSpaces: Bool
+        spacing: Spacing
     ) -> Int {
         guard start >= 0, start < length else { return 0 }
-        if !skippingSpaces {
+        if !spacing.skipsSpaces {
             guard start + needleLength <= length else { return 0 }
             return memcmp(verse + start, needle, needleLength) == 0 ? needleLength : 0
         }
@@ -327,6 +384,7 @@ struct BibleByteScanner: Sendable {
         while index < needleLength {
             guard haystack < length else { return 0 }
             if verse[haystack] == Self.space {
+                guard spacing.allowsSpace(before: index) else { return 0 }
                 skipped += 1
                 guard skipped <= maximumSkippedSpaces else { return 0 }
                 haystack += 1

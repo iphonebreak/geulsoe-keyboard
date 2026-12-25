@@ -44,7 +44,7 @@ struct ClipboardPanelView: View {
                 Text(emptyMessage)
                     .font(.system(size: 14))
                     .multilineTextAlignment(.center)
-                    .foregroundStyle(theme.keyText.opacity(0.6))
+                    .foregroundStyle(theme.backdropText(.notice))
                 Spacer()
             } else {
                 ScrollView {
@@ -54,6 +54,7 @@ struct ClipboardPanelView: View {
                         }
                     }
                     .padding(.top, 4)
+                    .optsOutOfScrollToTop()
                 }
             }
 

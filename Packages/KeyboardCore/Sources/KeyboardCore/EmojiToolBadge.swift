@@ -9,8 +9,9 @@ import TadakDomain
 
 public enum EmojiToolBadge {
 
-    /// 이 수를 넘으면 정확한 수를 말하지 않는다(사장님 결정 — 가장 큰 묶음이 115개라 99+가 실제로 뜬다)
-    public static let displayCap = 99
+    /// 이 수를 넘으면 정확한 수를 말하지 않는다(사장님 결정 — 가장 큰 묶음이 115개라 99+가 실제로 뜬다).
+    /// 표기는 채움글 찾기 배지와 함께 `ToolBadgeCount` 한 곳(v1.6.0)
+    public static let displayCap = ToolBadgeCount.displayCap
 
     /// 배지와 추천 탭에 쓸 이모지 — 비면 배지 없음(평소 이모지 도구 버튼).
     /// - Parameters:
@@ -47,15 +48,13 @@ public enum EmojiToolBadge {
     }
 
     /// 화면에 그리는 숫자 — 99 이하는 그대로, 넘으면 `99+`
-    public static func label(count: Int) -> String {
-        count > displayCap ? "\(displayCap)+" : "\(count)"
-    }
+    public static func label(count: Int) -> String { ToolBadgeCount.label(count: count) }
 
     /// 낭독 — 성경 배지처럼 「무엇, 얼마나, 누르면 무엇」 세 토막. 이름은 도구 정의에서 가져온다.
     /// `99+`를 그대로 읽으면 「구십구 더하기」로 들려 「99개 이상」으로 읽는다.
     /// 판이 열려 있으면 배지를 누르면 닫히므로(이모지 도구 토글) 셋째 토막도 닫기로 말한다
     public static func accessibilityLabel(count: Int, isPanelOpen: Bool = false) -> String {
-        let amount = count > displayCap ? "\(displayCap)개 이상" : "\(count)개"
+        let amount = ToolBadgeCount.spokenAmount(count: count)
         let action = isPanelOpen ? "이모지 자판 닫기" : "추천 탭 열기"
         return "\(ToolbarTool.emoji.displayName), 추천 \(amount), \(action)"
     }

@@ -127,7 +127,7 @@ struct EnglishChipWidthTests {
         (393.0, [117.0, 235.0]), (375.0, [111.0, 223.0])
     ] as [(Double, [Double])])
     func hangulRowUnchanged(row: (width: Double, dividers: [Double])) throws {
-        let image = try toolbar(["사랑합니다", "사랑해요", "사랑"].map(WordSuggestionCandidate.word), width: row.width)
+        let image = try toolbar(["사랑합니다", "사랑해요", "사랑"].map { WordSuggestionCandidate.word($0) }, width: row.width)
         let dividers = runs(image).filter(isDivider).map { CGFloat($0.minX) / scale }
         #expect(dividers.count == 2)
         for (measured, expected) in zip(dividers, row.dividers) {

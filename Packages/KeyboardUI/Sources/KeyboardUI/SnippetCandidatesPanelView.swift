@@ -66,7 +66,7 @@ struct SnippetCandidatesPanelView: View {
         VStack(spacing: 4) {
             Text(Self.header(for: candidates))
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(theme.keyText.opacity(0.7))
+                .foregroundStyle(theme.backdropText(.panelHeader))
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .frame(maxWidth: .infinity, minHeight: 26, alignment: .leading)
@@ -83,6 +83,7 @@ struct SnippetCandidatesPanelView: View {
                         .accessibilityFocused($focusedRow, equals: index)
                     }
                 }
+                .optsOutOfScrollToTop()
             }
             PanelBarButton(theme: theme, label: BibleSearchText.backToKeyboardLabel, action: onClose) {
                 Text("돌아가기")

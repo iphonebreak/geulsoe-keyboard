@@ -6,7 +6,8 @@ import KeyboardCore
 // 지시서: `docs/v1.3.0/design-reviews/external-snippet-packs-u7-plan.md` 2절 ② · 6절 R2·R3·R6
 //
 // ★ **누르는 도중 서브트리 구조를 바꾸지 않는다**(CLAUDE.md 작업 원칙 — 트랙패드 버그 2026-09-05).
-//   - 「+n」은 제목 `Text` **한 노드의 내용**이다(후보 1개면 빈 글자 — 자리 0, v3.2).
+//   - 「+n」은 제목 `Text` **한 노드의 내용**이다(후보 1개면 빈 글자 — 자리 0, v3.2). 긴 제목이 잘릴 때를 위해 「+n」만 든 노드가
+//     하나 더 있지만(v1.6.0) **늘 붙어 있고 폭만** 0과 제 폭 사이를 오간다(`SnippetChipRowLayout`) — 노드를 넣고 빼지 않는다.
 //   - 눌림은 배경 색의 투명도, 무장은 **늘 붙어 있는** 점선 오버레이의 투명도만 바꾼다.
 //   표면(`SnippetChipFace`)에는 `if`·`ForEach`·`AnyView`가 없다 — `SnippetChipRenderTests`가 뷰 타입으로 고정한다.
 
@@ -109,18 +110,22 @@ enum SnippetChipTitle {
     /// (애플 문서 `Text` 「Localizing strings」 · `foregroundStyle(_:) -> Text`는 iOS 17+ — Context7 확인 2026-10-07).
     /// 제목 부분은 U7 전과 **같은 초기화**(`"[\(title)]"`)라 후보 1개 칩은 픽셀까지 그대로다(`SnippetChipRenderTests`).
     static func text(title: String, alternativeCount: Int, theme: ResolvedTheme) -> Text {
-        let badgeText = Text(badge(alternativeCount: alternativeCount))
-            .font(.system(size: 12, weight: .bold))
-            .monospacedDigit()
-            .foregroundStyle(theme.keyText.opacity(0.55))
-        return Text("[\(title)]\(badgeText)")
+        Text("[\(title)]\(badgeText(alternativeCount: alternativeCount, theme: theme))")
             .font(.system(size: 14, weight: .bold))
             .foregroundStyle(theme.keyText)
     }
 
+    /// 「 +n」만 — 제목 안에 이어 붙는 조각이자, 제목이 잘릴 때 그 뒤에 따로 서는 글자(`SnippetChipRowLayout`). 두 자리의 모양이 같다
+    static func badgeText(alternativeCount: Int, theme: ResolvedTheme) -> Text {
+        Text(badge(alternativeCount: alternativeCount))
+            .font(.system(size: 12, weight: .bold))
+            .monospacedDigit()
+            .foregroundStyle(theme.keyText.opacity(0.55))
+    }
+
     /// 본문 첫 줄(빈 줄 건너뜀) — 칩 미리보기·패널 행 둘째 줄
     static func previewLine(_ body: String) -> String {
-        body.split(separator: "\n", omittingEmptySubsequences: true).first.map(String.init) ?? ""
+        SnippetPreviewLine.firstLine(of: body)
     }
 }
 
@@ -153,12 +158,17 @@ struct SnippetChipFace: View {
     var isArmed = false
 
     var body: some View {
-        HStack(spacing: 6) {
+        // 자리가 모자라면 본문 → 제목 순으로 줄고 「+n」은 온전하다(v1.6.0). 자식은 늘 이 셋 — 폭만 바뀐다
+        SnippetChipRowLayout {
             // 제목은 "[고린도전서 12:3]" 꼴, 본문 글자색 굵게 — accent(파랑)는 배경과
             // 대비가 약해 안 보인다는 피드백 (2026-09-03). 「+n」은 이 한 노드 안에 이어 붙는다(U7)
             SnippetChipTitle.text(title: suggestion.title, alternativeCount: suggestion.alternativeCount, theme: theme)
                 .lineLimit(1)
-                .fixedSize()
+                .truncationMode(.tail)
+            // 제목이 잘릴 때만 폭이 생기는 「+n」 — 평소 폭 0이고 `clipped`라 아무것도 그리지 않는다
+            SnippetChipTitle.badgeText(alternativeCount: suggestion.alternativeCount, theme: theme)
+                .lineLimit(1)
+                .clipped()
             Text(SnippetChipTitle.previewLine(suggestion.body))
                 .font(.system(size: 14))
                 .foregroundStyle(theme.keyText)
@@ -170,10 +180,10 @@ struct SnippetChipFace: View {
         // 눌림 = 배경 60%(키캡 `keyBackground`와 같은 값)
         .background(theme.characterKey.opacity(isPressed ? 0.6 : 1), in: Capsule())
         // 무장 = 칩 바깥 5pt의 점선(R32 (가)). **항상 붙어 있고 투명도만** 바뀐다 — 넣고 빼면 진행 중인 터치가 끊긴다.
-        // 색은 테마 글자색 — 고정색을 쓰지 않는다(R32 (나), 「키 표면은 테마 색」). 툴바 높이 46 안에 든다(칩 ≈ 31 + 10)
+        // 칩 바깥이라 색은 배경 위 글자색이다(배경을 칠하면 테마 글자색 — R32 (나)). 툴바 높이 46 안에 든다(칩 ≈ 31 + 10)
         .overlay {
             Capsule()
-                .strokeBorder(theme.keyText.opacity(0.7), style: StrokeStyle(lineWidth: 2, dash: [5, 3]))
+                .strokeBorder(theme.backdropText.opacity(0.7), style: StrokeStyle(lineWidth: 2, dash: [5, 3]))
                 .padding(-5)
                 .opacity(isArmed ? 1 : 0)
                 .allowsHitTesting(false)

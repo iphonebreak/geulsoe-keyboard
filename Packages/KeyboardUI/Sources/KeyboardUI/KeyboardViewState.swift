@@ -16,6 +16,8 @@ public final class KeyboardViewState {
     public var isCapsLocked: Bool = false
     public var themeSpec: ThemeSpec
     public var appearance: Appearance
+    /// 설정 '키만 테마 색' — 배경을 칠하지 않고 키에만 테마 색을 쓴다(`backdrop`)
+    public var themeColorsKeysOnly: Bool
     public var keyboardHeight: CGFloat
     public var showsKeyPreview: Bool
     public var needsInputModeSwitchKey: Bool
@@ -92,6 +94,10 @@ public final class KeyboardViewState {
     public var bibleSearchQuery: String
     /// 패널에 그릴 결과 행들 (랭킹 순). 조립 지점이 본문을 읽어 미리보기까지 만들어 넣는다.
     public var bibleSearchRows: [BibleSearchRow]
+    /// 판 위 줄의 「처음 찾은 말 + 낱말들」 고르기(v1.6.0, PDR `bible-search-word-chips.md`). nil이면 칩 없음 — 판은 낱말 칩 전과 같다.
+    /// 판을 열 때 조립 지점이 주 스레드 밖에서 세어 **한 번에** 넣고(그동안 nil), 판을 닫으면 비운다. 고른 칩 번호도 이 값이 쥔다
+    /// (넣는 길이 칩마다 달라 조립 지점이 알아야 한다). 낱말·수는 사용자 입력에서 나온다 — 화면에만 쓴다.
+    public var bibleSearchWordChips: BibleSearchWordChoices?
 
     // MARK: - 채움글 후보 고르기 (U7 — 칩 길게 누르기)
 
@@ -107,6 +113,15 @@ public final class KeyboardViewState {
     /// 다른 패널과 동시에 켜지 않는다(조립 지점이 닫고 연다)
     public var emojiAlternatives: EmojiAlternativesPanel?
 
+    // MARK: - 채움글 찾기 (v1.6.0, PDR `snippet-search-tool.md`)
+
+    /// 자판 대신 채움글 찾기 판 — nil이면 닫힘. 판 종류·고른 칩·줄이 모두 이 값 안에 있다. 다른 패널과 동시에 켜지 않는다(조립 지점이 닫고 연다).
+    /// ★ 찾은 말은 사용자 입력에서 왔다 — 화면에만 쓰고 저장·기록하지 않는다
+    public var snippetSearchPanel: SnippetSearchPanel?
+    /// 도구 줄 채움글 찾기 자리의 개수(2026-12-21 사장님 결정) — **nil이면 개수 없음**(평소 아이콘). 지금 누르면 목록 판 '전체' 칩에 보일 수다.
+    /// 조립 지점이 예약된 찾기(`TailSearchScheduler`)의 결과를 넣는다. 뷰는 도구 줄에서만 그린다(추천단어 줄에는 없다 — 2026-12-17 결정)
+    public var snippetSearchCount: Int?
+
     // MARK: - 자판 위치 (v1.5.0 W·P)
 
     /// 키패드를 어디에 그릴지 — 조립 지점이 `KeypadPlacementRule`(화면 판정)과 기억한 위치로 정해 넣는다.
@@ -116,11 +131,21 @@ public final class KeyboardViewState {
     /// 높이(`keyboardHeight`)는 조립 지점이 **같은 값**으로 다시 건다 — 넓은 화면 작은 키패드면 216 × 폭 / 393(PDR 4-2·14절 R6).
     public var keypadPlacement: KeypadPlacement
 
+    // MARK: - 배경 모양 (v1.6.0 펼친 듀오, PDR `duo-unfolded.md`)
+
+    /// 펼친 듀오인가 — 조립 지점이 높이·안전 여백과 같은 판정으로 넣는다(바뀔 때만)
+    public var isUnfoldedPhone: Bool = false
+    /// 배경을 어떤 모양으로 칠하나 — 펼침·테마·모드·'키만 테마 색'에서 바로 낸다. 따로 담지 않아 하나만 바뀌어도 어긋나지 않는다
+    public var backdrop: KeyboardBackdrop {
+        .style(isUnfoldedPhone: isUnfoldedPhone, themeID: themeSpec.id, appearance: appearance, keysOnly: themeColorsKeysOnly)
+    }
+
     public init(
         layout: LayoutDefinition,
         isShifted: Bool = false,
         themeSpec: ThemeSpec,
         appearance: Appearance = .system,
+        themeColorsKeysOnly: Bool = false,
         keyboardHeight: CGFloat = 216,
         showsKeyPreview: Bool = true,
         needsInputModeSwitchKey: Bool = false,
@@ -152,6 +177,7 @@ public final class KeyboardViewState {
         self.isShifted = isShifted
         self.themeSpec = themeSpec
         self.appearance = appearance
+        self.themeColorsKeysOnly = themeColorsKeysOnly
         self.keyboardHeight = keyboardHeight
         self.showsKeyPreview = showsKeyPreview
         self.needsInputModeSwitchKey = needsInputModeSwitchKey

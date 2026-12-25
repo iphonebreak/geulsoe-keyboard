@@ -1,6 +1,10 @@
 import Foundation
 
-/// 성경 검색 캐스케이드를 **입력이 멈춘 뒤에만** 돌린다 — 120ms 취소-재예약 디바운스.
+/// 성경 검색 캐스케이드처럼 **꼬리로 찾는 일**을 **입력이 멈춘 뒤에만** 돌린다 — 120ms 취소-재예약 디바운스.
+///
+/// v1.6.0(2026-12-21)부터 제네릭이다 — 채움글 찾기 도구의 개수(`SnippetSearchToolBadge`)도 같은 방식으로 센다.
+/// 성경은 `BibleSearchScheduler`(= `TailSearchScheduler<String, BibleSearchResult>`)이고 동작은 한 줄도 바뀌지 않았다.
+/// 열쇠(`Key`)가 꼬리 글만이 아닐 수 있어(채움글은 꼬리 잘림 여부도 본다) 제네릭으로 받는다. 아래 설명의 「꼬리」는 이 열쇠다.
 ///
 /// 설계: `docs/v1.1.0/design-reviews/v1.1.0-plan-v5.md` 3-2절(디바운스는 계획이 「필수」로 정한 항목),
 /// 반론자2 F-1이 "구현에서 빠졌다"고 지적한 그 항목이다.
@@ -47,25 +51,27 @@ import Foundation
 /// 어긋나 ✕가 2자만 지워 「해」를 남기거나, 삽입의 꼬리 정합 검사가 조용히 거절한다.
 /// **틀린 값을 잠깐 보여 주는 것보다 잠깐 안 보여 주는 쪽이 낫다.**
 @MainActor
-public final class BibleSearchScheduler {
+public final class TailSearchScheduler<Key: Equatable & Sendable, Value: Sendable> {
 
     /// 기다리는 시간. **`KeyboardViewController.scheduleLiveSettingsReload`와 같은 120ms**다 —
     /// 이 저장소에 이미 있는 디바운스 관례를 그대로 쓴다(새 값을 만들 근거가 없다).
     /// 체감이 늦으면 줄여도 되는 값이고, 줄이면 손이 멈출 때마다 도는 빈도만 올라간다.
-    public static let defaultDelay: Duration = .milliseconds(120)
+    /// (제네릭 타입은 저장 static을 못 가져 계산 값이다 — 값은 그대로)
+    public static var defaultDelay: Duration { .milliseconds(120) }
 
     /// 지금 배지·추천단어 개수가 함께 읽는 **그 값**. 꼬리가 바뀌면 즉시 nil이 된다.
-    public private(set) var result: BibleSearchResult?
+    public private(set) var result: Value?
 
     /// `result`가 어느 꼬리의 것인가. 같은 꼬리로는 다시 예약하지 않는다(재진입 방지).
-    public private(set) var searchedTail: String?
+    public private(set) var searchedTail: Key?
 
-    private let cascade: BibleSearchCascade
+    /// 주 스레드 **밖**에서 도는 찾기 — 취소는 협조적이다(성경 캐스케이드는 훑기 사이마다 `Task.isCancelled`를 본다)
+    private let search: @Sendable (Key) -> Value?
     private let delay: Duration
     private let sleep: @Sendable (Duration) async -> Void
     /// 만료 시점에 **다시** 묻는다 — 그 사이 secure 전환·칩 등장·✕가 있었을 수 있고,
     /// 꼬리도 바뀌었을 수 있다. 조립 지점이 게이트와 꼬리를 함께 판정한다.
-    private let isStillValid: (String) -> Bool
+    private let isStillValid: (Key) -> Bool
     /// 결과가 실제로 바뀌었을 때만 부른다.
     private let onResultChanged: () -> Void
 
@@ -86,16 +92,16 @@ public final class BibleSearchScheduler {
     /// 취소는 **협조적**이라 즉시 멈추지 않는다. 그래서 `schedule`·`cancel`은 취소만 보내고
     /// 핸들은 남긴다 — 다음 스캔이 이 핸들을 **기다려** 시작하기 때문이다(`fire` 참조).
     /// 여기서 nil로 지우면 아직 도는 스캔과 새 스캔이 겹친다.
-    private var scanTask: Task<BibleSearchResult?, Never>?
+    private var scanTask: Task<Value?, Never>?
 
     public init(
-        cascade: BibleSearchCascade,
-        delay: Duration = BibleSearchScheduler.defaultDelay,
+        delay: Duration = .milliseconds(120),
         sleep: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) },
-        isStillValid: @escaping (String) -> Bool,
+        search: @escaping @Sendable (Key) -> Value?,
+        isStillValid: @escaping (Key) -> Bool,
         onResultChanged: @escaping () -> Void
     ) {
-        self.cascade = cascade
+        self.search = search
         self.delay = delay
         self.sleep = sleep
         self.isStillValid = isStillValid
@@ -108,7 +114,7 @@ public final class BibleSearchScheduler {
     }
 
     /// 이 꼬리로 검색을 예약한다. 키 입력마다 불린다 — **여기서는 절대 스캔하지 않는다.**
-    public func schedule(tail: String) {
+    public func schedule(tail: Key) {
         // 이미 이 꼬리로 낸 결과가 있다 — 다시 돌 이유가 없다.
         // (`onResultChanged` → 툴바 갱신 → 여기로 되돌아오는 재진입을 끊는 자리이기도 하다.)
         guard searchedTail != tail else { return }
@@ -166,7 +172,7 @@ public final class BibleSearchScheduler {
     /// - **기다린다** — 새 스캔은 `await previous?.value` 뒤에야 본문을 훑는다(겹침을 없앤다)
     ///
     /// 기다리는 것은 **주 스레드가 아니라 detached 스캔 쪽**이다. 주 스레드는 계속 논다.
-    func fire(tail: String) async {
+    func fire(tail: Key) async {
         // 그새 꼬리가 바뀌었거나 게이트가 닫혔으면 버린다 — 옛 결과를 반영하지 않는다
         guard isStillValid(tail) else { return }
 
@@ -175,11 +181,11 @@ public final class BibleSearchScheduler {
         previous?.cancel()
 
         // ② 새 스캔은 앞 스캔이 **끝난 뒤에만** 본문을 훑는다 — 여기가 직렬화 지점이다
-        let cascade = self.cascade   // Sendable — 주 스레드 밖으로 넘긴다
-        let scan = Task.detached(priority: .userInitiated) { () -> BibleSearchResult? in
+        let search = self.search   // Sendable — 주 스레드 밖으로 넘긴다
+        let scan = Task.detached(priority: .userInitiated) { () -> Value? in
             _ = await previous?.value
             guard !Task.isCancelled else { return nil }
-            return cascade.search(tail: tail)
+            return search(tail)
         }
         scanTask = scan
 
@@ -195,5 +201,22 @@ public final class BibleSearchScheduler {
         result = found
         searchedTail = tail
         onResultChanged()
+    }
+}
+
+/// 성경 검색 디바운스 — 꼬리 글이 열쇠, 캐스케이드 결과가 값이다(v1.1.0부터 쓰던 이름 그대로)
+public typealias BibleSearchScheduler = TailSearchScheduler<String, BibleSearchResult>
+
+public extension TailSearchScheduler where Key == String, Value == BibleSearchResult {
+
+    convenience init(
+        cascade: BibleSearchCascade,
+        delay: Duration = .milliseconds(120),
+        sleep: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) },
+        isStillValid: @escaping (String) -> Bool,
+        onResultChanged: @escaping () -> Void
+    ) {
+        self.init(delay: delay, sleep: sleep, search: { cascade.search(tail: $0) },
+                  isStillValid: isStillValid, onResultChanged: onResultChanged)
     }
 }

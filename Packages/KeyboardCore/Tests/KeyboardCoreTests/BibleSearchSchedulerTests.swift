@@ -20,6 +20,13 @@ private final class CountingSearcher: BibleVerseSearching, @unchecked Sendable {
         return Array((answers[query] ?? []).prefix(limit))
     }
 
+    /// 붙인 말은 똑같은 말과 같은 답 — 똑같은 말 ⊂ 붙인 말(프로토콜 끝 주석의 본문 성질)
+    func searchJoiningTypedSpaces(_ query: String, limit: Int) -> [BibleVerseMatch] {
+        searchCount += 1
+        queries.append(query)
+        return Array((answers[query] ?? []).prefix(limit))
+    }
+
     func searchIgnoringSpaces(_ query: String, limit: Int) -> [BibleVerseMatch] {
         searchCount += 1
         queries.append(query)
@@ -67,6 +74,9 @@ private final class BlockingSearcher: BibleVerseSearching, @unchecked Sendable {
         return [genesisOneOne]
     }
 
+    /// 멈춰 서는 것은 첫 훑기(마지막 낱말의 똑같은 말) 하나로 충분하다 — 붙인 말은 곧바로 같은 답
+    func searchJoiningTypedSpaces(_ query: String, limit: Int) -> [BibleVerseMatch] { [genesisOneOne] }
+
     func searchIgnoringSpaces(_ query: String, limit: Int) -> [BibleVerseMatch] { [] }
 }
 
@@ -90,6 +100,8 @@ private final class CooperativeSearcher: BibleVerseSearching, @unchecked Sendabl
         lock.lock(); _sawCancellation = true; lock.unlock()
         return []
     }
+
+    func searchJoiningTypedSpaces(_ query: String, limit: Int) -> [BibleVerseMatch] { [] }
 
     func searchIgnoringSpaces(_ query: String, limit: Int) -> [BibleVerseMatch] { [] }
 }

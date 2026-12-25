@@ -26,6 +26,11 @@ public final class InputController {
     /// 여기서 정한다(`LayoutDefinition.layout(... letterMode:)`). 기호·키패드·숫자 패드에 있을 때만 뜻이 있다
     public private(set) var letterMode: InputMode = .hangul
 
+    /// 지금 문자 자판의 언어 — 기호·키패드·숫자 패드에서는 나갈 때 돌아갈 언어
+    public var letterLanguage: LetterLanguage {
+        (mode.isLetter ? mode : letterMode) == .english ? .english : .hangul
+    }
+
     /// 문서 쓰기는 전부 이 계수기를 지난다 — `documentRevision`(D17)
     private let revisionCounter: RevisionCountingOutput
     private var output: TextOutput { revisionCounter }
@@ -114,6 +119,11 @@ public final class InputController {
     public var autoCapitalization: AutoCapitalization = .none {
         didSet { if autoCapitalization != oldValue { updateAutoCapitalization() } }
     }
+    /// 자동 대문자를 멈춰 둔다 — 새 칸의 정보를 기다리는 동안(`FieldTraitsTracker.isWaiting`)에는 새로 켜지도, 켜 둔 것을 끄지도 않는다.
+    /// 그 사이 커서 앞 글이 비어 오는데 규칙은 아직 앞 칸의 것이라, 판정하면 대문자 자판이 스친다. 풀면 바로 다시 판정한다
+    public var holdsAutoCapitalization = false {
+        didSet { if oldValue, !holdsAutoCapitalization { updateAutoCapitalization() } }
+    }
     /// 지금의 `.once`가 자동 규칙이 켠 것인가. 사용자가 켠 시프트는 규칙이 끄지 않고,
     /// 자동으로 켠 것은 시프트 한 번 탭으로 꺼진다(캡스락으로 가지 않는다) — Apple과 동일.
     private var isAutoShifted = false
@@ -189,6 +199,14 @@ public final class InputController {
     /// 둘 다 앞 글자를 모르는 경우라 칩을 띄우지 않는 쪽이다. 「꼬리가 비면 잘림 아님」으로 줄이지 않는다.
     public var textTailIsTruncated: Bool { committedTailIsTruncated }
 
+    /// 지금 조합을 확정했다면 될 꼬리와 그 잘림 표시 — `commitComposition()` 뒤의 `textTail`·`textTailIsTruncated`와 같다.
+    /// 상태는 바꾸지 않는다(읽기만). 48자 상한 근처에서는 확정이 앞을 버리므로 `textTail`과 다를 수 있다 —
+    /// 확정한 뒤 꼬리로 찾는 쪽(채움글 찾기 도구 누름)과 같은 수를 미리 세려면 이 값을 쓴다.
+    public var tailAfterCommit: (text: String, isTruncated: Bool) {
+        let next = Self.appending(automaton.composingText + hangulSource.pendingText, to: committedTail, limit: committedTailLimit)
+        return (next.tail, committedTailIsTruncated || next.droppedFront)
+    }
+
     /// 입력 중인 단어 — 꼬리 끝의 한글 음절 연속 run (조합 중 음절 포함).
     /// 추천단어 매칭의 입력이 된다. 천지인 pending 점(ㆍ)은 음절이 아니라 run을 끊는다.
     public var currentWord: String {
@@ -240,14 +258,15 @@ public final class InputController {
         updateAutoCapitalization()
     }
 
-    /// 입력란이 ASCII(이메일·URL 등)를 요구하면 영어로 시작한다. 숫자 패드 중에는 복귀 목적지만
-    /// 바꾼다. 사용자는 이후 한영 키로 자유롭게 바꿀 수 있다.
-    public func setStartsInEnglish(_ english: Bool) {
+    /// 문자 자판의 언어를 정한다 — 입력란이 영어를 요구하거나 기억한 언어로 되돌릴 때(판정은 `StartLanguageRule`).
+    /// 숫자 패드·기호·키패드에서는 화면을 그대로 두고 나갈 때 돌아갈 언어만 바꾼다. 같은 언어면 조합을 끊지 않는다.
+    /// 사용자는 이후 한영 키로 자유롭게 바꿀 수 있다.
+    public func setLetterLanguage(_ language: LetterLanguage) {
         multiTapState = nil   // 입력란 특성이 바뀌었다 — 다른 입력란이다
-        let target: InputMode = english ? .english : .hangul
-        if mode.isNumberPad {
+        let target: InputMode = language == .english ? .english : .hangul
+        if !mode.isLetter {
             letterMode = target
-        } else if mode.isLetter, mode != target {
+        } else if mode != target {
             commitComposition()
             mode = target
             shift = .off
@@ -992,11 +1011,34 @@ public final class InputController {
         output.deleteBackward(suggestion.triggerLength)
         // 머리말 + 본문. 머리말은 **사용자가 친 단축어 원문 그대로**다 — `창세기 1장 1절`을
         // 쳤으면 `[창세기 1장 1절] `이고 정규 표기로 바꾸지 않는다(2026-09-14,
-        // PDR snippet-prefix-verbatim). 칩 제목만 정규 표기를 쓴다.
+        // PDR snippet-prefix-verbatim). 띄어 친 「삿 11 4」만 `[삿 11:4] `다(v1.6.0). 칩 제목만 정규 표기를 쓴다.
         let inserted = suggestion.insertedText
         output.insertText(inserted)
 
         committedTail.removeLast(min(suggestion.triggerLength, committedTail.count))
+        settleAfterSnippetInsertion(inserted)
+        return true
+    }
+
+    /// 훑어보기에서 고른 채움글(v1.6.0, PDR `snippet-search-tool.md` 5-2절) — **지우는 글 없이** 커서 자리에 넣는다.
+    ///
+    /// `insertSnippet`의 두 거절을 일부러 걸지 않는다: 방금 채움글을 넣은 뒤에도 이어 넣을 수 있고(지우는 글이 없어 본문을 깎지 못한다),
+    /// 선택 영역이 있으면 호스트가 그 글을 바꾼다(붙여넣기와 같다 — 지우기 횟수가 어긋날 일이 없다). 같은 줄을 빨리 두 번
+    /// 누르는 것은 판이 막는다(`SnippetSearchGate.rowTap` — 첫 누름이 판을 닫는다). 넣은 뒤 처리는 `insertSnippet`과 같은 함수다.
+    /// - Returns: 본문이 비어 있지 않아 넣었으면 true.
+    @discardableResult
+    public func insertBrowsedSnippet(_ body: String) -> Bool {
+        guard !body.isEmpty else { return false }
+        lastSpaceTimestamp = nil
+        commitComposition()
+        output.insertText(body)
+        settleAfterSnippetInsertion(body)
+        return true
+    }
+
+    /// 채움글 본문을 넣은 **뒤** — 꼬리를 다시 세우고, 학습을 막고, 보류를 적는다. 두 넣기(`insertSnippet`·`insertBrowsedSnippet`)가 함께 쓴다.
+    /// 지운 단축어는 부르는 쪽이 꼬리에서 이미 뺐다
+    private func settleAfterSnippetInsertion(_ inserted: String) {
         // 본문 마지막 줄만 꼬리에 남긴다 — 단축어는 줄을 넘지 않는다는 규칙과 일치.
         // 본문에 줄바꿈이 있으면 문서의 마지막 줄은 본문 뒤쪽뿐이므로 **앞에 남아 있던 꼬리는
         // 버린다** — 남겨 두면 꼬리가 문서와 어긋나 다음 매칭이 엉뚱한 길이를 지운다
@@ -1019,7 +1061,6 @@ public final class InputController {
         // K1 — 이 삽입 뒤 문서가 바뀌기 전까지 다음 채움글을 보류한다(방금 넣은 글 끝에서 다시 맞은 구간)
         revisionAfterSnippetInsertion = documentRevision
         updateAutoCapitalization()
-        return true
     }
 
     // MARK: - 추천단어
@@ -1027,16 +1068,24 @@ public final class InputController {
     /// 입력 중인 단어를 후보로 바꾼다 — 채움글과 같은 delete/insert 메커니즘.
     /// 후행 공백은 넣지 않는다 (교착어 — 조사·어미를 이어 치는 흐름, PDR word-suggestions).
     /// 선택 영역이 있으면 아무 것도 하지 않는다(K4 — 채움글과 같은 이유).
+    ///
+    /// **지금 낱말(`currentWord`)이 표시 당시의 낱말(`typedRun`)과 같을 때만** 바꾼다(v1.6.0, 사장님 결정 2026-12-18) — 칩과 글자 키를
+    /// 함께 눌러 글자·스페이스·지우기가 먼저 들어가면 낱말이 바뀌어 거절한다(예전에는 꼬리 끝 한글 낱말이 있기만 하면 바꿔 친 글자가
+    /// 추천단어에 묻혔다). 영어 `completeLatinWord`·이모지 `replaceCurrentWord`와 같은 정합 검사다. 거절은 **조합을 확정하기 전에**
+    /// 하므로 문서도 조합 상태도 건드리지 않는다. 빈 낱말은 여기서 거르지 않고 옛 길(확정 뒤 빈 낱말 거절)을 그대로 탄다 — 칩은
+    /// 낱말이 있을 때만 뜨므로 그 길은 시험 생성기만 밟고, 세 자판 고정 기대값(`ThreeLayoutControllerGoldenTests`)이 그 길을 고정한다
     /// - Returns: 실제로 바꿨으면 true.
     @discardableResult
-    public func completeWord(_ word: String) -> Bool {
-        guard ReplacementGate.allowsReplacement(hasSelectedText: output.hasSelectedText) else { return false }
+    public func completeWord(_ word: String, expectingRun typedRun: String) -> Bool {
+        guard currentWord == typedRun,
+              ReplacementGate.allowsReplacement(hasSelectedText: output.hasSelectedText)
+        else { return false }
         lastSpaceTimestamp = nil
         commitComposition()  // 조합 확정 + 소스 리셋 — 문서 텍스트는 안 변한다
         let current = Self.trailingHangulRun(of: committedTail)
         guard !current.isEmpty, !word.isEmpty else { return false }
-        output.deleteBackward(current.count)
-        output.insertText(word)
+        // 겹치는 앞부분은 실제 출력이 남긴다(v1.6.0 `ReplacementTrim`) — 여기 상태 계산은 통째로 바꾼 것과 같다
+        output.replaceBackward(current, with: word)
         committedTail.removeLast(min(current.count, committedTail.count))
         appendToTail(word)
         onWordCommitted?(word)
@@ -1059,8 +1108,7 @@ public final class InputController {
         else { return false }
         lastSpaceTimestamp = nil
         commitComposition()   // 연타 상태를 끊는다 — 조합은 없다(위 가드)
-        output.deleteBackward(typedRun.count)
-        output.insertText(word)
+        output.replaceBackward(typedRun, with: word)   // 겹치는 앞부분은 실제 출력이 남긴다(v1.6.0)
         committedTail.removeLast(typedRun.count)
         appendToTail(word)
         suppressesNextWordCommit = true
@@ -1100,6 +1148,44 @@ public final class InputController {
         return true
     }
 
+    // MARK: - 칩 확인 (v1.6.0, PDR `stale-field-guard.md` 4-2절)
+
+    /// 지금 이 치환을 부르면 **문서에서 실제로 지울 글** — 커서로 확인할지 정하는 입력이다(`CursorCheckCoordinator.begin`).
+    /// 거절될 치환이거나(위 네 함수와 같은 가드) 지울 글이 없으면 nil. 추천단어·영어 추천은 겹치는 앞부분을 뺀 뒤의 글이다
+    /// (`ReplacementTrim` — 보통 빈 글이라 확인하지 않는다). 상태를 바꾸지 않는다. 글은 메모리에서 견주는 데만 쓴다(보안 규칙)
+    public func plannedDeletion(for request: ReplacementRequest) -> String? {
+        let deletion: String
+        switch request {
+        case .snippet(let suggestion):
+            guard !suggestion.trigger.isEmpty, textTail.hasSuffix(suggestion.trigger),
+                  ReplacementGate.allowsSnippetInsertion(isHeldAfterInsertion: holdsSnippetsAfterInsertion,
+                                                         hasSelectedText: output.hasSelectedText)
+            else { return nil }
+            deletion = suggestion.trigger
+        case .word(let word, let typedRun):
+            guard currentWord == typedRun,
+                  ReplacementGate.allowsReplacement(hasSelectedText: output.hasSelectedText)
+            else { return nil }
+            // `completeWord`가 조합을 확정한 뒤 볼 꼬리와 같다(`appendToTail`의 48자 상한까지)
+            let current = Self.trailingHangulRun(of: tailAfterCommit.text)
+            guard !current.isEmpty, !word.isEmpty else { return nil }
+            deletion = ReplacementTrim.plan(deleting: current, inserting: word).deletedSuffix
+        case .latinWord(let word, let typedRun):
+            guard !word.isEmpty, !typedRun.isEmpty, !isComposing, currentLatinWord == typedRun,
+                  committedTail.hasSuffix(typedRun),
+                  ReplacementGate.allowsReplacement(hasSelectedText: output.hasSelectedText)
+            else { return nil }
+            deletion = ReplacementTrim.plan(deleting: typedRun, inserting: word).deletedSuffix
+        case .emoji(let sourceWord, let text):
+            guard !sourceWord.isEmpty, !text.isEmpty, currentWord == sourceWord,
+                  revisionAfterEmojiChip != documentRevision,
+                  ReplacementGate.allowsReplacement(hasSelectedText: output.hasSelectedText)
+            else { return nil }
+            deletion = sourceWord
+        }
+        return deletion.isEmpty ? nil : deletion
+    }
+
     /// 외부에서 온 텍스트(인증번호 붙여넣기 등)를 그대로 삽입한다.
     /// 조합은 확정되고, 삽입분은 학습 대상이 아니다.
     public func insertProvidedText(_ text: String) {
@@ -1121,7 +1207,7 @@ public final class InputController {
     /// 캡스락은 건드리지 않는다. 한글 모드는 대상이 아니다 (한글 시프트 = 쌍자음).
     private func updateAutoCapitalization() {
         if shift != .once { isAutoShifted = false }
-        guard mode == .english, shift != .capsLock else { return }
+        guard !holdsAutoCapitalization, mode == .english, shift != .capsLock else { return }
         // B2-A — ⏎⌫로 되살린 줄 앞부분이 있으면 꼬리 앞에 이어 붙여 판정한다. 판정에 앞부분을 쓰는 곳은 여기 하나다(C7)
         let context = capitalizationPrefix.map { $0 + committedTail } ?? committedTail
         let wantsCapital = Self.wantsCapital(after: context, rule: autoCapitalization)
@@ -1206,12 +1292,20 @@ public final class InputController {
 
     private func appendToTail(_ text: String) {
         guard !text.isEmpty else { return }
-        committedTail += text
-        if committedTail.count > committedTailLimit {
-            committedTail.removeFirst(committedTail.count - committedTailLimit)
+        let next = Self.appending(text, to: committedTail, limit: committedTailLimit)
+        committedTail = next.tail
+        if next.droppedFront {
             committedTailIsTruncated = true   // 앞을 버렸다 — 이제 꼬리 맨 앞은 줄 중간이다
             capitalizationPrefix = nil        // B2-A — 버린 글자 때문에 되살린 앞부분과 이어지지 않는다
         }
+    }
+
+    /// 꼬리 뒤에 글을 붙이고 상한을 넘은 앞을 버린다 — `appendToTail`(실제 확정)과 `tailAfterCommit`(미리 보기)이
+    /// **같은 이 함수**로 꼬리를 만든다. 둘을 따로 만들면 48자 경계에서 갈린다(채움글 찾기 개수 검증, 2026-12-21).
+    static func appending(_ text: String, to tail: String, limit: Int) -> (tail: String, droppedFront: Bool) {
+        let joined = tail + text
+        guard joined.count > limit else { return (joined, false) }
+        return (String(joined.suffix(limit)), true)
     }
 }
 
@@ -1234,6 +1328,14 @@ private final class RevisionCountingOutput: TextOutput {
     func deleteBackward(_ count: Int) {
         if count > 0 { revision += 1 }
         base.deleteBackward(count)
+    }
+
+    /// 세는 법은 「지우기 한 번 + 넣기 한 번」 그대로다 — 실제 출력이 겹치는 앞부분을 남겨도 문서는 바뀌었고, 세는 값이 같아야
+    /// 이모지 칩 숨김(D17)·채움글 보류(K1)가 전과 같다
+    func replaceBackward(_ deleted: String, with inserted: String) {
+        if !deleted.isEmpty { revision += 1 }
+        if !inserted.isEmpty { revision += 1 }
+        base.replaceBackward(deleted, with: inserted)
     }
 
     var hasSelectedText: Bool { base.hasSelectedText }

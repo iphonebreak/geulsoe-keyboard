@@ -49,10 +49,22 @@ public struct KeypadPlacement: Equatable, Sendable {
     public var isCompact: Bool { keypadWidth != nil }
 
     /// 툴바 「한 손 키보드」 도구를 누르면 갈 위치 — 아이콘·VoiceOver 힌트가 그린다(16절).
-    /// 넓은 화면은 왼쪽 → 오른쪽 → 가운데 → 왼쪽, 아이폰 세로는 왼쪽 ↔ 오른쪽(끔·저장된 가운데는 왼쪽).
+    /// 넓은 화면은 왼쪽 → 오른쪽 → 가운데 → 끔 → 왼쪽, 아이폰 세로는 왼쪽 → 오른쪽 → 끔 → 왼쪽(저장된 가운데는 왼쪽 — 2026-12-22 개정).
+    /// 끔이어도 `kind`는 화면 판정 그대로라 도구는 툴바에 남고, 다시 누르면 왼쪽이다.
     /// 실제로 옮기는 `KeypadPositionModel.advance(kind:)`와 같은 식(`cycled(includesMiddle: kind.offersMiddle)`)이다.
     public var toolDestination: KeypadPosition {
         position.cycled(includesMiddle: kind.offersMiddle)
+    }
+}
+
+/// 자판 배치를 정하는 화면 — 화면 짧은 변(창이 붙기 전이면 nil)과 키보드 뷰 폭
+public struct KeypadScreen: Equatable, Sendable {
+    public let shortSide: Double?
+    public let viewWidth: Double
+
+    public init(shortSide: Double?, viewWidth: Double) {
+        self.shortSide = shortSide
+        self.viewWidth = viewWidth
     }
 }
 
@@ -82,8 +94,13 @@ public enum KeypadPlacementRule {
     public static let phonePortraitTolerance: Double = 1
     /// 빈자리 최소 폭 — 44pt가 늘 남도록 키패드 폭을 줄인다(옛 빈자리 버튼 터치 영역. 버튼은 없앴지만 폭을 바꾸지 않으려고 둔다 — PDR 15절)
     public static let minimumEmptyWidth: Double = 44
-    /// 넓은 화면 작은 키패드가 보통 폭(393)일 때의 자판 기준 높이 — 아이폰 216 규칙(VC `phoneBaseHeight`와 같은 수)
-    public static let wideScreenReferenceHeight: Double = 216
+    /// 아이폰 자판 기준 높이(배율 100%, 숫자 줄·툴바 뺀 값)
+    public static let phoneBaseHeight: Double = 216
+    /// 펼친 듀오의 꽉 찬 자판 기준 높이(v1.6.0, 사장님 결정 2026-12-17 「100% 하면 애플 키보드와 비슷하게」) — 애플 한국어 키보드의
+    /// 키 영역과 같다. 안쪽 화면은 높이가 669pt뿐이라 216이면 키보드가 화면의 43%를 차지했다
+    public static let unfoldedPhoneBaseHeight: Double = 194
+    /// 넓은 화면 작은 키패드가 보통 폭(393)일 때의 자판 기준 높이 — 아이폰 216 규칙
+    public static let wideScreenReferenceHeight: Double = phoneBaseHeight
 
     private static let full = KeypadPlacement(position: .full, kind: .full, keypadWidth: nil)
 
@@ -112,6 +129,66 @@ public enum KeypadPlacementRule {
         case (.wideScreen, .standard): wideScreenKeypadWidth
         case (.wideScreen, .wide): 560
         }
+    }
+
+    /// 펼친 듀오인가 — 아이패드가 아닌데 화면 짧은 변이 600pt 이상이면 참(접은 듀오·일반 아이폰은 그 아래다).
+    /// 자판 높이(`phoneBaseHeight(isUnfolded:)`)·SwiftUI 호스트의 안전 여백 무시·배경 모양이 이 값 하나를 본다.
+    ///
+    /// **키보드 폭은 보지 않는다.** 펼친 채 떠도 시스템은 접은 화면의 값을 먼저 준다(시뮬레이터 실측 2026-12-18 — 화면 466x678·폭 466 →
+    /// 화면 951x669·폭 466 → 폭 801). 그대로 믿으면 뜰 때마다 높이가 244 → 266 → 244로 흔들린다. 화면 크기는 `viewWillAppear`부터 맞으므로
+    /// 그 전에는 마지막에 안 값을 쓰고, 그보다도 늦게 맞는 폭은 아예 뺀다. 폭이 필요한 한 손 키보드 배치는 `placementScreen`이 메운다.
+    ///
+    /// 화면을 믿을 수 없으면 `lastKnown`이 그대로 나온다 — 조립 지점이 결과를 바로 기억해도 기억이 틀어지지 않는다.
+    /// - Parameters:
+    ///   - isPhone: 아이폰 기기인가(`isPhoneHardware`)
+    ///   - screenShortSide: 화면 짧은 변. 창이 붙기 전이면 nil
+    ///   - hasBegunAppearing: 이번 등장에서 `viewWillAppear`가 왔는가
+    ///   - lastKnown: 마지막에 화면을 믿을 수 있었을 때의 판정
+    public static func isUnfoldedPhone(isPhone: Bool, screenShortSide: Double?, hasBegunAppearing: Bool, lastKnown: Bool) -> Bool {
+        guard isPhone else { return false }
+        guard hasBegunAppearing, let screenShortSide else { return lastKnown }
+        return screenShortSide >= wideScreenMinimumWidth
+    }
+
+    /// 배치(`placement`)를 정할 때 볼 화면 — 펼친 듀오인데 폭이 아직 좁으면 **마지막으로 본 펼친 화면**, 그 밖에는 언제나 지금 값 그대로.
+    ///
+    /// 펼친 채 떠도 화면과 폭이 접은 값으로 먼저 와서(위 `isUnfoldedPhone`의 실측 차례) 한 손 키보드 배치와 추천단어 개수가
+    /// 아이폰 세로 → 꽉 채움 → 넓은 화면으로 바뀌었다 돌아왔다. 기억이 없으면(프로세스 첫 등장) 지금 값을 쓴다 — 폭이 오면 한 번 바로잡힌다.
+    public static func placementScreen(current: KeypadScreen, isUnfolded: Bool, lastUnfolded: KeypadScreen?) -> KeypadScreen {
+        guard isUnfolded, current.viewWidth < wideScreenMinimumWidth, let lastUnfolded else { return current }
+        return lastUnfolded
+    }
+
+    /// 화면에 **그릴** 배치 — 펼친 듀오면 키패드 폭만 지금 뷰에 맞춰 자른다(빈자리 44pt를 남긴다). 위치와 갈래는 그대로다.
+    ///
+    /// 위 `placementScreen`이 기억한 폭으로 배치를 정하는 동안 실제 뷰가 더 좁으면 '넓게'(560pt)의 양 끝 키가 화면 밖으로 나간다.
+    /// 등장할 때 잠깐일 수도 있고, 펼친 세로 화면처럼 폭을 아직 못 잰 곳에서는 계속될 수도 있다.
+    /// 높이(`compactBaseHeight`)는 자르기 전 배치로 낸다 — 폭이 늦게 와도 높이와 추천단어 개수가 흔들리지 않는다.
+    /// - Parameter viewWidth: 지금 키보드 뷰 폭. 레이아웃 전이라 0이면 자르지 않는다
+    public static func drawnPlacement(_ placement: KeypadPlacement, isUnfolded: Bool, viewWidth: Double) -> KeypadPlacement {
+        guard isUnfolded, viewWidth > 0, let width = placement.keypadWidth else { return placement }
+        return KeypadPlacement(position: placement.position, kind: placement.kind,
+                               keypadWidth: min(width, max(viewWidth - minimumEmptyWidth, 0)))
+    }
+
+    /// 다음 등장에 쓸 '마지막으로 본 펼친 화면' — 펼쳤고 화면과 폭이 **둘 다** 펼친 값일 때만 새로 적는다. 나머지는 `last` 그대로
+    public static func rememberedUnfoldedScreen(current: KeypadScreen, isUnfolded: Bool, last: KeypadScreen?) -> KeypadScreen? {
+        guard isUnfolded, let shortSide = current.shortSide,
+              shortSide >= wideScreenMinimumWidth, current.viewWidth >= wideScreenMinimumWidth else { return last }
+        return current
+    }
+
+    /// 아이폰 **기기**인가 — 값은 조립 지점이 읽어 넘긴다.
+    ///
+    /// 아이패드에서 아이폰 전용 앱을 쓰면 idiom이 아이폰으로 나올 수 있어 기기 이름(`UIDevice.model`)으로 한 번 더 거른다. 애플 문서는
+    /// 이름이 'iPhone'이나 'iPad'라고만 하고 그 경우의 값은 적지 않았다 — 실기 확인 전이다. 틀려도 아이폰을 잘못 거르지는 않는다.
+    public static func isPhoneHardware(isPhoneIdiom: Bool, deviceModel: String) -> Bool {
+        isPhoneIdiom && !deviceModel.hasPrefix("iPad")
+    }
+
+    /// 아이폰의 꽉 찬 자판 기준 높이 — 펼친 듀오만 194, 나머지는 216
+    public static func phoneBaseHeight(isUnfolded: Bool) -> Double {
+        isUnfolded ? unfoldedPhoneBaseHeight : phoneBaseHeight
     }
 
     /// 작은 키패드일 때 자판 기준 높이(14절 R6) — **넓은 화면만** 216 × 폭 / 393, 꽉 채운 높이(`fullHeight`)를 넘지 않는다.

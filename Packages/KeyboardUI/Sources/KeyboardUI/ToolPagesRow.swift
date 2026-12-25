@@ -5,11 +5,35 @@ import TadakDomain
 ///
 /// 색은 검정이 아니라 **테마 글자 색**이다 — 어두운 테마 배경은 순수 검정(`#000000`)까지 있어 검은 그림자는 안 보인다.
 /// 밝은 테마에서는 어두운 그림자, 어두운 테마에서는 옅은 밝은 그늘로 보인다.
+///
+/// 모양은 배경이 정한다. 네모 배경은 위아래가 꽉 찬 띠이고, 칠하지 않거나 둥근 배경은 **위아래와 안쪽이 서서히 사라지는 반달**이다 —
+/// 기댈 네모가 없으면 띠가 판 위에 뜬 덩어리로 보인다(듀오 확인 2026-12-18, 시안 `docs/v1.6.0/design/keys-only-theme/review.md`).
 enum ToolPageEdgeShadow {
-    /// 그림자 폭(pt) — 끝 도구 아이콘 가장자리에 살짝 걸리는 정도
-    static let width: CGFloat = 22
     /// 가장자리 끝의 진하기(글자 색 기준) — 안쪽으로 갈수록 0
     static let edgeOpacity: Double = 0.22
+
+    /// 그리는 폭(pt) — 띠는 끝 도구 아이콘 가장자리에 살짝 걸리는 정도. 반달은 중심이 바깥쪽 변이라 **절반(14pt)만** 보인다
+    static func width(on backdrop: KeyboardBackdrop) -> CGFloat { backdrop == .square ? 22 : 28 }
+
+    /// 네모 하나에 칠할 그라데이션 — 배경 모양이 바뀌어도 뷰는 그대로이고 칠만 바뀐다
+    static func fill(_ color: Color, outer edge: HorizontalEdge, on backdrop: KeyboardBackdrop) -> AnyShapeStyle {
+        let outer: UnitPoint = edge == .leading ? .leading : .trailing
+        guard backdrop != .square else {
+            return AnyShapeStyle(LinearGradient(colors: [color.opacity(edgeOpacity), color.opacity(0)],
+                                                startPoint: outer, endPoint: edge == .leading ? .trailing : .leading))
+        }
+        // 끝 0.5 = 틀의 절반이 반지름 — 위아래 끝이 정확히 0이라 모서리를 깎을 것이 없다
+        return AnyShapeStyle(EllipticalGradient(stops: fadeStops(color), center: outer, startRadiusFraction: 0, endRadiusFraction: 0.5))
+    }
+
+    /// 가운데에서 끝까지 옅어지는 자리 아홉. 두 색만 이으면 끝에 테가 남아 양 끝이 완만한 곡선으로 잇는다
+    private static func fadeStops(_ color: Color) -> [Gradient.Stop] {
+        let steps = 8
+        return (0...steps).map { step in
+            let t = Double(step) / Double(steps)
+            return Gradient.Stop(color: color.opacity(edgeOpacity * (1 - t) * (1 - t) * (1 + 2 * t)), location: CGFloat(t))
+        }
+    }
 }
 
 /// 툴바 페이지 넘김 판정 — 그리는 쪽(`ToolPagesRow`)과 떼어 시험한다(`ToolPageSwipeTests`).
@@ -74,6 +98,8 @@ struct ToolPagesRow<Content: View>: View {
     /// 페이지 안쪽 좌우 여백 — 조립 지점이 이 행을 툴바 여백까지 넓혀 놓고(`padding(-여백)`) 같은 값을 넘긴다.
     /// 도구 배치는 한 페이지 줄과 같고, 그림자와 넘김 잘림은 화면 끝에서 일어난다.
     var pageInset: CGFloat = 0
+    /// 배경 모양 — 그림자의 모양을 정한다(`ToolPageEdgeShadow`)
+    var backdrop: KeyboardBackdrop = .square
     @ViewBuilder let content: ([ToolbarTool?]) -> Content
 
     /// 미는 중인 가로 거리 — 손을 떼거나 터치가 취소되면 저절로 0으로 돌아간다
@@ -146,11 +172,10 @@ struct ToolPagesRow<Content: View>: View {
     /// VoiceOver에는 보이는 쪽 그림자가 페이지를 넘기는 조절 요소다(안 보이는 쪽은 숨김).
     private func edgeShadow(_ edge: HorizontalEdge) -> some View {
         let visible = ToolPageSwipe.showsShadow(edge, page: shown, pageCount: pages.count)
-        let outer: UnitPoint = edge == .leading ? .leading : .trailing
-        let inner: UnitPoint = edge == .leading ? .trailing : .leading
-        return LinearGradient(colors: [shadowColor.opacity(ToolPageEdgeShadow.edgeOpacity), shadowColor.opacity(0)],
-                              startPoint: outer, endPoint: inner)
-            .frame(width: ToolPageEdgeShadow.width)
+        // 배경 모양으로 뷰를 가르지 않는다 — 미는 중에 설정이 바뀌거나 화면을 접고 펴도 구조가 그대로여야 손가락이 안 떨어진다
+        return Rectangle()
+            .fill(ToolPageEdgeShadow.fill(shadowColor, outer: edge, on: backdrop))
+            .frame(width: ToolPageEdgeShadow.width(on: backdrop))
             .opacity(visible ? 1 : 0)
             .allowsHitTesting(false)
             .accessibilityElement()

@@ -53,9 +53,12 @@ public enum TemplatePatternSpec {
         return .success(TemplatePattern(prefix: prefix, suffix: suffix))
     }
 
-    /// 10-2 — 허용 숫자 영역 **1~9,999 전체**(팩의 모든 `items.n`을 포함한다)를 현재 `BibleReferenceParser.matchSuffix`에
+    /// 10-2 — 허용 숫자 영역 **1~9,999 전체**(팩의 모든 `items.n`을 포함한다)를 `BibleReferenceParser.matchMarkedSuffix`에
     /// 넣어 하나라도 구절로 읽히면 그 첫 번호. 공백 제거한 패턴과 성경의 정상 공백 표기 변형(작성 원문의 띄어쓰기,
     /// 번호 앞뒤 한 칸)을 함께 넣는다. 가져오기·교체·순서 변경에서만 부른다(키 입력 경로 아님).
+    ///
+    /// ★ 띄어 친 모양(「사사기 11 4」, v1.6.0)은 **일부러 보지 않는다** — 보면 지금 받아 주는 `사사기 {n} 4`·`고전 {n} 1절`을
+    /// 다시 가져올 때 거절된다. 겹쳐도 틀이 성경보다 먼저라 팩이 이긴다(`docs/v1.6.0/design-reviews/bible-spaced-reference.md`).
     public static func firstBibleCollision(_ pattern: TemplatePattern, raw: String) -> Int? {
         let parts = raw.components(separatedBy: placeholder)
         let rawPrefix = parts.first ?? pattern.prefix
@@ -67,7 +70,7 @@ public enum TemplatePatternSpec {
                 rawPrefix + number + rawSuffix,
                 pattern.prefix + " " + number + " " + pattern.suffix
             ]
-            if variants.contains(where: { BibleReferenceParser.matchSuffix(of: $0) != nil }) { return n }
+            if variants.contains(where: { BibleReferenceParser.matchMarkedSuffix(of: $0) != nil }) { return n }
         }
         return nil
     }

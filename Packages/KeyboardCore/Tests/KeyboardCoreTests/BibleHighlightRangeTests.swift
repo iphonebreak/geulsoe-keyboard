@@ -131,4 +131,58 @@ struct BibleHighlightRangeTests {
         #expect(!ranges.isEmpty)
         #expect(String(window[ranges[0]]) == "사랑")
     }
+
+    // MARK: - ★ 붙인 말 (2026-12-23) — 똑같은 말 → 붙인 말 → 모두 무시 차례
+
+    @Test("★ 붙인 말 결과는 사용자가 띄운 자리만 공백을 넘어 칠한다 — 붙여 쓴 글자 사이 공백 자리는 칠하지 않는다")
+    func joinedHighlightRespectsTypedJoins() {
+        // '이름 으로'는 '으로'를 붙여 썼다 — '이름으 로'(으와 로 사이 공백)는 모두 무시로만 맞는다
+        let preview = "이름으 로 부르고 이름으로 기도하라 이름 으로"
+        #expect(matched("이름 으로", preview) == ["이름 으로"])          // 똑같은 말이 있으면 그것만
+        #expect(matched("이름 으로", "이름으 로 부르고 이름으로 기도하라") == ["이름으로"])
+    }
+
+    @Test("붙인 말 자리가 없으면 모두 무시로 칠한다 — 지금과 같다")
+    func anywhereIsLastResort() {
+        #expect(matched("이름 으로", "이름으 로 부르고") == ["이름으 로"])
+        #expect(matched("오래참음", "너희는 오래 참음으로") == ["오래 참음"])
+    }
+
+    @Test("사용자가 띄운 자리는 본문 공백이 여러 칸이어도 넘는다")
+    func joinedSkipsSeveralSpacesAtTypedGap() {
+        #expect(matched("사랑 을", "내 사랑  을 받으라") == ["사랑  을"])
+        #expect(matched("사랑 을", "내 사랑을 받으라") == ["사랑을"])
+    }
+
+    @Test("★ 미리보기 창이 붙인 말 자리에서 열린다 — 모두 무시 자리나 머리가 아니라")
+    func windowOpensAtJoinedMatch() {
+        let verse = "이름으 로 부르는 자가 많으나 여호와께서 모세에게 일러 가라사대 이스라엘 자손에게 고하여 이르라 내 이름으로 기도하라"
+        let window = BibleVersePreview.window(of: verse, matching: "이름 으로")
+        #expect(!window.hasPrefix("이름으 로"))
+        #expect(window.contains("이름으로 기도하라"))
+        let ranges = BibleVersePreview.highlightRanges(of: "이름 으로", in: window)
+        #expect(ranges.map { String(window[$0]) } == ["이름으로"])
+    }
+
+    @Test("똑같은 말이 있으면 창은 그 자리에서 — 공백 뺀 말을 먼저 보던 버릇이 없다")
+    func windowPrefersExactOverSqueezed() {
+        let verse = "사람예수 라는 말은 여호와께서 모세에게 일러 가라사대 이스라엘 자손에게 고하여 이르라 사람 예수 그리스도라"
+        let window = BibleVersePreview.window(of: verse, matching: "사람 예수")
+        #expect(window.contains("사람 예수 그리스도라"))
+        #expect(!window.hasPrefix("사람예수"))
+    }
+
+    @Test("줄바꿈 든 말은 붙인 말로 칠하지 않는다 — 찾기처럼 모두 무시로 칠한다")
+    func newlineQueryHighlightsLikeAnywhere() {
+        let preview = "오 래참음 그리고 오래 참음"
+        let ranges = BibleVersePreview.highlightRanges(of: "오\n래참음", in: preview)
+        #expect(ranges.map { String(preview[$0]) } == ["오 래참음", "오래 참음"])
+    }
+
+    @Test("줄바꿈 든 말은 미리보기 창도 붙인 말 자리가 아니라 모두 무시 첫 자리에서 연다")
+    func newlineQueryOpensWindowAtFirstAnywhereMatch() {
+        // 붙인 말(줄바꿈을 띄운 자리로 보면)은 뒤의 '오 래참음'에만, 모두 무시는 앞의 '오래 참음'부터 맞는다
+        let haystack = Array("오래 참음 그리고 오 래참음")
+        #expect(BibleVersePreview.firstMatch(of: "오\n래참음", in: haystack) == 0..<5)
+    }
 }

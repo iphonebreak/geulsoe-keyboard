@@ -17,6 +17,8 @@ struct SnippetIntroAnimationView: View {
     let showsKeyPreview: Bool
     /// 설정 `longPressSymbolsEnabled` — 모형 키에도 같은 기호 힌트를 보인다 (기본 켬)
     var showsLongPressHints = true
+    /// 설정 '키만 테마 색' — 모형 키보드의 바깥 판도 같이 바뀐다
+    let keysOnly: Bool
 
     /// 모형 화면 — 호스트 띠(60) + 키보드(230 = 툴바 46 + 자판 180 + 아래 4) = 360×290. 카드 높이 ≈ 폭 × 0.81
     /// (처음 70 + 266 = 336, 폭 × 0.93은 너무 높다는 피드백 2026-09-08)
@@ -41,7 +43,8 @@ struct SnippetIntroAnimationView: View {
         let palette = MockKeyboardPalette(
             spec: Self.themeRepository.theme(id: themeID),
             appearance: appearance,
-            systemColorScheme: colorScheme
+            systemColorScheme: colorScheme,
+            keysOnly: keysOnly
         )
         GeometryReader { geometry in
             let fit = geometry.size.width / Self.canvasSize.width
@@ -173,7 +176,7 @@ private struct MockPhoneCanvas: View {
     NavigationStack {
         Form {
             Section {
-                SnippetIntroAnimationView(themeID: "system", appearance: .system, showsKeyPreview: true)
+                SnippetIntroAnimationView(themeID: "system", appearance: .system, showsKeyPreview: true, keysOnly: false)
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
             }

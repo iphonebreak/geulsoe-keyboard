@@ -599,24 +599,24 @@ struct OneHandedToolIconTests {
         #expect(OneHandedToolIcon.glyph(for: .full) == .symbol("keyboard"))
     }
 
-    @Test("★ 넓은 화면 — 버튼은 누르면 갈 **다음 위치**를 그린다: 왼쪽이면 오른쪽, 오른쪽이면 가운데, 가운데·끔이면 왼쪽(사장님 결정 2026-12-07)")
+    @Test("★ 넓은 화면 — 버튼은 누르면 갈 **다음 위치**를 그린다: 왼쪽이면 오른쪽, 오른쪽이면 가운데, 가운데면 끔(키보드), 끔이면 왼쪽(2026-12-07, 2026-12-22 개정)")
     func wideButtonShowsNextPosition() {
         func glyph(_ position: KeypadPosition) -> ToolGlyph {
             OneHandedToolIcon.buttonGlyph(for: KeypadPlacement(position: position, kind: .wideScreen, keypadWidth: 393))
         }
         #expect(glyph(.left) == .symbol("keyboard.onehanded.right"))
         #expect(glyph(.right) == .keyboardBetweenInwardArrows)
-        #expect(glyph(.middle) == .symbol("keyboard.onehanded.left"))
+        #expect(glyph(.middle) == .symbol("keyboard"), "가운데 다음은 끔")
         #expect(glyph(.full) == .symbol("keyboard.onehanded.left"))
     }
 
-    @Test("★ 아이폰 세로 — 왼쪽이면 오른쪽, 오른쪽·끔이면 왼쪽. 가운데 아이콘은 나오지 않는다(16절, 2026-12-13)")
+    @Test("★ 아이폰 세로 — 왼쪽이면 오른쪽, 오른쪽이면 끔(키보드), 끔이면 왼쪽. 가운데 아이콘은 나오지 않는다(16절, 2026-12-22 개정)")
     func phoneButtonShowsNextPosition() {
         func glyph(_ position: KeypadPosition) -> ToolGlyph {
             OneHandedToolIcon.buttonGlyph(for: KeypadPlacement(position: position, kind: .phonePortrait, keypadWidth: 320))
         }
         #expect(glyph(.left) == .symbol("keyboard.onehanded.right"))
-        #expect(glyph(.right) == .symbol("keyboard.onehanded.left"))
+        #expect(glyph(.right) == .symbol("keyboard"), "오른쪽 다음은 끔")
         #expect(glyph(.full) == .symbol("keyboard.onehanded.left"))
         for position in KeypadPosition.allCases {
             #expect(glyph(position) != .keyboardBetweenInwardArrows)
@@ -631,17 +631,17 @@ struct OneHandedToolIconTests {
         #expect(OneHandedToolIcon.accessibilityHint(for: placement) == OneHandedToolIcon.moveHint(to: placement.toolDestination))
     }
 
-    @Test("VoiceOver 힌트는 누르면 갈 위치를 말한다 — 넓은 화면·아이폰 세로")
+    @Test("VoiceOver 힌트는 누르면 갈 위치를 말한다 — 넓은 화면·아이폰 세로, 순환의 끝에서는 끈다고 말한다 (2026-12-22 개정)")
     func hintsNameNextPosition() {
         func hint(_ position: KeypadPosition, _ kind: KeypadPlacement.Kind) -> String {
             OneHandedToolIcon.accessibilityHint(for: KeypadPlacement(position: position, kind: kind, keypadWidth: nil))
         }
         #expect(hint(.left, .wideScreen) == "누르면 오른쪽으로 옮겨요")
         #expect(hint(.right, .wideScreen) == "누르면 가운데로 옮겨요")
-        #expect(hint(.middle, .wideScreen) == "누르면 왼쪽으로 옮겨요")
+        #expect(hint(.middle, .wideScreen) == "누르면 한 손 키보드를 꺼요")
         #expect(hint(.full, .wideScreen) == "누르면 왼쪽으로 옮겨요")
         #expect(hint(.left, .phonePortrait) == "누르면 오른쪽으로 옮겨요")
-        #expect(hint(.right, .phonePortrait) == "누르면 왼쪽으로 옮겨요")
+        #expect(hint(.right, .phonePortrait) == "누르면 한 손 키보드를 꺼요")
         #expect(hint(.full, .phonePortrait) == "누르면 왼쪽으로 옮겨요")
     }
 
@@ -659,6 +659,7 @@ struct OneHandedToolIconTests {
         #expect(OneHandedToolIcon.moveHint(to: .middle) == "누르면 가운데로 옮겨요")
         #expect(OneHandedToolIcon.moveHint(to: .left) == "누르면 왼쪽으로 옮겨요")
         #expect(OneHandedToolIcon.moveHint(to: .right) == "누르면 오른쪽으로 옮겨요")
+        #expect(OneHandedToolIcon.moveHint(to: .full) == "누르면 한 손 키보드를 꺼요")
         let forbidden = Set("「」『』“”‘’·・—–…•※×▶◀⌫⏎⇧〜～")
         for position in KeypadPosition.allCases {
             #expect(!OneHandedToolIcon.moveHint(to: position).contains { forbidden.contains($0) })
