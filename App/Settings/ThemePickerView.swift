@@ -20,6 +20,8 @@ import TadakData
 struct ThemeRows: View {
 
     @Binding var selectedThemeID: String
+    /// 설정 '키만 테마 색' — 카드의 바깥 판과 키 색이 따라 바뀐다
+    let keysOnly: Bool
 
     private let themes = BundledThemeRepository().availableThemes()
 
@@ -28,7 +30,7 @@ struct ThemeRows: View {
             Button {
                 selectedThemeID = theme.id
             } label: {
-                ThemePreviewCard(theme: theme, isSelected: theme.id == selectedThemeID)
+                ThemePreviewCard(theme: theme, isSelected: theme.id == selectedThemeID, keysOnly: keysOnly)
             }
             .buttonStyle(.plain)
         }

@@ -1,9 +1,10 @@
-/// 입력 꼬리 접미사에서 성경 참조("창세기 1장 1절", "창 1:1", "창세기 1:1~13")를 찾는 구문 파서.
+/// 입력 꼬리 접미사에서 성경 참조("창세기 1장 1절", "창 1:1", "창세기 1:1~13", "삿 11 4")를 찾는 구문 파서.
 ///
 /// 여기는 **구문만** 안다 — 절이 실제로 존재하는지는 `BibleVerseRepository`(TadakData 구현)가
 /// 판정한다. 책 이름 66권 테이블은 자판·데이터와 무관한 순수 도메인 지식이라 KeyboardCore에
 /// 둔다 (의존성 규칙 유지). 매칭 규칙은 `docs/v1.0.0/design-reviews/snippet-autocomplete.md`,
-/// 절 범위는 `docs/v1.0.0/design-reviews/bible-verse-range.md` 참조.
+/// 절 범위는 `docs/v1.0.0/design-reviews/bible-verse-range.md`, 띄어 친 모양은
+/// `docs/v1.6.0/design-reviews/bible-spaced-reference.md` 참조.
 ///
 /// 책 이름 앞은 꼬리 시작 또는 비한글 문자여야 한다 — 한글 run 전체를 잘라 정확 일치만
 /// 인정하므로 "그러나 1:1"의 "나"가 나훔으로 오인되지 않는다.
@@ -20,6 +21,10 @@ public enum BibleReferenceParser {
         public let matchedLength: Int
         /// 추천 칩 제목 (예: "창세기 1:1", "창세기 1:1-13")
         public let display: String
+        /// 머리말 대괄호 안에 넣을 글 — **띄어 친 모양(「삿 11 4」)일 때만** 값이 있다(`삿 11:4`).
+        /// nil이면 머리말은 친 원문 그대로다(지금 되던 두 모양, 2026-09-14 결정).
+        /// ★ 지울 글(`matchedLength`)과는 다른 값이다 — 지울 길이나 꼬리 맞춤에 쓰지 않는다.
+        public let prefixLabel: String?
 
         /// 조회할 절 구간. 파서가 `verse <= endVerse`를 보장한다.
         public var verses: ClosedRange<Int> { verse...endVerse }
@@ -43,69 +48,144 @@ public enum BibleReferenceParser {
         "\u{2013}"   // – en dash (영문 범위 표기)
     ]
 
-    /// 꼬리의 접미사가 성경 참조 구문이면 Match를 낸다. 받는 형태:
+    /// 꼬리의 접미사가 성경 참조 구문이면 Match를 낸다. 쌍점·「장·절」이 있는 두 모양(`matchMarkedSuffix`)을 먼저 보고,
+    /// 아닐 때만 띄어 친 모양(`matchSpaced`)을 본다 — 지금 되던 모양의 결과는 하나도 바뀌지 않는다.
+    /// - Parameter tailIsTruncated: 꼬리 앞이 잘렸나(`InputController.textTailIsTruncated`) — **띄어 친 모양만** 본다.
+    ///   기본값을 두지 않는다 — 넘기는 것을 잊으면 앞 글자를 모르는 줄에서 조용히 칩이 뜬다.
+    public static func matchSuffix(of tail: String, tailIsTruncated: Bool) -> Match? {
+        let chars = Array(tail)
+        return matchMarked(chars) ?? matchSpaced(chars, tailIsTruncated: tailIsTruncated)
+    }
+
+    /// 쌍점이나 「장·절」로 **표시가 있는** 두 모양만 본다(v1.5.0까지의 `matchSuffix`). 받는 형태:
     /// - `이름 (공백?) N장 (공백?) M절` / `이름 (공백?) N:M`
     /// - 범위: `… M(공백?)구분자(공백?)K절` / `… M절~K절` / `… N:M~K`
     ///
     /// 역순 범위(`창 1:13~1`)와 `maxRangeVerses` 초과는 참조로 보지 않는다.
     /// 장을 넘는 범위(`창 1:30~2:2`)는 지원하지 않는다 (PDR).
-    public static func matchSuffix(of tail: String) -> Match? {
-        let chars = Array(tail)
+    ///
+    /// ★ 팩 가져오기의 틀 충돌 검사(`TemplatePatternSpec.firstBibleCollision`)는 **이 함수를 쓴다** — 띄어 친 모양까지 보면
+    ///   지금 받아 주는 틀(`사사기 {n} 4`)을 다시 가져올 때 새로 거절된다.
+    public static func matchMarkedSuffix(of tail: String) -> Match? {
+        matchMarked(Array(tail))
+    }
+
+    private static func matchMarked(_ chars: [Character]) -> Match? {
         var i = chars.count - 1
         guard i >= 2 else { return nil }
 
-        let verse: Int
-        let endVerse: Int
+        let verses: VerseSpan
         if chars[i] == "절" {
             // 형태 A: …N장 M절 / …N장 M~K절 / …N장 M절~K절
             i -= 1
-            guard let last = readNumberBackward(chars, &i) else { return nil }
-            endVerse = last
-            verse = readRangeStartBackward(chars, &i, allowingJeolSuffix: true) ?? last
+            guard let span = readVersesBackward(chars, &i, allowingJeolSuffix: true) else { return nil }
+            verses = span
             skipOneSpaceBackward(chars, &i)
             guard i >= 0, chars[i] == "장" else { return nil }
             i -= 1
         } else {
             // 형태 B: …N:M / …N:M~K
-            guard let last = readNumberBackward(chars, &i) else { return nil }
-            endVerse = last
-            verse = readRangeStartBackward(chars, &i, allowingJeolSuffix: false) ?? last
+            guard let span = readVersesBackward(chars, &i, allowingJeolSuffix: false) else { return nil }
+            verses = span
             guard i >= 0, chars[i] == ":" else { return nil }
             i -= 1
         }
 
-        guard let chapter = readNumberBackward(chars, &i) else { return nil }
-        skipOneSpaceBackward(chars, &i)
+        guard let chapter = readNumberBackward(chars, &i),
+              let name = readBookBackward(chars, &i) else { return nil }
+        return makeMatch(chars, name: name, chapter: chapter, verses: verses, prefixLabel: nil)
+    }
 
-        // 책 이름 — 한글 run 전체를 잘라 정확 일치만 인정한다
+    /// 띄어 친 모양(v1.6.0) — `이름 (공백?) N 공백 M`, 절 범위와 끝의 「절」까지(`삿 11 4-6`, `삿 11 4절`).
+    ///
+    /// 장과 절 사이는 띄어쓰기 **정확히 한 칸**이다. 쌍점도 「장·절」도 없어 뜻이 덜 분명하므로 이 모양에만
+    /// **앞 글자 규칙**을 더한다 — 책 이름 바로 앞이 문자나 숫자면 받지 않는다(`3시 10 20`, `5단 2 3`).
+    /// 꼬리 앞이 잘려 앞 글자를 모를 때도 받지 않는다(내 채움글·날짜·번호 틀과 같은 판정).
+    /// 머리말 글은 친 책 이름 + 한 칸 + `장:절`이고, 범위 구분자는 친 글자(양옆 공백은 뺀다)다.
+    private static func matchSpaced(_ chars: [Character], tailIsTruncated: Bool) -> Match? {
+        var i = chars.count - 1
+        guard i >= 0 else { return nil }
+        let endsWithJeol = chars[i] == "절"
+        if endsWithJeol { i -= 1 }
+        guard let verses = readVersesBackward(chars, &i, allowingJeolSuffix: endsWithJeol),
+              i >= 0, chars[i] == " " else { return nil }
+        i -= 1
+        guard let chapter = readNumberBackward(chars, &i),
+              let name = readBookBackward(chars, &i),
+              SnippetWordBoundary.allows(start: name.start, in: chars, tailIsTruncated: tailIsTruncated)
+        else { return nil }
+
+        // 접힌 범위(`4-4`)는 한 절로 적는다
+        let range = verses.end > verses.start ? verses.separator.map { "\($0)\(verses.end)" } ?? "" : ""
+        let typedName = String(chars[name.start...name.end])
+        return makeMatch(chars, name: name, chapter: chapter, verses: verses,
+                         prefixLabel: "\(typedName) \(chapter):\(verses.start)\(range)")
+    }
+
+    /// 읽은 절 — 범위가 아니면 `start == end`, `separator == nil`
+    private struct VerseSpan {
+        let start: Int
+        let end: Int
+        /// 사용자가 친 범위 구분자
+        let separator: Character?
+    }
+
+    /// 읽은 책 이름 — 꼬리에서 차지하는 자리(`start...end`)와 책 번호
+    private struct BookName {
+        let book: Int
+        let start: Int
+        let end: Int
+    }
+
+    private static func makeMatch(
+        _ chars: [Character], name: BookName, chapter: Int, verses: VerseSpan, prefixLabel: String?
+    ) -> Match? {
+        guard chapter >= 1, verses.start >= 1 else { return nil }
+        // 역순 범위는 의도가 모호해 받지 않고, 상한 초과는 조회 전에 걸러 낸다 (PDR)
+        guard verses.end >= verses.start, verses.end - verses.start + 1 <= maxRangeVerses else { return nil }
+        let fullName = fullNames[name.book - 1]
+        return Match(
+            book: name.book,
+            chapter: chapter,
+            verse: verses.start,
+            endVerse: verses.end,
+            matchedLength: chars.count - name.start,
+            display: verses.end > verses.start
+                ? "\(fullName) \(chapter):\(verses.start)-\(verses.end)"
+                : "\(fullName) \(chapter):\(verses.start)",
+            prefixLabel: prefixLabel
+        )
+    }
+
+    /// 장 숫자 바로 앞에서 (공백 한 칸까지 건너뛰고) 책 이름을 읽는다 — 한글 run 전체를 잘라 정확 일치만 인정한다.
+    private static func readBookBackward(_ chars: [Character], _ i: inout Int) -> BookName? {
+        skipOneSpaceBackward(chars, &i)
         let nameEnd = i
         while i >= 0, isHangulSyllable(chars[i]) { i -= 1 }
         guard nameEnd > i else { return nil }
         let name = String(chars[(i + 1)...nameEnd])
-        guard let book = Self.bookNumbers[name], chapter >= 1, verse >= 1 else { return nil }
-        // 역순 범위는 의도가 모호해 받지 않고, 상한 초과는 조회 전에 걸러 낸다 (PDR)
-        guard endVerse >= verse, endVerse - verse + 1 <= Self.maxRangeVerses else { return nil }
+        guard let book = bookNumbers[name] else { return nil }
 
         // "요한 계시록"처럼 띄어 친 두 단어 별칭 — 앞말까지 트리거로 포함해야
         // 삽입 시 "요한 " 잔여물이 남지 않는다. 앞말 run이 정확히 "요한"일 때만 확장한다.
-        var matchStart = i + 1
+        var start = i + 1
         if name == "계시록", i >= 2, chars[i] == " ",
            chars[i - 2] == "요", chars[i - 1] == "한",
            i - 3 < 0 || !isHangulSyllable(chars[i - 3]) {
-            matchStart = i - 2
+            start = i - 2
         }
+        return BookName(book: book, start: start, end: nameEnd)
+    }
 
-        let fullName = Self.fullNames[book - 1]
-        return Match(
-            book: book,
-            chapter: chapter,
-            verse: verse,
-            endVerse: endVerse,
-            matchedLength: chars.count - matchStart,
-            display: endVerse > verse
-                ? "\(fullName) \(chapter):\(verse)-\(endVerse)"
-                : "\(fullName) \(chapter):\(verse)"
-        )
+    /// `i`에서 뒤로 절(`4`)이나 절 범위(`4-6`)를 읽는다. 성공하면 `i`는 절 앞으로 이동한다.
+    private static func readVersesBackward(
+        _ chars: [Character], _ i: inout Int, allowingJeolSuffix: Bool
+    ) -> VerseSpan? {
+        guard let last = readNumberBackward(chars, &i) else { return nil }
+        guard let range = readRangeStartBackward(chars, &i, allowingJeolSuffix: allowingJeolSuffix) else {
+            return VerseSpan(start: last, end: last, separator: nil)
+        }
+        return VerseSpan(start: range.start, end: last, separator: range.separator)
     }
 
     /// `i`(끝 절 숫자 바로 앞)가 범위 구분자면 시작 절을 읽고 `i`를 그 앞으로 옮긴다.
@@ -114,16 +194,17 @@ public enum BibleReferenceParser {
     /// - Parameter allowingJeolSuffix: 형태 A의 `1절~13절`처럼 시작 절 뒤 "절"을 허용할지
     private static func readRangeStartBackward(
         _ chars: [Character], _ i: inout Int, allowingJeolSuffix: Bool
-    ) -> Int? {
+    ) -> (start: Int, separator: Character)? {
         var j = i
         skipOneSpaceBackward(chars, &j)
         guard j >= 0, rangeSeparators.contains(chars[j]) else { return nil }
+        let separator = chars[j]
         j -= 1
         skipOneSpaceBackward(chars, &j)
         if allowingJeolSuffix, j >= 0, chars[j] == "절" { j -= 1 }
         guard let start = readNumberBackward(chars, &j) else { return nil }
         i = j
-        return start
+        return (start, separator)
     }
 
     /// i 위치에서 뒤로 숫자(1~3자리)를 읽는다. 성공 시 i는 숫자 앞으로 이동.

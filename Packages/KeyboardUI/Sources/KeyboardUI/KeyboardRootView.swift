@@ -45,6 +45,7 @@ public struct KeyboardRootView: View {
     private let onDismissSuggestions: (() -> Void)?
     private let onBibleBadgeTap: (() -> Void)?
     private let onBibleRowTap: ((BibleSearchRow) -> Void)?
+    private let onBibleWordAction: ((SearchWordAction) -> Void)?
     private let onSnippetArm: ((SnippetSuggestion) -> Bool)?
     private let onSnippetCandidatesOpen: ((SnippetSuggestion) -> Void)?
     private let onSnippetCandidateTap: ((SnippetCandidate) -> Void)?
@@ -53,10 +54,16 @@ public struct KeyboardRootView: View {
     private let onEmojiAlternativesOpen: ((WordSuggestionCandidate) -> Void)?
     private let onEmojiAlternativeTap: ((String) -> Void)?
     private let onEmojiAlternativesClose: (() -> Void)?
+    private let onSnippetSearchRowTap: ((SnippetSearchItemID) -> Void)?
+    private let onSnippetSearchSelect: ((SnippetSearchScope, SearchPanelInput) -> Void)?
+    private let onSnippetSearchWordAction: ((SearchWordAction) -> Void)?
+    private let onSnippetSearchClose: (() -> Void)?
     private let onBackspaceHoldBegan: ((UInt64) -> Bool)?
     private let onBackspaceHoldEnded: ((UInt64) -> Void)?
     private let onBackspaceTick: ((UInt64, BackspaceRepeatPhase) -> Void)?
-    private let inputModeSwitchButton: AnyView?
+    private let onPanelTap: (() -> Void)?
+    private let acceptsKeyPress: ((CGPoint?) -> Bool)?
+    private let inputModeSwitchButton: ((Color) -> AnyView)?
     /// 한영 키에 지구본을 합친 배열에서 한영 키의 터치를 시스템 키보드 목록으로 넘기는 통로 — iOS 조립 지점만 만든다
     private let inputModeListHandler: InputModeListHandler?
 
@@ -84,7 +91,7 @@ public struct KeyboardRootView: View {
 
     /// - Parameters:
     ///   - inputModeSwitchButton: `needsInputModeSwitchKey`가 참일 때
-    ///     지구본 자리에 들어갈 UIKit 버튼 래퍼. 조립 지점이 만들어 준다.
+    ///     지구본 자리에 들어갈 UIKit 버튼 래퍼. 그림 색(키 글자색)을 받아 조립 지점이 만들어 준다.
     ///   - onSnippetTap: 툴바 채움글 칩을 탭했을 때. nil이면 칩을 그리지 않는다.
     ///   - onWordTap: 추천단어 후보(단어 칩·이모지 칩)를 탭했을 때. nil이면 후보를 그리지 않는다.
     ///   - onPasteboardCodeTap: 인증번호 붙여넣기 칩을 탭했을 때. nil이면 칩을 그리지 않는다.
@@ -105,17 +112,22 @@ public struct KeyboardRootView: View {
     ///   - onEmojiAlternativesOpen: 무장 순간·VoiceOver 「다른 이모지 고르기」 — 고르는 패널을 연다(조립 지점이 다시 판정).
     ///   - onEmojiAlternativeTap: 고르는 패널의 칸 — 조립 지점이 꼬리 정합 뒤 칩 탭과 같은 `replaceCurrentWord`로 넣는다.
     ///   - onEmojiAlternativesClose: 고르는 패널 「돌아가기」 — 패널만 닫는다.
+    ///   - onSnippetSearchRowTap/Select/Word/Close: 채움글 찾기 판의 줄·고르기 칩·낱말 칩(번호, 2026-12-22 — 옛 다시 찾기 칩)·「돌아가기」. 하나라도 nil이면 판을 그리지 않는다.
     ///   - onCursorMove: 커서 이동 도구(◀ -1 / ▶ +1).
     ///   - onEmojiTap: 이모지 그리드에서 이모지를 골랐을 때.
     ///   - onKeyPress: 자판 키 터치다운(⌫ 글자 반복 포함) — 클릭음·진동 재생 시점. ⌫ 닻·단어 박자의 피드백은 조립 지점이 결과를 보고 낸다.
     ///   - onBackspaceHoldBegan: ⌫ 터치다운(동기) — 누름 세대를 받고 단어 단계 허용 여부를 돌려준다(PDR `backspace-word-acceleration.md`).
     ///   - onBackspaceHoldEnded: ⌫ 누름 끝(동기) — 손 뗌·터치 잃음·사라짐.
     ///   - onBackspaceTick: ⌫ 반복 박자(글자·닻·단어). nil이면 현행 글자 반복만.
+    ///   - onPanelTap: 자판 자리를 덮는 판 안을 손가락으로 눌러 판이 닫힐 수 있는 누름(줄·칸·돌아가기) — **동기로**, 그 콜백보다 먼저 부른다
+    ///     (v1.6.0, PDR `key-after-panel-tap.md` 2절 '건다'만 — 툴바 도구·배지·✕는 부르지 않는다. 돌아가기 셋은 툴바와 같은 콜백이라 여기서만 가른다).
+    ///   - acceptsKeyPress: 자판 키가 닿을 때(동기) 그 누름을 받는지 — 인자는 닿은 자리(창 좌표, 모르면 nil). 거짓이면 그 누름 전체를 버린다
+    ///     (판을 닫은 누름의 둘째, `PanelTapKeyGuard`). nil이면 늘 받는다.
     ///   - fillsContainer: 상자를 전부 채우고 내용을 **하단 정렬**한다 (14차 H1). 기본 `false` = 기존 동작.
     ///   - transparentAbove: 배경을 **내용 뒤에만** 칠하고 그 위는 투명하게 둔다 (16차). 기본 `false` = 기존 동작.
     public init(
         state: KeyboardViewState,
-        inputModeSwitchButton: AnyView? = nil,
+        inputModeSwitchButton: ((Color) -> AnyView)? = nil,
         inputModeListHandler: InputModeListHandler? = nil,
         onEvent: @escaping (KeyEvent) -> Void,
         onSnippetTap: ((SnippetSuggestion) -> Void)? = nil,
@@ -132,6 +144,7 @@ public struct KeyboardRootView: View {
         onDismissSuggestions: (() -> Void)? = nil,
         onBibleBadgeTap: (() -> Void)? = nil,
         onBibleRowTap: ((BibleSearchRow) -> Void)? = nil,
+        onBibleWordAction: ((SearchWordAction) -> Void)? = nil,
         onSnippetArm: ((SnippetSuggestion) -> Bool)? = nil,
         onSnippetCandidatesOpen: ((SnippetSuggestion) -> Void)? = nil,
         onSnippetCandidateTap: ((SnippetCandidate) -> Void)? = nil,
@@ -140,9 +153,15 @@ public struct KeyboardRootView: View {
         onEmojiAlternativesOpen: ((WordSuggestionCandidate) -> Void)? = nil,
         onEmojiAlternativeTap: ((String) -> Void)? = nil,
         onEmojiAlternativesClose: (() -> Void)? = nil,
+        onSnippetSearchRowTap: ((SnippetSearchItemID) -> Void)? = nil,
+        onSnippetSearchSelect: ((SnippetSearchScope, SearchPanelInput) -> Void)? = nil,
+        onSnippetSearchWordAction: ((SearchWordAction) -> Void)? = nil,
+        onSnippetSearchClose: (() -> Void)? = nil,
         onBackspaceHoldBegan: ((UInt64) -> Bool)? = nil,
         onBackspaceHoldEnded: ((UInt64) -> Void)? = nil,
         onBackspaceTick: ((UInt64, BackspaceRepeatPhase) -> Void)? = nil,
+        onPanelTap: (() -> Void)? = nil,
+        acceptsKeyPress: ((CGPoint?) -> Bool)? = nil,
         fillsContainer: Bool = false,
         transparentAbove: Bool = false
     ) {
@@ -164,6 +183,7 @@ public struct KeyboardRootView: View {
         self.onDismissSuggestions = onDismissSuggestions
         self.onBibleBadgeTap = onBibleBadgeTap
         self.onBibleRowTap = onBibleRowTap
+        self.onBibleWordAction = onBibleWordAction
         self.onSnippetArm = onSnippetArm
         self.onSnippetCandidatesOpen = onSnippetCandidatesOpen
         self.onSnippetCandidateTap = onSnippetCandidateTap
@@ -172,15 +192,22 @@ public struct KeyboardRootView: View {
         self.onEmojiAlternativesOpen = onEmojiAlternativesOpen
         self.onEmojiAlternativeTap = onEmojiAlternativeTap
         self.onEmojiAlternativesClose = onEmojiAlternativesClose
+        self.onSnippetSearchRowTap = onSnippetSearchRowTap
+        self.onSnippetSearchSelect = onSnippetSearchSelect
+        self.onSnippetSearchWordAction = onSnippetSearchWordAction
+        self.onSnippetSearchClose = onSnippetSearchClose
         self.onBackspaceHoldBegan = onBackspaceHoldBegan
         self.onBackspaceHoldEnded = onBackspaceHoldEnded
         self.onBackspaceTick = onBackspaceTick
+        self.onPanelTap = onPanelTap
+        self.acceptsKeyPress = acceptsKeyPress
         self.fillsContainer = fillsContainer
         self.transparentAbove = transparentAbove
     }
 
     private var theme: ResolvedTheme {
-        ResolvedTheme(spec: state.themeSpec, appearance: state.appearance, systemColorScheme: colorScheme)
+        ResolvedTheme(spec: state.themeSpec, appearance: state.appearance, systemColorScheme: colorScheme,
+                      paintsBackground: state.backdrop.isPainted)
     }
 
     public var body: some View {
@@ -201,7 +228,7 @@ public struct KeyboardRootView: View {
                 Spacer(minLength: 0)
                 // **16차** — 칠은 여기(내용 뒤)까지다. 위쪽은 아래 `.background`가 정한다.
                 content(theme: theme)
-                    .background(theme.keyboardBackground)
+                    .modifier(KeyboardBackdropPaint(backdrop: state.backdrop, color: theme.keyboardBackground))
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             // `transparentAbove`면 상자 위쪽은 **투명** — 그 자리에 시스템 백드롭이 그려진다.
@@ -209,7 +236,7 @@ public struct KeyboardRootView: View {
             .background(transparentAbove ? Color.clear : theme.keyboardBackground)
         } else {
             content(theme: theme)
-                .background(theme.keyboardBackground)
+                .modifier(KeyboardBackdropPaint(backdrop: state.backdrop, color: theme.keyboardBackground))
         }
     }
 
@@ -243,8 +270,8 @@ public struct KeyboardRootView: View {
                 SnippetCandidatesPanelView(
                     candidates: state.snippetCandidates,
                     theme: theme,
-                    onRowTap: onSnippetCandidateTap,
-                    onClose: onSnippetCandidatesClose
+                    onRowTap: panelTap(onSnippetCandidateTap),
+                    onClose: panelTap(onSnippetCandidatesClose)
                 )
                 .frame(height: state.keyboardHeight)
                 .padding(.horizontal, 3)
@@ -255,8 +282,8 @@ public struct KeyboardRootView: View {
                 EmojiAlternativesPanelView(
                     panel: panel,
                     theme: theme,
-                    onCellTap: onEmojiAlternativeTap,
-                    onClose: onEmojiAlternativesClose
+                    onCellTap: panelTap(onEmojiAlternativeTap),
+                    onClose: panelTap(onEmojiAlternativesClose)
                 )
                 .frame(height: state.keyboardHeight)
                 .padding(.horizontal, 3)
@@ -267,9 +294,25 @@ public struct KeyboardRootView: View {
                     query: state.bibleSearchQuery,
                     rows: state.bibleSearchRows,
                     content: state.bibleSearchPanelContent,
+                    wordChips: state.bibleSearchWordChips,
                     theme: theme,
-                    onRowTap: onBibleRowTap,
-                    onClose: onBibleBadgeTap   // 토글 — 조립 지점이 패널을 닫는다
+                    onRowTap: panelTap(onBibleRowTap),
+                    onWordAction: onBibleWordAction ?? { _ in },
+                    onClose: panelTap(onBibleBadgeTap)   // 토글 — 조립 지점이 패널을 닫는다(툴바 배지와 같은 콜백 — 판 안 누름은 여기서만 가른다)
+                )
+                .frame(height: state.keyboardHeight)
+                .padding(.horizontal, 3)
+                .padding(.bottom, 4)
+                .frame(maxWidth: areaMaxWidth)
+            } else if let panel = state.snippetSearchPanel, let onSnippetSearchRowTap, let onSnippetSearchSelect,
+                      let onSnippetSearchWordAction, let onSnippetSearchClose {
+                SnippetSearchPanelView(
+                    panel: panel,
+                    theme: theme,
+                    onRowTap: panelTap(onSnippetSearchRowTap),
+                    onSelect: onSnippetSearchSelect,
+                    onWordAction: onSnippetSearchWordAction,
+                    onClose: panelTap(onSnippetSearchClose)
                 )
                 .frame(height: state.keyboardHeight)
                 .padding(.horizontal, 3)
@@ -281,10 +324,10 @@ public struct KeyboardRootView: View {
                     entries: state.clipboardEntries,
                     historyEnabled: state.clipboardHistoryEnabled,
                     theme: theme,
-                    onEntryTap: onClipboardEntryTap,
+                    onEntryTap: panelTap(onClipboardEntryTap),
                     onEntryDelete: { onClipboardEntryDelete?($0) },
                     onClearAll: { onClipboardClear?() },
-                    onClose: { onToolTap(.clipboard) }  // 토글 — 조립 지점이 패널을 닫는다
+                    onClose: panelTap { onToolTap(.clipboard) }  // 토글 — 조립 지점이 패널을 닫는다(툴바 도구와 같은 콜백 — 판 안 누름은 여기서만 가른다)
                 )
                 .frame(height: state.keyboardHeight)
                 .padding(.horizontal, 3)
@@ -298,7 +341,7 @@ public struct KeyboardRootView: View {
                     theme: theme,
                     onEmojiTap: onEmojiTap,
                     onBackspace: { onEvent(.backspace) },
-                    onClose: { onToolTap(.emoji) }  // 토글 — 조립 지점이 패널을 닫는다
+                    onClose: panelTap { onToolTap(.emoji) }  // 토글 — 조립 지점이 패널을 닫는다(툴바 도구와 같은 콜백 — 판 안 누름은 여기서만 가른다)
                 )
                 .frame(height: state.keyboardHeight)
                 .padding(.horizontal, 3)
@@ -341,7 +384,8 @@ public struct KeyboardRootView: View {
                 onBackspaceHoldBegan: onBackspaceHoldBegan,
                 onBackspaceHoldEnded: onBackspaceHoldEnded,
                 onBackspaceTick: onBackspaceTick,
-                inputModeList: inputModeListHandler
+                inputModeList: inputModeListHandler,
+                acceptsKeyPress: acceptsKeyPress
             )
             .frame(height: state.keyboardHeight)
             .padding(.horizontal, 3)
@@ -361,6 +405,26 @@ public struct KeyboardRootView: View {
             .accessibilityHidden(true)
             .frame(maxWidth: .infinity)
             .frame(height: height)
+    }
+
+    // MARK: - 판 안 누름 표시 (v1.6.0, PDR `key-after-panel-tap.md` 2·4절)
+
+    /// 판 안을 눌러 판이 닫힐 수 있는 콜백을 감싼다 — `onPanelTap`을 **동기로 먼저** 부르고 원래 콜백을 부른다.
+    /// 2절 표의 '건다'(줄·칸·돌아가기·닫기)에만 쓴다 — 낱말·책·종류 칩, 클립보드 지우기, 이모지 칸·⌫(판이 남는다)와 툴바 도구·배지·✕는 감싸지 않는다
+    private func panelTap(_ action: @escaping () -> Void) -> () -> Void {
+        guard let onPanelTap else { return action }
+        return {
+            onPanelTap()
+            action()
+        }
+    }
+
+    private func panelTap<Value>(_ action: @escaping (Value) -> Void) -> (Value) -> Void {
+        guard let onPanelTap else { return action }
+        return { value in
+            onPanelTap()
+            action(value)
+        }
     }
 
     // 툴바 구현은 SuggestionToolbar (별도 View) — 후보 프로퍼티 읽기 격리
@@ -486,15 +550,16 @@ struct SuggestionToolbar: View {
                 if state.toolPages.isEmpty {
                     Text("글쇠")
                         .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(theme.keyText.opacity(0.5))
+                        .foregroundStyle(theme.backdropText.opacity(0.5))
                     Spacer()
                 } else if state.toolPages.count > 1 {
                     // 두 페이지 — 옆으로 넘기고, 다른 페이지가 있는 쪽 가장자리에 그림자(v1.5.0, PDR `toolbar-pages.md`).
                     // 지금 페이지는 `state.toolPage` — 키보드가 뜰 때 조립 지점이 0으로, 후보가 가렸다 비켜도 그대로
                     // 툴바 좌우 여백까지 넓혀 그린다 — 그림자가 화면 끝에 닿고 밀 때 아이콘이 여백 앞에서 잘리지 않는다
                     ToolPagesRow(pages: state.toolPages, currentPage: Bindable(state).toolPage,
-                                 shadowColor: theme.keyText,
-                                 pageInset: KeyboardRootView.toolbarHorizontalPadding) { tools in
+                                 shadowColor: theme.backdropText,
+                                 pageInset: KeyboardRootView.toolbarHorizontalPadding,
+                                 backdrop: state.backdrop) { tools in
                         toolButtons(tools)
                     }
                     .padding(.horizontal, -KeyboardRootView.toolbarHorizontalPadding)
@@ -527,7 +592,7 @@ struct SuggestionToolbar: View {
                 Button(action: onDismissSuggestions) {
                     Image(systemName: "xmark")
                         .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(theme.keyText.opacity(0.6))
+                        .foregroundStyle(theme.backdropText(.close))
                         .frame(width: 30, height: 38)
                         .contentShape(Rectangle())
                 }
@@ -559,7 +624,7 @@ struct SuggestionToolbar: View {
 
     private var candidateDivider: some View {
         Rectangle()
-            .fill(theme.keyText.opacity(0.2))
+            .fill(theme.backdropText.opacity(0.2))
             .frame(width: 1, height: 18)
     }
 
@@ -612,7 +677,7 @@ struct SuggestionToolbar: View {
     ) -> some View {
         Button(candidate.insertionText) { action(candidate) }
             .font(.system(size: 17))
-            .foregroundStyle(theme.keyText)
+            .foregroundStyle(theme.backdropText)
             .lineLimit(1)
             // 배지가 오른쪽 폭을 가져가므로 긴 후보는 줄여 넣는다 (계획서 2-1).
             // 자르는 대신 줄이는 이유: 「창조하시니라」가 「창조하…」가 되면
@@ -768,7 +833,7 @@ struct SuggestionToolbar: View {
         .accessibilityLabel(BibleCountText.badgeAccessibilityLabel(count: count))
     }
 
-    /// 배지 캡슐 — 성경 배지(📖)와 이모지 배지(😊, v1.5.0)가 같은 꼴을 쓴다. 기호는 각 도구의 아이콘이다.
+    /// 배지 캡슐 — 성경 배지(📖)와 이모지 배지(😊, v1.5.0), 채움글 찾기 배지(돋보기, v1.6.0)가 같은 꼴을 쓴다. 기호는 각 도구의 아이콘이다.
     private func badgeCapsule(symbol: String, label: String) -> some View {
         // 표기 규칙은 `BibleCountText` 한 곳에 있다 — 패널의 「전체」 칩과 **같은 규칙**을 써야
         // 둘이 다른 말을 하지 않는다(2026-09-21: 배지 999+ / 패널 전체(1000) 불일치를 닫았다).
@@ -816,6 +881,8 @@ struct SuggestionToolbar: View {
             bibleBadgeCell
         } else if tool == .emoji, let count = state.emojiBadgeCount, let onToolTap {
             emojiBadgeCell(count: count) { onToolTap(.emoji) }
+        } else if tool == .snippetSearch, let count = state.snippetSearchCount, let onToolTap {
+            snippetSearchBadgeCell(count: count) { onToolTap(.snippetSearch) }
         } else if tool == .oneHanded {
             // 한 손 키보드(v1.5.0 14절 R1·16절) — 아이콘은 누르면 갈 다음 위치(아이폰 세로는 가운데를 건너뛴다), 누르면 조립 지점이 그 위치로 옮긴다
             let placement = state.keypadPlacement
@@ -829,7 +896,7 @@ struct SuggestionToolbar: View {
                 switch tool {
                 case .cursorLeft: onCursorMove?(-1)
                 case .cursorRight: onCursorMove?(+1)
-                case .dismiss, .clipboard, .emoji, .oneHanded: onToolTap?(tool)
+                case .dismiss, .clipboard, .emoji, .snippetSearch, .oneHanded: onToolTap?(tool)
                 case .bibleSearch: break   // 위 분기가 잡는다
                 }
             }
@@ -889,6 +956,22 @@ struct SuggestionToolbar: View {
         .layoutPriority(1)
     }
 
+    /// 도구 줄 **채움글 찾기 자리**의 개수 `[돋보기 12]` (2026-12-21 사장님 결정, PDR `snippet-search-tool.md` '2026-12-21 개정').
+    ///
+    /// 이모지 배지와 같은 캡슐·같은 99+ 규칙(`SnippetSearchToolBadge`)이고, 누르면 **도구 탭 그대로**(`onToolTap(.snippetSearch)`) —
+    /// 개수는 지금 누르면 열릴 목록 판의 '전체' 수다. 판이 열려 있으면 누르면 닫히므로 낭독도 닫기로 말한다.
+    /// 폭은 다른 배지처럼 제 크기를 먼저 가져간다(`layoutPriority`). 추천단어 줄에는 그리지 않는다(2026-12-17 결정)
+    private func snippetSearchBadgeCell(count: Int, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            badgeCapsule(symbol: ToolbarTool.snippetSearch.symbolName, label: SnippetSearchToolBadge.label(count: count))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(SnippetSearchToolBadge.accessibilityLabel(count: count, isPanelOpen: state.snippetSearchPanel != nil))
+        .frame(minHeight: 38)
+        .layoutPriority(1)
+    }
+
     private func toolButton(
         _ symbol: String, label: String, value: String? = nil, hint: String? = nil, action: @escaping () -> Void
     ) -> some View {
@@ -902,7 +985,7 @@ struct SuggestionToolbar: View {
         // contentShape로 셀 전체를 잡는다 (.plain은 라벨의 불투명 픽셀만 히트 테스트한다).
         Button(action: action) {
             ToolGlyphImage(glyph: glyph, symbolSize: 20)
-                .foregroundStyle(theme.keyText.opacity(0.85))
+                .foregroundStyle(theme.backdropText.opacity(0.85))
                 .frame(maxWidth: .infinity, minHeight: 38)
                 .contentShape(Rectangle())
         }
@@ -994,7 +1077,8 @@ struct KeyboardLayoutView: View {
 
     let state: KeyboardViewState
     let theme: ResolvedTheme
-    let inputModeSwitchButton: AnyView?
+    /// 지구본 단추 — 그림 색(키 글자색)을 받아 만든다. 만들어진 단추를 받으면 테마를 바꿔도 색이 안 따라온다
+    let inputModeSwitchButton: ((Color) -> AnyView)?
     let onEvent: (KeyEvent) -> Void
     var onKeyPress: (() -> Void)? = nil
     /// 스페이스 트랙패드 모드의 문자 단위 커서 이동 (nil이면 기능 없음)
@@ -1005,6 +1089,8 @@ struct KeyboardLayoutView: View {
     var onBackspaceTick: ((UInt64, BackspaceRepeatPhase) -> Void)? = nil
     /// 시스템 키보드 목록 통로 — 목록을 여는 키(`opensInputModeList`)의 키캡에만 넘긴다
     var inputModeList: InputModeListHandler? = nil
+    /// 키가 닿을 때 그 누름을 받는지 — 모든 키캡에 넘긴다(판을 닫은 누름의 둘째 거르기, `PanelTapKeyGuard`, v1.6.0)
+    var acceptsKeyPress: ((CGPoint?) -> Bool)? = nil
 
     var body: some View {
         GeometryReader { geometry in
@@ -1038,8 +1124,8 @@ struct KeyboardLayoutView: View {
             // 조립 지점이 `layout(inputModeSwitchKey: false)`로 지구본 없는 하단 행을 넣으므로
             // 여기 오지 않는다 — 아래 빈 칸은 상태 갱신 사이의 과도기 방어용
             if state.needsInputModeSwitchKey, let button = inputModeSwitchButton {
-                button
-                    .modifier(KeyCapSurface(background: theme.functionKey, cornerRadius: theme.keyCornerRadius))
+                button(theme.keyText)
+                    .modifier(KeyCapSurface(background: theme.functionKeySurface, cornerRadius: theme.keyCornerRadius))
             } else {
                 Color.clear.frame(width: 0)
             }
@@ -1062,7 +1148,8 @@ struct KeyboardLayoutView: View {
                 onBackspaceHoldBegan: key.event == .backspace ? onBackspaceHoldBegan : nil,
                 onBackspaceHoldEnded: key.event == .backspace ? onBackspaceHoldEnded : nil,
                 onBackspaceTick: key.event == .backspace ? onBackspaceTick : nil,
-                inputModeList: key.opensInputModeList ? inputModeList : nil
+                inputModeList: key.opensInputModeList ? inputModeList : nil,
+                acceptsPress: acceptsKeyPress
             )
         }
     }

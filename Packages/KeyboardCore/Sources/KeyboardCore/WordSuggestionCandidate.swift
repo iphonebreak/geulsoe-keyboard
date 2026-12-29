@@ -18,6 +18,10 @@ public struct WordSuggestionCandidate: Equatable, Sendable {
     /// **영어 후보(B5 C5)** — 표시 당시의 원본 라틴 run. 탭할 때 지금 run이 이것과 같아야만 바꾼다(`completeLatinWord`).
     /// nil이면 한글 단어 칩·이모지 칩이다. 영어 칩은 VoiceOver를 영어로 읽힌다(C10 — KeyboardUI)
     public var typedRun: String? = nil
+    /// **한글 단어 칩(v1.6.0)** — 표시 당시의 꼬리 끝 한글 run(`InputController.currentWord`). 탭할 때 지금 낱말이 이것과 같아야만
+    /// 바꾼다(`completeWord(_:expectingRun:)`) — 칩과 글자 키를 함께 눌러 글자가 먼저 들어가면 낱말이 바뀌어 넣지 않는다(친 글자가
+    /// 추천단어에 묻히지 않게). 영어 칩의 `typedRun`과 같은 몫이다. 이모지 칩·영어 칩은 nil(이모지 칩은 `sourceWord`로 본다)
+    public var hangulRun: String? = nil
     /// **이모지 칩의 다른 후보 수**(v1.5.0, PDR `emoji-chip-alternatives.md`) — 묶음 − 1. 혼합·전용 칩 둘 다 같은 값을 싣고
     /// (어느 쪽을 길게 눌러도 같은 패널, 결정 2) 「+n」은 전용 칩에만 그린다(결정 1, KeyboardUI). 단어 칩은 0
     public var alternativeCount: Int = 0
@@ -29,8 +33,9 @@ public struct WordSuggestionCandidate: Equatable, Sendable {
         WordSuggestionCandidate(sourceWord: word, insertionText: word, emoji: nil, accessibilityLabel: word, typedRun: typedRun)
     }
 
-    public static func word(_ word: String) -> WordSuggestionCandidate {
-        WordSuggestionCandidate(sourceWord: word, insertionText: word, emoji: nil, accessibilityLabel: word)
+    /// 한글 단어 칩 — `hangulRun`은 표시 당시의 낱말(후보 줄 `row`가 싣는다). nil이면 조립 지점이 넣지 않는다
+    public static func word(_ word: String, hangulRun: String? = nil) -> WordSuggestionCandidate {
+        WordSuggestionCandidate(sourceWord: word, insertionText: word, emoji: nil, accessibilityLabel: word, hangulRun: hangulRun)
     }
 
     /// `[🚗 자동차]` — 치던 단어를 지우고 이모지·공백·단어(후행 공백 없음, Q3)
@@ -47,13 +52,13 @@ public struct WordSuggestionCandidate: Equatable, Sendable {
 
     public var isEmojiOnly: Bool { emoji != nil && insertionText == emoji }
 
-    /// 후보 줄 — 단어 후보 뒤에 혼합·전용 칩을 붙인다(Q2). 두 칩은 **같은 뽑은 값**이다(수용 기준 15).
+    /// 후보 줄 — 단어 후보 뒤에 혼합·전용 칩을 붙인다(Q2). 단어 칩은 `sourceWord`(지금 치던 낱말)를 표시 때의 낱말로 싣는다(v1.6.0). 두 칩은 **같은 뽑은 값**이다(수용 기준 15).
     /// 단어 후보 개수 상한(이모지가 있으면 한 칸 적게)은 `KeyboardMetrics.wordSuggestionLimit(hasBadge:hasEmojiChips:)`.
     /// `alternativeCount`는 두 이모지 칩에 같이 싣는다(v1.5.0 — `EmojiChipPick.alternativeCount`)
     public static func row(
         words: [String], emoji: String?, sourceWord: String, alternativeCount: Int = 0
     ) -> [WordSuggestionCandidate] {
-        let wordChips = words.map(word)
+        let wordChips = words.map { word($0, hangulRun: sourceWord) }
         guard let emoji else { return wordChips }
         var mixed = emojiWithWord(emoji, word: sourceWord)
         var only = emojiOnly(emoji, word: sourceWord)

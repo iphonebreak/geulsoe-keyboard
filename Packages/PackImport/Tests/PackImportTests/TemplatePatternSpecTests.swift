@@ -62,9 +62,9 @@ struct TemplateBibleCollisionTests {
     func rangeCounterexample() throws {
         let raw = "창세기1장50~{n}절"
         let pattern = try TemplatePatternSpec.parse(raw).get()
-        #expect(BibleReferenceParser.matchSuffix(of: "창세기1장50~1절") == nil)
-        #expect(BibleReferenceParser.matchSuffix(of: "창세기1장50~10절") == nil)
-        #expect(BibleReferenceParser.matchSuffix(of: "창세기1장50~51절") != nil)
+        #expect(BibleReferenceParser.matchSuffix(of: "창세기1장50~1절", tailIsTruncated: false) == nil)
+        #expect(BibleReferenceParser.matchSuffix(of: "창세기1장50~10절", tailIsTruncated: false) == nil)
+        #expect(BibleReferenceParser.matchSuffix(of: "창세기1장50~51절", tailIsTruncated: false) != nil)
         let first = try #require(TemplatePatternSpec.firstBibleCollision(pattern, raw: raw))
         #expect((50...51).contains(first))
     }
@@ -84,9 +84,9 @@ struct TemplateBibleCollisionTests {
         let raw = "창 세 기 {n}장 1절"
         let pattern = try TemplatePatternSpec.parse(raw).get()
         #expect(pattern == TemplatePattern(prefix: "창세기", suffix: "장1절"))
-        #expect(BibleReferenceParser.matchSuffix(of: "창세기1장1절") != nil)
-        #expect(BibleReferenceParser.matchSuffix(of: "창 세 기 1장 1절") == nil)
-        #expect(BibleReferenceParser.matchSuffix(of: "창세기 1 장1절") == nil)
+        #expect(BibleReferenceParser.matchSuffix(of: "창세기1장1절", tailIsTruncated: false) != nil)
+        #expect(BibleReferenceParser.matchSuffix(of: "창 세 기 1장 1절", tailIsTruncated: false) == nil)
+        #expect(BibleReferenceParser.matchSuffix(of: "창세기 1 장1절", tailIsTruncated: false) == nil)
         #expect(TemplatePatternSpec.firstBibleCollision(pattern, raw: raw) == 1)
     }
 
@@ -105,6 +105,18 @@ struct TemplateBibleCollisionTests {
             let pattern = try TemplatePatternSpec.parse(raw).get()
             #expect(TemplatePatternSpec.firstBibleCollision(pattern, raw: raw) == 1)
         }
+    }
+
+    /// v1.6.0 — 성경 파서가 「삿 11 4」(장과 절을 띄어 쓴 모양)도 받게 됐지만 이 검사는 **예전 두 모양**(N장 M절 · N:M)만 본다.
+    /// 새 모양까지 보면 잘 되던 팩을 다시 가져오거나 바꿀 때 거절된다(`docs/v1.6.0/design-reviews/bible-spaced-reference.md` 「이미 가져온 팩」).
+    /// 겹쳐도 틀이 성경보다 먼저라 팩이 이기고 성경은 둘째 후보로 남는다
+    @Test("띄어 친 성경 모양과 겹치는 틀은 예전처럼 받는다", arguments: [
+        "찬송가{n}장", "찬송가 {n}", "시편{n}", "교독문 {n}", "대상 {n}", "고전 {n}번",
+        "사사기 {n} 4", "대상 {n} 1", "사사기 11 4-{n}", "사사기 {n} 4절", "고전 {n} 1절"
+    ])
+    func spacedFormIsNotCollision(raw: String) throws {
+        let pattern = try TemplatePatternSpec.parse(raw).get()
+        #expect(TemplatePatternSpec.firstBibleCollision(pattern, raw: raw) == nil)
     }
 }
 

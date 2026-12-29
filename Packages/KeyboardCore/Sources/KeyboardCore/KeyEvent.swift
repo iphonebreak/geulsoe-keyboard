@@ -101,6 +101,20 @@ public enum AutoCapitalization: Equatable, Sendable {
     case sentences
     /// 전부 대문자
     case allCharacters
+
+    /// 앱이 준 규칙을 입력란 종류에 맞춘다 — **이메일·URL 칸에서는 첫 글자 대문자(문장·낱말)를 하지 않는다**(v1.6.0).
+    ///
+    /// 주소는 소문자로 시작하는 것이 맞고, 칸을 옮길 때 앱이 대문자 규칙을 종류보다 먼저 알려 주는 짧은 사이
+    /// (「이메일 칸인데 문장 첫 글자 대문자」)에 대문자 자판이 스치는 것도 막는다.
+    /// `.words`도 막는 까닭: 이름 칸으로 옮길 때 같은 순서로 먼저 온다. `.allCharacters`는 첫 글자 규칙이 아니고 기본값도 아니어서
+    /// 앱이 일부러 준 것이다 — 그대로 따른다.
+    public func inField(isEmailOrURL: Bool) -> AutoCapitalization {
+        guard isEmailOrURL else { return self }
+        return switch self {
+        case .sentences, .words: .none
+        case .none, .allCharacters: self
+        }
+    }
 }
 
 /// 스페이스 오른쪽 문장부호 키의 내용 — 입력란 `keyboardType`에 따라 조립 지점이 고른다

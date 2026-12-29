@@ -134,7 +134,7 @@ public enum BibleVersePreview {
 
     /// 행 안에서 본문이 못 쓰는 폭(pt) — 고정 36(패널 좌우 4·4, 행 좌우 10·10, 주소와 본문 사이 8)에
     /// 주소 표기 몫(13pt 굵게 — 실측 「13:30」 27.6 ~ 「전체」 탭 「창 13:30」 62.4)을 넉넉히 더한 값.
-    static let reservedRowWidth = 100.0
+    public static let reservedRowWidth = 100.0
     /// 창 **끝**을 정할 때 글자 하나에 잡는 폭(pt) — 성경 본문 14pt의 평균(한글 12.1·공백 3.8 → 10.06,
     /// macOS 시스템 글꼴 실측 2026-11-25 리뷰). 창이 실제 들어갈 양보다 조금 길면 화면 끝은 SwiftUI 말줄임
     /// (`truncationMode(.tail)`)이 자르고, 짧으면 빈자리를 두고 「...」로 끊긴다(백로그 21의 그 모습).
@@ -164,12 +164,14 @@ public enum BibleVersePreview {
             self.visibleLength = visibleLength
         }
 
-        public init(panelWidth: Double) {
-            guard panelWidth.isFinite, panelWidth > reservedRowWidth else {
+        /// - Parameter reservedWidth: 줄 안에서 본문이 못 쓰는 폭 — 기본은 절 주소가 앞에 서는 구절 줄,
+        ///   채움글 찾기 줄은 주소가 없어 더 작다(`SnippetSearchRowComposer`)
+        public init(panelWidth: Double, reservedWidth: Double = BibleVersePreview.reservedRowWidth) {
+            guard panelWidth.isFinite, panelWidth > reservedWidth else {
                 self = .minimum
                 return
             }
-            let textWidth = panelWidth - reservedRowWidth
+            let textWidth = panelWidth - reservedWidth
             let window = min(maximumWindowLength, max(BibleVersePreview.windowLength, Int(textWidth / averageCharacterWidth)))
             self.windowLength = window
             self.visibleLength = min(window, max(1, Int(textWidth / widestCharacterWidth)))
@@ -196,24 +198,31 @@ public enum BibleVersePreview {
         let characters = Array(text)
         let pullLength = min(windowLength, visibleLength ?? windowLength)
 
-        // 검색어가 시작하는 자리 — 없으면 0(머리부터).
-        // `firstIndex`가 정확 탐색에 실패하면 공백을 건너뛰며 한 번 더 본다 —
-        // 띄어쓰기 무시로 걸린 절에서 **엉뚱한 자리에 창이 열리는 것**을 막는다.
-        let matchStart = firstIndex(of: Array(query.filter { !$0.isWhitespace }), in: characters)
-            ?? firstIndex(of: Array(query), in: characters)
-            ?? 0
-        // 절 전체가 창에 들어가고 검색어도 보이는 앞쪽 안이면 그대로 — 창(평균 폭)에는 들어가도
-        // 검색어가 보이는 앞쪽(가장 넓은 폭) 밖이면 화면 말줄임 뒤로 숨을 수 있어 아래에서 당긴다
-        let matchEnd = matchStart + query.count
-        if characters.count <= windowLength, matchEnd <= pullLength { return text }
-        // 끝 가까운 검색어는 창을 당겨 **보이는 앞쪽(`pullLength`) 안**에 들인다 — 창 끝은 그대로 본문 끝까지
-        let start = max(0, min(matchStart - leadingContext, characters.count - pullLength))
-        let end = min(characters.count, start + windowLength)
+        // 검색어가 걸린 자리 — 없으면 머리부터.
+        // 똑같은 말 → 붙인 말 → 모두 무시 차례로 본다(2026-12-23, 찾기 차례와 같다) —
+        // 붙인 말·모두 무시로 걸린 절에서 **엉뚱한 자리에 창이 열리는 것**을 막는다.
+        let match = firstMatch(of: query, in: characters) ?? 0..<query.count
+        let bounds = windowBounds(characterCount: characters.count, match: match,
+                                  leadingContext: leadingContext, windowLength: windowLength, pullLength: pullLength)
+        let (start, end) = (bounds.lowerBound, bounds.upperBound)
+        if bounds == characters.indices { return text }
 
         var window = String(characters[start..<end])
         if start > 0 { window = "..." + window }
         if end < characters.count { window += "..." }
         return window
+    }
+
+    /// 걸린 자리가 보이는 창(글자 자리) — 채움글 찾기 줄도 같은 식을 쓴다(걸린 자리를 스스로 낸다)
+    static func windowBounds(
+        characterCount: Int, match: Range<Int>, leadingContext: Int = leadingContext, windowLength: Int, pullLength: Int
+    ) -> Range<Int> {
+        // 전체가 창에 들어가고 검색어도 보이는 앞쪽 안이면 그대로 — 창(평균 폭)에는 들어가도
+        // 검색어가 보이는 앞쪽(가장 넓은 폭) 밖이면 화면 말줄임 뒤로 숨을 수 있어 아래에서 당긴다
+        if characterCount <= windowLength, match.upperBound <= pullLength { return 0..<characterCount }
+        // 끝 가까운 검색어는 창을 당겨 **보이는 앞쪽(`pullLength`) 안**에 들인다 — 창 끝은 그대로 본문 끝까지
+        let start = max(0, min(match.lowerBound - leadingContext, characterCount - pullLength))
+        return start..<min(characterCount, start + windowLength)
     }
 
     /// 미리보기 창 안에서 검색어가 **나오는 자리 전부** — 형광펜 칠할 구간이다.
@@ -231,7 +240,7 @@ public enum BibleVersePreview {
     ///
     /// ## 성능
     ///
-    /// 창이 짧다는 점에 기댄다 — 목록은 `LazyVStack`이라 보이는 행만 그리고,
+    /// 창이 짧다는 점에 기댄다 — 목록은 화면 근처의 행만 그리고(KeyboardUI `LongRowList`),
     /// 행마다 도는 것은 창 길이(28자 ~ `maximumWindowLength`) 탐색이다.
     ///
     /// - Returns: 겹치지 않는 구간들. 검색어가 비었거나 창에 없으면 **빈 배열**(아무 것도 안 칠한다).
@@ -248,21 +257,40 @@ public enum BibleVersePreview {
         }
         if !ranges.isEmpty { return ranges }
 
-        // ★ 정확히 못 찾았다 — 띄어쓰기 무시 검색으로 걸린 절이다(2026-09-21).
-        //   그냥 두면 **형광펜이 하나도 안 칠해진다.** 공백을 건너뛰며 다시 찾는다.
+        // ★ 똑같이 못 찾았다 — 붙인 말 또는 모두 무시로 걸린 절이다(2026-09-21, 2026-12-23).
+        //   그냥 두면 **형광펜이 하나도 안 칠해진다.** 붙인 말(사용자가 띄운 자리만 공백을 건너뜀)을 먼저,
+        //   없을 때만 모두 무시로 다시 찾는다 — 찾기 차례와 같다. 찾기 단계는 결과 전체에서 갈리므로
+        //   (어느 절에든 똑같은 말이 있으면 붙인 말을 안 본다) 이 차례가 절마다 찾기 규칙과 정확히 같다.
+        //   모두 무시를 먼저 보면 붙인 말로 찾은 절에서 사용자가 붙여 쓴 글자 사이에 공백이 낀 자리까지 칠한다.
+        //   붙인 말은 찾기와 같은 문턱(`SpacedQueryRule.allowsJoining` — 줄바꿈 든 말은 아님)일 때만 본다.
         let characters = Array(preview)
-        let needle = Array(query.filter { !$0.isWhitespace })
-        return spaceInsensitiveSpans(of: needle, in: characters).map { span in
+        let pattern = gapPattern(of: query)
+        var spans = SpacedQueryRule.allowsJoining(query)
+            ? spaceInsensitiveSpans(of: pattern.needle, in: characters, typedGaps: pattern.gaps)
+            : []
+        if spans.isEmpty { spans = spaceInsensitiveSpans(of: pattern.needle, in: characters) }
+        return spans.map { span in
             preview.index(preview.startIndex, offsetBy: span.lowerBound)
                 ..< preview.index(preview.startIndex, offsetBy: span.upperBound)
         }
     }
 
-    /// 글자 배열 안에서 `needle`이 처음 나오는 자리. `String.range(of:)`를 쓰지 않는 이유는
-    /// 창을 **글자 수**로 잘라야 해서 인덱스가 글자 단위여야 하기 때문이다.
+    /// 글자 배열 안에서 `query`가 처음 걸린 구간(글자 인덱스) — 똑같은 말 → 붙인 말 → 모두 무시 차례.
+    /// `String.range(of:)`를 쓰지 않는 이유는 창을 **글자 수**로 잘라야 해서 인덱스가 글자 단위여야 하기 때문이다.
     ///
-    /// **정확히 못 찾으면 공백을 건너뛰며 한 번 더 본다** — 띄어쓰기 무시 검색으로 걸린 절은
-    /// 「오래참음」으로 찾았는데 본문은 「오래 참음」이라 정확 탐색이 실패한다(2026-09-21).
+    /// 붙인 말·모두 무시로 걸린 절은 '이름 으로'로 찾았는데 본문은 '이름으로'라 똑같은 탐색이 실패한다.
+    static func firstMatch(of query: String, in haystack: [Character]) -> Range<Int>? {
+        let exactNeedle = Array(query)
+        if let start = firstIndex(of: exactNeedle, in: haystack) { return start..<(start + exactNeedle.count) }
+        let pattern = gapPattern(of: query)
+        if SpacedQueryRule.allowsJoining(query),
+           let span = spaceInsensitiveSpans(of: pattern.needle, in: haystack, typedGaps: pattern.gaps).first {
+            return span
+        }
+        return spaceInsensitiveSpans(of: pattern.needle, in: haystack).first
+    }
+
+    /// 글자 배열 안에서 `needle`이 **그대로** 처음 나오는 자리.
     private static func firstIndex(of needle: [Character], in haystack: [Character]) -> Int? {
         guard !needle.isEmpty, haystack.count >= needle.count else { return nil }
         for start in 0...(haystack.count - needle.count) {
@@ -273,7 +301,25 @@ public enum BibleVersePreview {
             }
             if matched { return start }
         }
-        return spaceInsensitiveSpans(of: needle, in: haystack).first?.lowerBound
+        return nil
+    }
+
+    /// 찾을 말에서 공백을 뺀 글자들과, 글자마다 **바로 앞에 사용자가 띄웠나**(`gaps[i]`) — 붙인 말 규칙의 표.
+    /// 스캐너(`BibleByteScanner.searchJoiningTypedSpaces`)가 바이트마다 드는 표와 같은 뜻이다.
+    static func gapPattern(of query: String) -> (needle: [Character], gaps: [Bool]) {
+        var needle: [Character] = []
+        var gaps: [Bool] = []
+        var pendingGap = false
+        for character in query {
+            if character.isWhitespace {
+                pendingGap = !needle.isEmpty
+                continue
+            }
+            needle.append(character)
+            gaps.append(pendingGap)
+            pendingGap = false
+        }
+        return (needle, gaps)
     }
 
     /// 공백을 건너뛰며 `needle`이 맞는 **본문 구간들**(글자 인덱스, 끝 배타).
@@ -286,7 +332,12 @@ public enum BibleVersePreview {
     /// 형광펜은 「여기가 맞은 자리다」를 말하는 것이고, 그 자리는 끊긴 곳이 아니라 이어진 구간이다.
     ///
     /// needle 쪽 공백은 호출자가 빼서 넘긴다. 본문 쪽 공백만 건너뛴다.
-    static func spaceInsensitiveSpans(of needle: [Character], in haystack: [Character]) -> [Range<Int>] {
+    ///
+    /// - Parameter typedGaps: 주면 **붙인 말** — 본문 공백은 `typedGaps[i]`가 참인 글자 `needle[i]` 바로 앞에서만
+    ///   건너뛴다(사용자가 띄운 자리). nil이면 모두 무시(어디서나 건너뜀).
+    static func spaceInsensitiveSpans(
+        of needle: [Character], in haystack: [Character], typedGaps: [Bool]? = nil
+    ) -> [Range<Int>] {
         guard !needle.isEmpty else { return [] }
         var spans: [Range<Int>] = []
         var start = 0
@@ -296,7 +347,12 @@ public enum BibleVersePreview {
             var cursor = start
             var index = 0
             while index < needle.count, cursor < haystack.count {
-                if haystack[cursor].isWhitespace { cursor += 1; continue }
+                if haystack[cursor].isWhitespace {
+                    // 붙인 말은 사용자가 띄운 자리에서만 본문 공백을 넘는다
+                    guard typedGaps?[index] ?? true else { break }
+                    cursor += 1
+                    continue
+                }
                 guard haystack[cursor] == needle[index] else { break }
                 cursor += 1
                 index += 1

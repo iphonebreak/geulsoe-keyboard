@@ -62,6 +62,23 @@ struct KeyboardSettingsTests {
         #expect(decoded.danmoeumTimeout == 0.3, "Phase 3 신규 필드도 기본값으로 채워진다")
     }
 
+    @Test("★ '키만 테마 색' — 새 설치와 이 값이 없는 저장분은 꺼짐이고, 켜서 저장하면 켜짐으로 읽히며 다른 설정은 그대로다")
+    func themeColorsKeysOnly() throws {
+        #expect(!KeyboardSettings.default.themeColorsKeysOnly)
+        var settings = KeyboardSettings.default
+        settings.selectedThemeID = "midnight"
+        settings.appearance = .dark
+        settings.themeColorsKeysOnly = true
+        let saved = try JSONEncoder().encode(settings)
+        #expect(try JSONDecoder().decode(KeyboardSettings.self, from: saved) == settings)
+
+        var object = try #require(try JSONSerialization.jsonObject(with: saved) as? [String: Any])
+        #expect(object.removeValue(forKey: "themeColorsKeysOnly") as? Bool == true)
+        let old = try JSONDecoder().decode(KeyboardSettings.self, from: JSONSerialization.data(withJSONObject: object))
+        settings.themeColorsKeysOnly = false
+        #expect(old == settings, "나머지 값은 저장된 그대로다")
+    }
+
     /// Phase 5.5 마이그레이션 함정 방어 — snippetsEnabled가 없는 저장분은 기본 켬으로 읽힌다.
     @Test("snippetsEnabled가 없는 구버전 JSON은 기본 켬으로 디코딩된다")
     func decodesLegacyJSONWithoutSnippetsEnabled() throws {
@@ -181,13 +198,13 @@ struct KeyboardSettingsTests {
         let decoded = try JSONDecoder().decode(KeyboardSettings.self, from: legacy)
         // 뒤에 붙는 순서는 `allCases` 순서다 — v1.0.1에서 dismiss가 맨 끝으로 갔다.
         // v1.1.0: 📖은 **뒤에 붙지 않는다** — 디코더가 이모지 바로 뒤로 끼운 뒤라서다
-        #expect(decoded.orderedTools == [.emoji, .bibleSearch, .oneHanded, .cursorLeft, .cursorRight, .clipboard, .dismiss])
+        #expect(decoded.orderedTools == [.emoji, .bibleSearch, .snippetSearch, .oneHanded, .cursorLeft, .cursorRight, .clipboard, .dismiss])
         #expect(KeyboardSettings.default.orderedTools == ToolbarTool.allCases)
         // 중복은 첫 등장만
         let dup = #"{"toolOrder":["cursor","cursor","dismiss"]}"#.data(using: .utf8)!
         // 이모지가 저장 순서에 없으면 `dismiss` 앞으로 물러난다 (그 다음이 맨 뒤)
         #expect(try JSONDecoder().decode(KeyboardSettings.self, from: dup).orderedTools
-                == [.cursorLeft, .cursorRight, .bibleSearch, .oneHanded, .dismiss, .clipboard, .emoji])
+                == [.cursorLeft, .cursorRight, .bibleSearch, .snippetSearch, .oneHanded, .dismiss, .clipboard, .emoji])
     }
 
     // MARK: - v1.0.1 툴바 순서 1회성 마이그레이션 (fixture 5종)
@@ -199,7 +216,7 @@ struct KeyboardSettingsTests {
     @Test("마이그레이션 1 — 신규 설치는 새 기본값이고 전환 완료 상태로 시작한다")
     func migrationFreshInstall() {
         let fresh = KeyboardSettings()
-        #expect(fresh.toolOrder == [.cursorLeft, .cursorRight, .clipboard, .emoji, .bibleSearch, .oneHanded, .dismiss])
+        #expect(fresh.toolOrder == [.cursorLeft, .cursorRight, .clipboard, .emoji, .bibleSearch, .snippetSearch, .oneHanded, .dismiss])
         #expect(fresh.toolOrder == ToolbarTool.allCases)
         #expect(fresh.toolOrderMigratedV101, "신규 설치는 전환할 것이 없다")
     }
@@ -220,7 +237,7 @@ struct KeyboardSettingsTests {
         let decoded = try JSONDecoder().decode(KeyboardSettings.self, from: custom)
         // ★ 기존 도구의 **상대 순서는 하나도 안 바뀐다.** 📖만 이모지 바로 뒤에 끼었다 —
         //   스플라이스 방식을 안 쓴 이유가 이것이다(그쪽은 dismiss를 2번→6번으로 민다).
-        #expect(decoded.toolOrder == [.emoji, .bibleSearch, .oneHanded, .dismiss, .clipboard, .cursorLeft, .cursorRight],
+        #expect(decoded.toolOrder == [.emoji, .bibleSearch, .snippetSearch, .oneHanded, .dismiss, .clipboard, .cursorLeft, .cursorRight],
                 "사용자가 정한 순서는 그대로")
         #expect(decoded.toolOrderMigratedV101, "전환 대상이 아니어도 플래그는 선다 — 다시 묻지 않는다")
     }
@@ -233,7 +250,7 @@ struct KeyboardSettingsTests {
          "toolOrderMigratedV101":true}
         """#.data(using: .utf8)!
         let decoded = try JSONDecoder().decode(KeyboardSettings.self, from: reverted)
-        #expect(decoded.toolOrder == KeyboardSettings.legacyDefaultToolOrder + [.bibleSearch, .oneHanded],
+        #expect(decoded.toolOrder == KeyboardSettings.legacyDefaultToolOrder + [.bibleSearch, .snippetSearch, .oneHanded],
                 "사용자 선택이므로 유지된다 — 여기서 덮어쓰면 영구 고착 버그다. 📖만 이모지 뒤에 붙는다")
         #expect(decoded.toolOrderMigratedV101)
     }
@@ -258,7 +275,7 @@ struct KeyboardSettingsTests {
     @Test("📖 저장분 1 — 신규 설치는 선언 순서 그대로다")
     func bibleOrderFreshInstall() {
         #expect(KeyboardSettings().toolOrder
-                == [.cursorLeft, .cursorRight, .clipboard, .emoji, .bibleSearch, .oneHanded, .dismiss])
+                == [.cursorLeft, .cursorRight, .clipboard, .emoji, .bibleSearch, .snippetSearch, .oneHanded, .dismiss])
         #expect(KeyboardSettings().bibleSearchInToolOrderMigrated, "끼울 것이 없다")
     }
 
@@ -269,7 +286,7 @@ struct KeyboardSettingsTests {
             .data(using: .utf8)!
         let decoded = try JSONDecoder().decode(KeyboardSettings.self, from: saved)
         #expect(decoded.toolOrder
-                == [.cursorLeft, .cursorRight, .clipboard, .emoji, .bibleSearch, .oneHanded, .dismiss])
+                == [.cursorLeft, .cursorRight, .clipboard, .emoji, .bibleSearch, .snippetSearch, .oneHanded, .dismiss])
         #expect(decoded.bibleSearchInToolOrderMigrated)
     }
 
@@ -279,12 +296,12 @@ struct KeyboardSettingsTests {
             .data(using: .utf8)!
         let decoded = try JSONDecoder().decode(KeyboardSettings.self, from: saved)
         #expect(decoded.toolOrder
-                == [.dismiss, .emoji, .bibleSearch, .oneHanded, .clipboard, .cursorRight, .cursorLeft])
+                == [.dismiss, .emoji, .bibleSearch, .snippetSearch, .oneHanded, .clipboard, .cursorRight, .cursorLeft])
         // ★ 「내리기」를 1번에 둔 사용자다. `dismiss` 앵커였다면 📖이 **맨 앞**에 꽂혀
         //   사용자가 손수 정한 1번 자리를 빼앗았다. 이모지 앵커는 그런 일이 없다.
         #expect(decoded.toolOrder.first == .dismiss, "사용자가 정한 1번 자리를 빼앗지 않는다")
         // 📖를 뺀 나머지가 저장분과 **완전히 같다**
-        #expect(decoded.toolOrder.filter { $0 != .bibleSearch && $0 != .oneHanded }
+        #expect(decoded.toolOrder.filter { $0 != .bibleSearch && $0 != .snippetSearch && $0 != .oneHanded }
                 == [.dismiss, .emoji, .clipboard, .cursorRight, .cursorLeft])
     }
 
@@ -295,10 +312,10 @@ struct KeyboardSettingsTests {
             .data(using: .utf8)!
         let decoded = try JSONDecoder().decode(KeyboardSettings.self, from: saved)
         #expect(decoded.toolOrder
-                == [.cursorLeft, .cursorRight, .clipboard, .emoji, .bibleSearch, .oneHanded, .dismiss])
+                == [.cursorLeft, .cursorRight, .clipboard, .emoji, .bibleSearch, .snippetSearch, .oneHanded, .dismiss])
         // 1.4.x 저장분이라 한 손 키보드는 꺼짐으로 뒤에 붙는다(2026-12-08 사장님 결정).
         // 구절 찾기 스위치가 꺼진(키 없음) 저장분이라 구절 찾기도 툴바에서 빠진다(같은 날 사장님 답)
-        #expect(decoded.disabledTools == [.emoji, .bibleSearch, .oneHanded], "끔 상태는 그대로")
+        #expect(decoded.disabledTools == [.emoji, .bibleSearch, .oneHanded, .snippetSearch], "끔 상태는 그대로")
     }
 
     @Test("📖 저장분 5 — v1.0.0(단일 cursor + 구 기본 순서)은 v1.0.1 전환을 거친 뒤 끼워진다")
@@ -315,7 +332,7 @@ struct KeyboardSettingsTests {
         // 사용자가 📖를 맨 앞으로 옮겨 둔 v1.1.0 저장분.
         // **플래그 유/무 양쪽**에서 보존돼야 한다 — 판정이 존재 여부라 플래그와 무관하다.
         // v1.5.0부터 한 손 키보드가 📖 바로 뒤에 끼므로 기대값에 함께 넣는다 — 📖 자리(맨 앞)는 그대로다
-        let moved = [ToolbarTool.bibleSearch, .oneHanded, .cursorLeft, .cursorRight, .clipboard, .emoji, .dismiss]
+        let moved = [ToolbarTool.bibleSearch, .snippetSearch, .oneHanded, .cursorLeft, .cursorRight, .clipboard, .emoji, .dismiss]
         for flag in ["true", "false"] {
             let saved = """
             {"toolOrder":["bibleSearch","cursorLeft","cursorRight","clipboard","emoji","dismiss"],
@@ -333,9 +350,9 @@ struct KeyboardSettingsTests {
         // 플래그가 「이 저장분은 전환을 겪지 않았다」를 기록하지 못한다.
         let saved = #"{"toolOrder":["emoji"],"toolOrderMigratedV101":true}"#.data(using: .utf8)!
         let decoded = try JSONDecoder().decode(KeyboardSettings.self, from: saved)
-        #expect(decoded.toolOrder == [.emoji, .bibleSearch, .oneHanded])
+        #expect(decoded.toolOrder == [.emoji, .bibleSearch, .snippetSearch, .oneHanded])
         #expect(decoded.orderedTools
-                == [.emoji, .bibleSearch, .oneHanded, .cursorLeft, .cursorRight, .clipboard, .dismiss])
+                == [.emoji, .bibleSearch, .snippetSearch, .oneHanded, .cursorLeft, .cursorRight, .clipboard, .dismiss])
     }
 
     @Test("📖 끼우기 — 이모지가 없으면 내리기 앞, 그것도 없으면 맨 뒤")
@@ -355,7 +372,7 @@ struct KeyboardSettingsTests {
     @Test("한 손 키보드 도구 — 기본 자리는 구절 찾기 뒤·내리기 앞, 이름·아이콘")
     func oneHandedToolBasics() {
         #expect(ToolbarTool.allCases
-                == [.cursorLeft, .cursorRight, .clipboard, .emoji, .bibleSearch, .oneHanded, .dismiss])
+                == [.cursorLeft, .cursorRight, .clipboard, .emoji, .bibleSearch, .snippetSearch, .oneHanded, .dismiss])
         #expect(ToolbarTool.oneHanded.rawValue == "oneHanded")
         #expect(ToolbarTool.oneHanded.displayName == "한 손 키보드")
         #expect(ToolbarTool.oneHanded.symbolName == "keyboard.onehanded.left")
@@ -396,7 +413,7 @@ struct KeyboardSettingsTests {
         """.data(using: .utf8)!
         let decodedCustom = try JSONDecoder().decode(KeyboardSettings.self, from: custom)
         #expect(decodedCustom.toolOrder
-                == [.dismiss, .emoji, .bibleSearch, .oneHanded, .cursorLeft, .cursorRight, .clipboard])
+                == [.dismiss, .emoji, .bibleSearch, .snippetSearch, .oneHanded, .cursorLeft, .cursorRight, .clipboard])
     }
 
     @Test("★ 한 손 키보드 도구는 이 화면이 한쪽 위치를 쓸 수 있을 때만 보인다")
@@ -404,12 +421,12 @@ struct KeyboardSettingsTests {
         // 기본은 꺼짐(2026-12-08 사장님 결정) — 편집기에서 켠 사용자 기준으로 본다
         var settings = KeyboardSettings.default
         #expect(!settings.visibleTools(isSecureTextEntry: false, keypadPositionAvailable: true).contains(.oneHanded))
-        settings.disabledTools = [.bibleSearch]
+        settings.disabledTools = [.bibleSearch, .snippetSearch]
         #expect(settings.visibleTools(isSecureTextEntry: false, keypadPositionAvailable: true).contains(.oneHanded))
         #expect(!settings.visibleTools(isSecureTextEntry: false, keypadPositionAvailable: false).contains(.oneHanded))
         // 끄면 안 보인다
         var off = settings
-        off.disabledTools = [.bibleSearch, .oneHanded]
+        off.disabledTools = [.bibleSearch, .snippetSearch, .oneHanded]
         #expect(!off.visibleTools(isSecureTextEntry: false, keypadPositionAvailable: true).contains(.oneHanded))
         // 다른 도구는 이 값과 무관하다
         let without = settings.visibleTools(isSecureTextEntry: false, keypadPositionAvailable: false)
@@ -446,7 +463,7 @@ struct KeyboardSettingsTests {
         #expect("오른쪽으로".count == 5)
     }
 
-    /// ★ **칸 수 전제를 고정한다** (2026-09-22 검증자 #2-5 → 2026-12-03 7칸으로 개정).
+    /// ★ **칸 수 전제를 고정한다** (2026-09-22 검증자 #2-5 → 2026-12-03 7칸, v1.6.0 8칸으로 개정).
     ///
     /// 「4글자」 상한은 **SE 6칸(약 44.8pt)** 에서 화면으로 확인한 값이다. v1.5.0에서 「한 손 키보드」 도구가 들어와
     /// 구절 찾기를 켠 사용자는 **7칸(약 37.6pt)** 이 된다 — 그 폭이면 「클립보드」(4글자 ≈ 44pt)가 「클립보/드」로 끊긴다.
@@ -462,24 +479,24 @@ struct KeyboardSettingsTests {
     /// ```
     ///
     /// 이름표는 `.caption2`(11pt)이고 한글은 거의 전각이라 **글자당 약 11pt**로 본다.
-    @Test("★ 7칸 전제와 이름표 축소 — 그 폭에서 모든 이름이 들어간다")
+    @Test("★ 8칸 전제와 이름표 축소 — 그 폭에서 모든 이름이 들어간다")
     func stripFitsEveryNameWithScaledLabels() {
         let toolCount = ToolbarTool.allCases.count
-        #expect(toolCount == 7, "도구 수가 바뀌었다 — 아래 폭 계산과 이름표 축소를 다시 내야 한다")
+        #expect(toolCount == 8, "도구 수가 바뀌었다 — 아래 폭 계산과 이름표 축소를 다시 내야 한다")
 
         let stripWidth = 315.0          // SE(375pt)
         let inset = 16.0, spacing = 6.0, maxCell = 84.0
         let n = Double(toolCount)
         let cell = min(maxCell, (stripWidth - inset - spacing * (n - 1)) / n)
-        #expect(cell > 37 && cell < 38.5, "SE 7칸 셀 폭이 \(cell)pt다 — 전제가 바뀌었다")
+        #expect(cell > 31.5 && cell < 33, "SE 8칸 셀 폭이 \(cell)pt다 — 전제가 바뀌었다")
 
         // 줄이지 않으면 「클립보드」가 들어가지 않는다 — 축소가 필요한 이유
         #expect(Double("클립보드".count) * 11.0 > cell)
 
         // 화면(`ToolbarOrderPreview.labelScale`)이 부르는 바로 그 함수 — 축소를 빼거나 기준 폭을 줄이면 여기서 걸린다
         let scale = ToolbarStripLabel.scale(cellWidth: cell)
-        #expect(scale < 1, "SE 7칸은 줄여야 한다")
-        let glyph = 11.0 * scale        // 약 9.2pt
+        #expect(scale < 1, "SE 8칸은 줄여야 한다")
+        let glyph = 11.0 * scale        // 약 7.9pt
         let maxChunk = Int(cell / glyph)
         #expect(maxChunk >= 4, "줄인 글자로 4글자 토막(「클립보드」)이 들어가야 한다 — 지금 \(maxChunk)글자")
 
@@ -516,8 +533,8 @@ struct KeyboardSettingsTests {
             .data(using: .utf8)!
         let decoded = try JSONDecoder().decode(KeyboardSettings.self, from: json)
         // 1.4.x 저장분이라 한 손 키보드가 꺼짐으로 뒤에 붙는다(2026-12-08 사장님 결정). 구절 찾기 스위치가 꺼진(키 없음) 저장분이라 구절 찾기도
-        #expect(decoded.disabledTools == [.cursorLeft, .cursorRight, .bibleSearch, .oneHanded])
-        #expect(decoded.orderedTools == [.emoji, .bibleSearch, .oneHanded, .dismiss, .cursorLeft, .cursorRight, .clipboard])
+        #expect(decoded.disabledTools == [.cursorLeft, .cursorRight, .bibleSearch, .oneHanded, .snippetSearch])
+        #expect(decoded.orderedTools == [.emoji, .bibleSearch, .snippetSearch, .oneHanded, .dismiss, .cursorLeft, .cursorRight, .clipboard])
         #expect(decoded.numberRowEnabled == true, "한 원소가 이상해도 다른 필드는 정상 디코딩")
     }
 
@@ -551,7 +568,7 @@ struct KeyboardSettingsTests {
         let legacy = #"{"enabledTools":["cursor","clipboard","emoji"]}"#.data(using: .utf8)!
         let decoded = try JSONDecoder().decode(KeyboardSettings.self, from: legacy)
         // 예외 둘 — 1.4.x 저장분에서 한 손 키보드는 꺼짐, 구절 찾기는 스위치를 따른다(꺼짐, 키 없음 — 2026-12-08 사장님 결정)
-        #expect(decoded.disabledTools == [.bibleSearch, .oneHanded], "옵트아웃 기본 = 나머지 전부 켬 (dismiss 포함)")
+        #expect(decoded.disabledTools == [.bibleSearch, .snippetSearch, .oneHanded], "옵트아웃 기본 = 나머지 전부 켬 (dismiss 포함)")
         #expect(decoded.numberRowEnabled == false, "숫자 줄 기본 끔")
     }
 }

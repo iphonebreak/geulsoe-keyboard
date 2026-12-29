@@ -26,6 +26,16 @@ public enum BibleSearchText {
     /// 「전체, 517건, 4개 중 1번째」처럼 이 이름으로 시작한다.
     public static let allBooksName = "전체"
 
+    /// 판 위 줄의 낱말 칩 묶음이 읽어 주는 이름(v1.6.0) — 책 필터 줄처럼 묶음 전체가 **하나의 조절 가능한 요소**다
+    /// (PDR `docs/v1.6.0/design-reviews/bible-search-word-chips.md` 7절).
+    public static let wordChoiceLabel = "찾을 말"
+
+    /// 낱말 칩 묶음의 힌트 — 책 필터 줄의 힌트와 같은 모양
+    public static let wordChoiceHint = "위아래로 쓸어서 찾을 말을 바꿔요"
+
+    /// 앞쪽 낱말을 골랐을 때 값 끝에 붙인다 — 그 목록의 구절은 친 글을 지우지 않고 넣는다
+    public static let keepsTypedTextNote = "친 글은 그대로 둬요"
+
     /// 패널을 닫고 자판으로 돌아가는 막대.
     public static let backToKeyboardLabel = "자판으로 돌아가기"
 

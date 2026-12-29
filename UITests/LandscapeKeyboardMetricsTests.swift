@@ -74,6 +74,10 @@ final class LandscapeKeyboardMetricsTests: XCTestCase {
 
         // 글쇠가 이미 마지막 사용 자판이면 바로 뜬다. 아니면 지구본을 돈다.
         try switchToGeulsoe(maxHops: 6)
+        // 키 피치는 한글 자모 라벨로 잰다 — 글쇠가 영어로 떴으면(v1.6.0 마지막 언어) 한글로 맞춘다
+        metrics["switch.toHangul"] = try startInHangul(keyboard: keyboard) {
+            keyboard.descendants(matching: .any).matching(NSPredicate(format: "label == '한영 전환'")).firstMatch.tap()
+        }
         record(keyboard: keyboard, stage: "geulsoe")
         recordKeyPitch(keyboard: keyboard, stage: "geulsoe")
         attachScreenshot(named: "02-landscape-geulsoe")

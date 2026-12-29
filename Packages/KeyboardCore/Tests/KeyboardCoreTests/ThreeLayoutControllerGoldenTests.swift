@@ -101,7 +101,7 @@ struct ThreeLayoutControllerGoldenTests {
             case ..<32: controller.syncWithDocument(documentTail: nil)
             case ..<33: controller.commitComposition()
             case ..<34: controller.insertProvidedText("붙임")
-            case ..<35: _ = controller.completeWord("단어")
+            case ..<35: _ = controller.completeWord("단어", expectingRun: controller.currentWord)
             case ..<36: _ = controller.replaceCurrentWord(controller.currentWord, with: "🚗")
             case ..<37:
                 let trigger = String(controller.textTail.suffix(1 + random.int(below: 2)))

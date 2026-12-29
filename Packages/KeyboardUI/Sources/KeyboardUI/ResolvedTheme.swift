@@ -8,30 +8,96 @@ import TadakDomain
 /// "항상 어두운 테마"도 데이터로 표현된다 (pure-dark는 두 팔레트 모두 다크 계열).
 public struct ResolvedTheme: Equatable {
 
+    /// 누르는 동안 키 표면에 곱하는 진하기
+    public static let keyPressedOpacity = 0.6
+
     public let keyboardBackground: Color
+    /// 칩·판의 줄·확대 미리보기의 바탕 — 늘 불투명하다. 키는 `characterKeySurface`
     public let characterKey: Color
+    /// 배지와 판의 단추의 바탕 — 늘 불투명하다. 키는 `functionKeySurface`
     public let functionKey: Color
+    /// **키캡 표면에만** 쓰는 색. 배경을 칠하지 않고 iOS 판이 어두울 때는 반투명일 수 있다 — 판이 뒤 화면을 따라 밝아지면 키도 함께
+    /// 밝아져 묻히지 않는다(`Palette.keySurfaces`). 그 밖에는 위의 둘과 같다
+    public let characterKeySurface: Color
+    public let functionKeySurface: Color
+    /// 누르는 동안 기능 키 표면에 곱하는 진하기. 어두운 iOS 판 위의 **검은** 키만 더 옅게 한다 — 60%면 판과 섞여도 거의 검정이라 눌린 줄 모른다
+    public let functionKeyPressedOpacity: Double
     public let keyText: Color
     public let accent: Color
+    /// 바탕 없이 **키보드 배경 위에 바로** 놓이는 글자·아이콘·줄의 색(툴바, 추천단어, 판의 머리글과 안내). 키와 자기 바탕이 있는 칩·줄·단추는 `keyText`.
+    /// 배경을 칠할 때는 `keyText`와 같다. 안 칠하면 뒤가 iOS 판이라 테마도 설정 '모드'도 아니고 **판의 밝기**(화면 밝기)만 본다
+    public let backdropText: Color
+    /// 배경을 칠하나(`KeyboardBackdrop.isPainted`)
+    public let paintsBackground: Bool
+    /// 배경 위 흐린 글자의 진하기를 고르는 값 — `backdropText(_:)`
+    private let backdropTextLevel: BackdropTextLevel
     public let keyCornerRadius: CGFloat
     public let isDark: Bool
 
-    public init(spec: ThemeSpec, appearance: Appearance, systemColorScheme: ColorScheme) {
+    /// - Parameter paintsBackground: 거짓이면 키가 iOS 판 위에 바로 놓인다 — 키 색은 판 위에서 쓰는 값(`Palette.onSystemPanel`)이 된다
+    public init(spec: ThemeSpec, appearance: Appearance, systemColorScheme: ColorScheme, paintsBackground: Bool = true) {
         let usesDarkPalette: Bool
         switch appearance {
         case .light: usesDarkPalette = false
         case .dark: usesDarkPalette = true
         case .system: usesDarkPalette = (systemColorScheme == .dark)
         }
-        let palette = usesDarkPalette ? spec.dark : spec.light
+        let themePalette = usesDarkPalette ? spec.dark : spec.light
+        let palette = paintsBackground ? themePalette : themePalette.onSystemPanel
 
         self.keyboardBackground = Color(hex: palette.keyboardBackground)
         self.characterKey = Color(hex: palette.characterKey)
         self.functionKey = Color(hex: palette.functionKey)
+        // 판이 어두운지는 화면 밝기로 정한다 — 설정 '모드'나 어느 팔레트인지로 정하면 다크로 고정하고 밝은 앱에서 쓸 때 흰 글자가 안 읽힌다
+        let isDarkScreen = systemColorScheme == .dark
+        let surfaces = themePalette.keySurfaces(onDarkPanel: isDarkScreen)
+        self.characterKeySurface = paintsBackground ? characterKey : Color(hex: surfaces.character)
+        self.functionKeySurface = paintsBackground ? functionKey : Color(hex: surfaces.function)
+        let isBlackOnDarkPanel = !paintsBackground && isDarkScreen && functionKeySurface == Color(hex: "#000000")
+        self.functionKeyPressedOpacity = isBlackOnDarkPanel ? 0.35 : Self.keyPressedOpacity
         self.keyText = Color(hex: palette.keyText)
         self.accent = Color(hex: palette.accent)
+        self.backdropText = paintsBackground ? keyText : (isDarkScreen ? .white : .black)
+        self.paintsBackground = paintsBackground
+        self.backdropTextLevel = paintsBackground ? .painted : (isDarkScreen ? .darkPanel : .lightPanel)
         self.keyCornerRadius = CGFloat(spec.keyCornerRadius)
         self.isDark = usesDarkPalette
+    }
+}
+
+/// 배경 위에 바로 놓인 **흐린 글자** 가운데 배경에 따라 진하기가 달라지는 것. 늘 같은 것(툴바 아이콘 0.85, 점선 0.7, 줄 0.15·0.2)은 그 자리에 적는다
+public enum BackdropTextRole: CaseIterable, Sendable {
+    /// 판 가운데의 안내 문구와 빈 목록 문구
+    case notice
+    /// 이모지 칩의 '+22'
+    case moreCount
+    /// 후보 판, 이모지 고르는 판의 머리글
+    case panelHeader
+    /// 후보 내리기(X)
+    case close
+    case unselectedCategory
+}
+
+private enum BackdropTextLevel {
+    case painted, lightPanel, darkPanel
+}
+
+extension ResolvedTheme {
+
+    /// 흐린 글자의 색. 어두운 판은 뒤 화면에 따라 `#6F6F6F`까지 밝아져(SE2, iOS 17) 흐린 흰 글자가 먼저 사라진다 — 그때만 진하게 한다
+    public func backdropText(_ role: BackdropTextRole) -> Color {
+        let opacity: (painted: Double, lightPanel: Double, darkPanel: Double) = switch role {
+        case .notice: (0.6, 0.6, 0.8)
+        case .moreCount: (0.55, 0.6, 0.8)
+        case .panelHeader: (0.7, 0.7, 0.8)
+        case .close: (0.6, 0.6, 0.65)
+        case .unselectedCategory: (0.45, 0.45, 0.65)
+        }
+        return switch backdropTextLevel {
+        case .painted: backdropText.opacity(opacity.painted)
+        case .lightPanel: backdropText.opacity(opacity.lightPanel)
+        case .darkPanel: backdropText.opacity(opacity.darkPanel)
+        }
     }
 }
 

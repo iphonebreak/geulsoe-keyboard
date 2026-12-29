@@ -29,6 +29,9 @@ struct KeyCapView: View {
     var onBackspaceTick: ((UInt64, BackspaceRepeatPhase) -> Void)? = nil
     /// 시스템 키보드 목록 통로 — 목록을 여는 키(한영에 지구본을 합친 키)에만 주입한다(`InputModeListRule`)
     var inputModeList: InputModeListHandler? = nil
+    /// 이 누름을 받나 — 닿을 때 **한 번** 동기로 묻는다(인자는 닿은 자리, 창 좌표 — 모르면 nil). 거짓이면 그 누름 전체를 없던 일로 한다
+    /// (피드백·입력·길게 누르기·트랙패드·미리보기 없음). 판 안을 눌러 판이 닫힌 직후 같은 자리의 둘째 누름(`PanelTapKeyGuard`, v1.6.0). nil이면 늘 받는다
+    var acceptsPress: ((CGPoint?) -> Bool)? = nil
 
     /// 누름 상태 — 눌림·⌫ 반복·대체 입력 무장·트랙패드(`KeyCapPressState`). 시스템 터치 취소 때도 정리된다(`touchLost`)
     @State private var press = KeyCapPressState()
@@ -42,8 +45,8 @@ struct KeyCapView: View {
     #endif
     /// 키의 실측 크기 — 확대 미리보기 크기를 여기서 낸다 (REQ-5).
     @State private var keySize: CGSize = .zero
-    /// [시험 전용] 이 id의 키가 눌린 것처럼 미리보기를 띄운다 — 렌더 시험이 루트 뷰를 그려 상자 자리·겹침을 보려고(`KeyPreviewRootRenderTests`).
-    /// 제품 경로는 이 값을 넣지 않는다(기본 nil — 그러면 아래 판정은 `press.isPressed` 그대로다)
+    /// [시험 전용] 이 id의 키를 눌린 모습으로 그린다(미리보기와 옅어진 바탕) — 렌더 시험이 루트 뷰를 그려 상자 자리·겹침과 눌린 색을
+    /// 보려고(`KeyPreviewRootRenderTests`·`KeysOnlyThemeTests`). 제품 경로는 이 값을 넣지 않는다(기본 nil — 그러면 `looksPressed`는 `press.isPressed` 그대로다)
     @Environment(\.keyPreviewPinnedKeyIDForTesting) private var pinnedPreviewKeyID
     @State private var repeatTask: Task<Void, Never>?
 
@@ -179,11 +182,15 @@ struct KeyCapView: View {
             .zIndex(isShowingPreview ? 1 : 0)
     }
 
+    /// 눌린 모습으로 그리나 — 제품에서는 `press.isPressed`와 늘 같다
+    private var looksPressed: Bool {
+        press.isPressed || (pinnedPreviewKeyID != nil && pinnedPreviewKeyID == key.id)
+    }
+
     /// 확대 미리보기를 띄우나 — 대상 판정은 `KeyCapPreviewRule` 한 곳(스페이스는 띄우지 않는다, 사용자 요청 2026-09-03).
     /// 오버레이와 그리기 순서(`zIndex`)가 같은 값을 본다
     private var isShowingPreview: Bool {
-        let pressed = press.isPressed || (pinnedPreviewKeyID != nil && pinnedPreviewKeyID == key.id)
-        return pressed && showsPreview && KeyCapPreviewRule.isPreviewable(key)
+        looksPressed && showsPreview && KeyCapPreviewRule.isPreviewable(key)
     }
 
     /// 키 표면 — 심볼이 있으면 아이콘, 없으면 라벨. 리턴 키의 한글 라벨(검색·보내기)은 살짝 작게.
@@ -226,8 +233,9 @@ struct KeyCapView: View {
     }
 
     private var keyBackground: Color {
-        let base = key.isFunctionKey ? theme.functionKey : theme.characterKey
-        return press.isPressed ? base.opacity(0.6) : base
+        let base = key.isFunctionKey ? theme.functionKeySurface : theme.characterKeySurface
+        let pressedOpacity = key.isFunctionKey ? theme.functionKeyPressedOpacity : ResolvedTheme.keyPressedOpacity
+        return looksPressed ? base.opacity(pressedOpacity) : base
     }
 
     /// **아이폰 문자 키 폭의 천장.** 아이폰은 가장 넓은 기기(440pt)에서도 문자 키가 38.9pt다
@@ -267,9 +275,13 @@ struct KeyCapView: View {
     /// 손가락이 닿았다 — 눌림 즉시 반응한다. 백스페이스는 누르는 순간 1회 + 길게 누르면 반복. 스페이스는 400ms 누르고 있으면
     /// 트랙패드 모드 — 그 전에 움직여도 취소하지 않는다(진입 시점까지의 이동은 버린다). 400ms 전에 떼면 그냥 스페이스.
     /// 판정(눌림·반복·무장·트랙패드·손 뗌·터치 잃음)은 `KeyCapPressState`가 한다 — 여기는 결과대로 부르기만 한다.
-    /// 이미 눌려 있으면 아무것도 하지 않는다(DragGesture는 움직일 때마다 부른다)
-    private func handleTouchDown() {
-        guard press.touchDown() else { return }
+    /// 이미 눌려 있으면 아무것도 하지 않는다(DragGesture는 움직일 때마다 부른다).
+    /// 받지 않는 누름(`acceptsPress` 거짓)은 상태에 「버린 누름」으로만 남고 아무 일도 하지 않는다 — 뷰 구조는 그대로(눌림 표시도 켜지 않는다).
+    /// - Parameter location: 닿은 자리(창 좌표) — iOS 터치 층만 안다. macOS 시험 경로는 nil(자리를 모르면 거르지 않는다)
+    /// - Returns: 이 누름이 살아 있나(받았나) — iOS 터치 층이 한영 키 누름을 시스템에 넘길지 정한다
+    @discardableResult
+    private func handleTouchDown(location: CGPoint? = nil) -> Bool {
+        guard press.touchDown(accepted: acceptsPress?(location) ?? true) else { return press.isPressed }
         #if !os(iOS)
         touchGeneration &+= 1
         #endif
@@ -286,6 +298,7 @@ struct KeyCapView: View {
         } else if key.alternate != nil {
             startAlternateTimer()
         }
+        return true
     }
 
     /// 누른 채 움직였다 — `translation`은 닿은 자리부터의 가로 이동량. 트랙패드 모드면 8pt마다 문자 1개 —
@@ -327,7 +340,7 @@ struct KeyCapView: View {
         InputModeListRule.routes(key, handlerAvailable: inputModeList != nil)
     }
 
-    /// 터치를 잃었다(시스템 취소·다른 인식기에 밀림) — 남은 누름을 **아무 입력 없이** 버린다(무장된 대체 입력도 넣지 않는다).
+    /// 터치를 잃었다(시스템 취소·창에 붙은 인식기에 밀림) — 남은 누름을 **아무 입력 없이** 버린다(무장된 대체 입력도 넣지 않는다).
     /// ⌫ 누름은 큐에 들어간 박자보다 먼저, 동기로 끝낸다(반론 CW-02)
     private func handleTouchLost() {
         cancelPressTasks()
@@ -340,9 +353,10 @@ struct KeyCapView: View {
         KeyTouchHandlers(
             // 이동량 0도 함께 — DragGesture는 닿는 순간의 `onChanged`로 `latestTranslation`을 매 누름 새로 잡았다.
             // 빠뜨리면 앞 누름의 이동량이 남아 트랙패드 진입 기준(`consumedTranslation`)이 어긋난다
-            began: {
-                handleTouchDown()
+            began: { location in
+                let live = handleTouchDown(location: location)
                 handleTouchMove(translation: 0)
+                return live
             },
             moved: { handleTouchMove(translation: $0) },
             ended: { handleTouchUp(handledBySystem: $0) },

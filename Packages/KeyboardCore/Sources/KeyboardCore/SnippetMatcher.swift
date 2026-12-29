@@ -11,7 +11,7 @@ public struct SnippetSuggestion: Equatable, Sendable {
     public let body: String
     /// 본문 앞에 함께 삽입되는 머리말 — 성경은 "[고전 12:3] " (사용자 결정 2026-09-03:
     /// 붙여넣은 본문이 어느 절인지 보이게). **사용자가 친 단축어 원문을 그대로 되비춘다**
-    /// (2026-09-14) — 정규 표기로 바꾸지 않는다. 문구 팩·사용자 문구는 nil.
+    /// (2026-09-14) — 정규 표기로 바꾸지 않는다. 띄어 친 「삿 11 4」만 `[삿 11:4] `다(v1.6.0). 문구 팩·사용자 문구는 nil.
     public let prefix: String?
     /// 날짜 채움글이 값을 **계산한 시각** — 날짜 칩만 가진다(문구·성경은 nil).
     public let computedAt: Date?
@@ -117,7 +117,7 @@ public struct SnippetSuggestion: Equatable, Sendable {
 /// ## ★ 단어 경계 (2026-10-08 사장님 결정, 1.3.0)
 ///
 /// 맞은 구간 첫 글자의 **바로 앞 글자**가 줄 처음·공백·문장부호/기호일 때만 맞은 것으로 친다(`SnippetWordBoundary`) —
-/// 「서울주소」 끝의 「주소」에는 칩이 없고 「서울 주소」·「(주소」에는 뜬다. 문구·날짜·번호형 틀·U7 후보에 적용, **성경 참조는 제외**.
+/// 「서울주소」 끝의 「주소」에는 칩이 없고 「서울 주소」·「(주소」에는 뜬다. 문구·날짜·번호형 틀·U7 후보에 적용, **성경 참조는 제외**(띄어 친 모양만 쓴다, v1.6.0).
 /// 단축어 **안**의 띄어쓰기 무시·지울 길이·칩 탭 꼬리 정합은 그대로다. 긴 needle이 경계에 걸리면 그 needle은 「안 맞은」 것이라
 /// **더 짧은 needle**이 경계를 통과하면 그쪽이 맞는다(「그새해 인사」 → 「인사」) — 「첫 매치가 곧 최선」은 「경계를 통과한 첫 매치」가 된다.
 ///
@@ -161,7 +161,7 @@ public struct SnippetMatcher: Sendable {
     /// - Parameters:
     ///   - bible: 성경 본문 저장소. nil이면 성경 매칭을 건너뛴다.
     ///   - entries: 단축어 문구 목록. **사용자 문구 → 내장 팩 순서로 합쳐 넣는다.**
-    /// 성경 후보 삽입 시 `[창세기 1장 1절] `(친 그대로) 머리말을 앞에 넣을지
+    /// 성경 후보 삽입 시 `[창세기 1장 1절] `(친 그대로, 띄어 친 「삿 11 4」만 `[삿 11:4] `) 머리말을 앞에 넣을지
     /// (설정 `bibleSnippetPrefixEnabled`, 2026-09-07)
     private let biblePrefix: Bool
     private let dates: DateSnippetParser?
@@ -420,7 +420,7 @@ public struct SnippetMatcher: Sendable {
             }
         }
 
-        if count < limit, let bible = bibleSuggestion(scan.tail) {
+        if count < limit, let bible = bibleSuggestion(scan.tail, tailIsTruncated: scan.tailIsTruncated) {
             if let chip {
                 if bible.trigger == chip.trigger { add({ bible }, { .bible }) }
             } else {
@@ -438,19 +438,21 @@ public struct SnippetMatcher: Sendable {
     }
 
     /// 성경 참조 칩 — 본문이 없거나 빈 절이면 nil(`body(for:in:)`)
-    private func bibleSuggestion(_ tail: String) -> SnippetSuggestion? {
+    private func bibleSuggestion(_ tail: String, tailIsTruncated: Bool) -> SnippetSuggestion? {
         guard let bible,
-              let match = BibleReferenceParser.matchSuffix(of: tail),
+              let match = BibleReferenceParser.matchSuffix(of: tail, tailIsTruncated: tailIsTruncated),
               let text = Self.body(for: match, in: bible)
         else { return nil }
         // 머리말은 **사용자가 친 단축어 원문 그대로**다 (사용자 보고 2026-09-14).
         // `match.display`(정규 표기)를 쓰면 "창세기 1장 1절"을 친 사람도 `[창세기 1:1] `을
         // 받아 표기가 제멋대로 바뀐다. 칩 제목(`title`)은 정규 표기를 그대로 쓴다.
+        // **예외 하나(v1.6.0): 띄어 친 모양**(「삿 11 4」)은 `[삿 11:4] `다(`Match.prefixLabel`).
+        // ★ 그때도 지울 글(`trigger`)은 친 원문이다 — 머리말 글을 여기 넣으면 꼬리가 안 맞아 탭이 먹통이 되거나 앞 글이 지워진다.
         let trigger = String(tail.suffix(match.matchedLength))
         return SnippetSuggestion(
             trigger: trigger,
             title: match.display, body: text,
-            prefix: biblePrefix ? "[\(trigger)] " : nil)
+            prefix: biblePrefix ? "[\(match.prefixLabel ?? trigger)] " : nil)
     }
 
     /// 참조가 가리키는 본문을 만든다.

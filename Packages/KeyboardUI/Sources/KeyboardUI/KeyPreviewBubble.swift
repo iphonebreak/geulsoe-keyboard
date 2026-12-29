@@ -54,7 +54,7 @@ enum KeyPreviewPlacement {
 }
 
 extension EnvironmentValues {
-    /// [시험 전용] 이 id의 키캡이 눌린 것처럼 확대 미리보기를 띄운다 — 누름 상태는 키캡 안 `@State`라 렌더 시험이 밖에서 켤 수 없다.
+    /// [시험 전용] 이 id의 키캡을 눌린 모습(확대 미리보기, 옅어진 바탕)으로 그린다 — 누름 상태는 키캡 안 `@State`라 렌더 시험이 밖에서 켤 수 없다.
     /// 제품 경로(키보드 조립 지점·`KeyboardRootView`)는 이 값을 넣지 않는다 — 기본 nil이면 키캡은 자기 누름 상태만 본다
     @Entry var keyPreviewPinnedKeyIDForTesting: String? = nil
 }

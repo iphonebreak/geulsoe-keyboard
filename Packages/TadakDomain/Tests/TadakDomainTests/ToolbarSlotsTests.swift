@@ -180,7 +180,7 @@ struct ToolbarSlotsTests {
         #expect(s.effectiveToolSlots.pages[1] == [nil, nil, nil, nil, nil, nil])
         // 켜면 제 자리 — 구절 찾기는 이모지 뒤, 한 손 키보드는 2페이지 첫 칸
         var on = s
-        on.disabledTools = []
+        on.disabledTools = [.snippetSearch]
         #expect(on.effectiveToolSlots.pages[0] == [.cursorLeft, .cursorRight, .clipboard, .emoji, .bibleSearch, .dismiss])
         #expect(on.effectiveToolSlots.pages[1] == [.oneHanded, nil, nil, nil, nil, nil])
     }
@@ -195,7 +195,7 @@ struct ToolbarSlotsTests {
         #expect(saved.toolSlots == nil)
         #expect(saved.effectiveToolSlots.pages[0] == [.dismiss, .emoji, .bibleSearch, .cursorLeft, .cursorRight, nil])
         // 1.4.x 저장분이라 한 손 키보드는 꺼짐 — 2페이지는 비어 있다(2026-12-08 사장님 결정). 구절 찾기는 스위치가 켜져 있어 남는다
-        #expect(saved.disabledTools == [.clipboard, .oneHanded])
+        #expect(saved.disabledTools == [.clipboard, .oneHanded, .snippetSearch])
         #expect(saved.effectiveToolSlots.pages[1] == [nil, nil, nil, nil, nil, nil])
     }
 
@@ -219,7 +219,7 @@ struct ToolbarSlotsTests {
     func normalization() {
         var settings = KeyboardSettings.default
         settings.toolSlots = slots([.cursorLeft, .emoji, nil, .dismiss], [.oneHanded])
-        settings.disabledTools = [.emoji]   // 구절 찾기는 꺼짐 목록에 없다 — 켜진 도구로 친다
+        settings.disabledTools = [.emoji, .snippetSearch]   // 구절 찾기는 꺼짐 목록에 없다 — 켜진 도구로 친다
         let s = settings.effectiveToolSlots
         // 이모지는 꺼져 칸을 비우고, 빠진 오른쪽 커서·클립보드·구절 찾기는 1페이지 첫 빈칸부터
         #expect(s.pages[0] == [.cursorLeft, .cursorRight, .clipboard, .dismiss, .bibleSearch, nil])
@@ -233,7 +233,7 @@ struct ToolbarSlotsTests {
         // 구절 찾기·한 손 키보드는 기본 꺼짐이라 한 페이지뿐(2026-12-08 사장님 결정)
         #expect(pages(.default) == [[.cursorLeft, .cursorRight, .clipboard, .emoji, .dismiss, nil]])
         var bible = KeyboardSettings.default
-        bible.disabledTools = [.oneHanded]
+        bible.disabledTools = [.snippetSearch, .oneHanded]
         // 툴바에 두면 기능 스위치가 꺼져 있어도 제 칸에 보인다(2026-12-08 — 누르면 꺼짐 판)
         #expect(pages(bible)[0] == [.cursorLeft, .cursorRight, .clipboard, .emoji, .bibleSearch, .dismiss])
         // 비밀번호 칸에서는 접힌다
@@ -246,7 +246,7 @@ struct ToolbarSlotsTests {
         var settings = KeyboardSettings.default
         // 오른쪽 커서와 구절 찾기는 꺼 두었다 — 칸에 있어도 빈칸이 되고 키보드에 안 보인다
         settings.toolSlots = slots([.cursorLeft, nil, .clipboard, nil, .emoji, .dismiss], [nil, nil, .oneHanded, .bibleSearch])
-        settings.disabledTools = [.cursorRight, .bibleSearch]
+        settings.disabledTools = [.cursorRight, .bibleSearch, .snippetSearch]
         #expect(pages(settings) == [[.cursorLeft, nil, .clipboard, nil, .emoji, .dismiss],
                                     [nil, nil, .oneHanded, nil, nil, nil]])
         // 전체 접근이 없을 때 클립보드 칸을 접던 줄은 2026-12-09에 없앴다 — 클립보드도 늘 보인다(`ClipboardToolTapTests`)
@@ -257,7 +257,7 @@ struct ToolbarSlotsTests {
         #expect(pages(.default, oneHandedAvailable: false) == [[.cursorLeft, .cursorRight, .clipboard, .emoji, .dismiss, nil]])
         var onlySecond = KeyboardSettings.default
         onlySecond.toolSlots = slots([.bibleSearch], [nil, .emoji])
-        onlySecond.disabledTools = [.cursorLeft, .cursorRight, .clipboard, .bibleSearch, .oneHanded, .dismiss]
+        onlySecond.disabledTools = [.cursorLeft, .cursorRight, .clipboard, .bibleSearch, .snippetSearch, .oneHanded, .dismiss]
         #expect(pages(onlySecond) == [[nil, .emoji, nil, nil, nil, nil]])
         var none = KeyboardSettings.default
         none.disabledTools = ToolbarTool.allCases

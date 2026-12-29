@@ -31,19 +31,21 @@ public enum KeypadPosition: String, Codable, Sendable, CaseIterable {
         }
     }
 
-    /// 툴바 「한 손 키보드」 도구 한 번 누름의 결과(14절 R1, 2026-12-13 개정).
+    /// 툴바 「한 손 키보드」 도구 한 번 누름의 결과(14절 R1, 2026-12-13 개정, **2026-12-22 개정 — 순환에 끔을 넣었다**, v1.6.0).
     ///
-    /// - `includesMiddle` 참(넓은 화면): 왼쪽 → 오른쪽 → 가운데 → 왼쪽
-    /// - `includesMiddle` 거짓(아이폰 세로 — 가운데가 끔과 같은 꽉 찬 자판이라 고를 까닭이 없다): 왼쪽 ↔ 오른쪽
-    /// - 끔·(가운데 없는 화면에 저장돼 있던) 가운데에서는 왼쪽으로 시작한다. 끔으로는 가지 않는다
+    /// - `includesMiddle` 참(넓은 화면): 왼쪽 → 오른쪽 → 가운데 → 끔 → 왼쪽
+    /// - `includesMiddle` 거짓(아이폰 세로 — 가운데가 끔과 같은 꽉 찬 자판이라 고를 까닭이 없다): 왼쪽 → 오른쪽 → 끔 → 왼쪽
+    /// - 끔에서는 왼쪽으로 시작한다. 가운데 없는 화면에 저장돼 있던 가운데는 끔으로 보이므로(`shown`) 끔처럼 왼쪽으로 간다
+    /// - 2026-12-22 전에는 끔으로 가지 않았다(끄기는 설정 앱에서만) — 사장님 결정 「왼쪽 오른쪽 끔 이렇게 순환」·「가운데 다음에 끔」
     ///
     /// **키보드에서 화면 종류로 `includesMiddle`을 내는 일은 KeyboardCore `KeypadPlacement.Kind.offersMiddle` 한 곳이다** — 이 값은 그 결과만 받는다.
     /// (설정 앱은 키보드 뷰 폭을 몰라 짝 판정 `offersMiddle(screenShortSide:)`를 쓴다 — 같은 600pt 기준, 아래)
     public func cycled(includesMiddle: Bool) -> KeypadPosition {
         switch self {
-        case .full, .middle: .left
+        case .full: .left
         case .left: .right
-        case .right: includesMiddle ? .middle : .left
+        case .right: includesMiddle ? .middle : .full
+        case .middle: includesMiddle ? .full : .left
         }
     }
 

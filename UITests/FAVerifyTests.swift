@@ -155,6 +155,12 @@ final class FAVerifyTests: XCTestCase {
         shot("\(tag)-A2-도구행")
         recordKeyboardTree(tag: tag, step: "A2-도구행")
 
+        // 지난 실행이 영어로 끝났으면(아래 (나)가 영어로 바꾼다) 글쇠가 영어로 뜬다 — 아래 좌표는 한글 자판 기준이다.
+        // A 단계의 붙여넣기 칩을 다 본 **뒤에** 맞춘다(한영 키도 그 칩을 내린다)
+        if try startInHangul(keyboard: keyboard, tapLanguageKey: { tapKey(0.193, 0.8825, "한영(시작 — 한글로)") }) {
+            notes.append("[\(tag)] 영어로 떠서 한글로 맞췄다")
+        }
+
         // --- (가) 한글 키캡을 직접 눌러 본다 — 꼬리 파이프라인이 도는지 본다.
         //     추천단어 사전은 **번들**이라 App Group 과 무관하다: 후보가 뜨면 꼬리는 정상.
         tapKey(0.278, 0.754, "ㅇ")

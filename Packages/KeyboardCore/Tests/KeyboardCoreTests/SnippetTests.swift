@@ -40,7 +40,7 @@ struct BibleReferenceParserTests {
 
     @Test("정식 명칭 — 창세기 1장 1절")
     func fullForm() throws {
-        let match = try #require(BibleReferenceParser.matchSuffix(of: "창세기 1장 1절"))
+        let match = try #require(BibleReferenceParser.matchSuffix(of: "창세기 1장 1절", tailIsTruncated: false))
         #expect(match.book == 1 && match.chapter == 1 && match.verse == 1)
         #expect(match.matchedLength == 9)
         #expect(match.display == "창세기 1:1")
@@ -48,7 +48,7 @@ struct BibleReferenceParserTests {
 
     @Test("약칭 콜론형 — 앞의 다른 텍스트는 매칭 길이에서 빠진다")
     func abbreviatedColonForm() throws {
-        let match = try #require(BibleReferenceParser.matchSuffix(of: "말씀은 창 1:1"))
+        let match = try #require(BibleReferenceParser.matchSuffix(of: "말씀은 창 1:1", tailIsTruncated: false))
         #expect(match.book == 1 && match.chapter == 1 && match.verse == 1)
         #expect(match.matchedLength == 5, "'창 1:1'만 트리거다")
     }
@@ -60,25 +60,25 @@ struct BibleReferenceParserTests {
     ])
     func spacingVariants(testCase: (String, Int, Int, Int, Int)) throws {
         let (tail, book, chapter, verse, length) = testCase
-        let match = try #require(BibleReferenceParser.matchSuffix(of: tail))
+        let match = try #require(BibleReferenceParser.matchSuffix(of: tail, tailIsTruncated: false))
         #expect(match.book == book && match.chapter == chapter && match.verse == verse)
         #expect(match.matchedLength == length)
     }
 
     @Test("통용 별칭 — 계시록")
     func alias() throws {
-        let match = try #require(BibleReferenceParser.matchSuffix(of: "계시록 22장 21절"))
+        let match = try #require(BibleReferenceParser.matchSuffix(of: "계시록 22장 21절", tailIsTruncated: false))
         #expect(match.book == 66 && match.chapter == 22 && match.verse == 21)
     }
 
     @Test("두 단어 별칭 '요한 계시록'은 앞말까지 트리거에 포함한다")
     func twoWordAliasIncludesLeadingWord() throws {
-        let match = try #require(BibleReferenceParser.matchSuffix(of: "요한 계시록 1장 1절"))
+        let match = try #require(BibleReferenceParser.matchSuffix(of: "요한 계시록 1장 1절", tailIsTruncated: false))
         #expect(match.book == 66)
         #expect(match.matchedLength == 12, "'요한 '까지 지워야 잔여물이 없다")
 
         // 앞말 run이 "요한"이 아니면 확장하지 않는다
-        let noExtend = try #require(BibleReferenceParser.matchSuffix(of: "안녕요한 계시록 1장 1절"))
+        let noExtend = try #require(BibleReferenceParser.matchSuffix(of: "안녕요한 계시록 1장 1절", tailIsTruncated: false))
         #expect(noExtend.matchedLength == 9, "'계시록 1장 1절'만 트리거다")
     }
 
@@ -102,7 +102,7 @@ struct BibleReferenceParserTests {
     ])
     func colonRange(testCase: (String, Int, Int, Int, Int, Int)) throws {
         let (tail, book, chapter, start, end, length) = testCase
-        let match = try #require(BibleReferenceParser.matchSuffix(of: tail))
+        let match = try #require(BibleReferenceParser.matchSuffix(of: tail, tailIsTruncated: false))
         #expect(match.book == book && match.chapter == chapter)
         #expect(match.verse == start && match.endVerse == end)
         #expect(match.isRange)
@@ -118,7 +118,7 @@ struct BibleReferenceParserTests {
     ])
     func chapterVerseRange(testCase: (String, Int, Int, Int, Int, Int)) throws {
         let (tail, book, chapter, start, end, length) = testCase
-        let match = try #require(BibleReferenceParser.matchSuffix(of: tail))
+        let match = try #require(BibleReferenceParser.matchSuffix(of: tail, tailIsTruncated: false))
         #expect(match.book == book && match.chapter == chapter)
         #expect(match.verse == start && match.endVerse == end)
         #expect(match.matchedLength == length)
@@ -126,14 +126,14 @@ struct BibleReferenceParserTests {
 
     @Test("범위 display는 '책 장:시작-끝'이다")
     func rangeDisplay() throws {
-        let match = try #require(BibleReferenceParser.matchSuffix(of: "창세기 1:1~13"))
+        let match = try #require(BibleReferenceParser.matchSuffix(of: "창세기 1:1~13", tailIsTruncated: false))
         #expect(match.display == "창세기 1:1-13")
     }
 
     /// 같은 값 범위는 범위가 아니라 단일 절로 본다 — 절 번호·머리말이 단일 절과 같아야 한다.
     @Test("같은 값 범위는 단일 절로 접힌다")
     func degenerateRangeCollapses() throws {
-        let match = try #require(BibleReferenceParser.matchSuffix(of: "창 1:1~1"))
+        let match = try #require(BibleReferenceParser.matchSuffix(of: "창 1:1~1", tailIsTruncated: false))
         #expect(match.verse == 1 && match.endVerse == 1)
         #expect(!match.isRange)
         #expect(match.display == "창세기 1:1", "'1:1-1'이 아니다")
@@ -143,24 +143,24 @@ struct BibleReferenceParserTests {
     /// 두 단어 별칭 확장은 범위형에서도 살아 있어야 한다 (잔여물 "요한 " 방지).
     @Test("'요한 계시록' 범위형도 앞말까지 트리거에 포함한다")
     func twoWordAliasRange() throws {
-        let match = try #require(BibleReferenceParser.matchSuffix(of: "요한 계시록 1장 1~3절"))
+        let match = try #require(BibleReferenceParser.matchSuffix(of: "요한 계시록 1장 1~3절", tailIsTruncated: false))
         #expect(match.book == 66 && match.verse == 1 && match.endVerse == 3)
         #expect(match.matchedLength == 14, "'요한 '까지 지워야 잔여물이 없다")
 
-        let colon = try #require(BibleReferenceParser.matchSuffix(of: "요한 계시록 1:1~3"))
+        let colon = try #require(BibleReferenceParser.matchSuffix(of: "요한 계시록 1:1~3", tailIsTruncated: false))
         #expect(colon.book == 66 && colon.matchedLength == 12)
     }
 
     @Test("절 수 상한 경계 — 상한까지만 참조로 본다")
     func rangeLimitBoundary() throws {
         let limit = BibleReferenceParser.maxRangeVerses
-        let atLimit = try #require(BibleReferenceParser.matchSuffix(of: "시 119:1~\(limit)"))
+        let atLimit = try #require(BibleReferenceParser.matchSuffix(of: "시 119:1~\(limit)", tailIsTruncated: false))
         #expect(atLimit.endVerse == limit)
         // 한 절 더 넘으면 참조로 보지 않는다 (칩 없음)
-        #expect(BibleReferenceParser.matchSuffix(of: "시 119:1~\(limit + 1)") == nil)
+        #expect(BibleReferenceParser.matchSuffix(of: "시 119:1~\(limit + 1)", tailIsTruncated: false) == nil)
         // 시작점이 달라도 절 수가 기준이다
-        #expect(BibleReferenceParser.matchSuffix(of: "시 119:100~\(99 + limit)") != nil)
-        #expect(BibleReferenceParser.matchSuffix(of: "시 119:100~\(100 + limit)") == nil)
+        #expect(BibleReferenceParser.matchSuffix(of: "시 119:100~\(99 + limit)", tailIsTruncated: false) != nil)
+        #expect(BibleReferenceParser.matchSuffix(of: "시 119:100~\(100 + limit)", tailIsTruncated: false) == nil)
     }
 
     @Test("범위 구문 거절", arguments: [
@@ -182,7 +182,7 @@ struct BibleReferenceParserTests {
         "1:1~3"
     ])
     func rejectsRangeNonReferences(tail: String) {
-        #expect(BibleReferenceParser.matchSuffix(of: tail) == nil)
+        #expect(BibleReferenceParser.matchSuffix(of: tail, tailIsTruncated: false) == nil)
     }
 
     @Test("책 이름은 한글 run 전체가 정확히 일치해야 한다", arguments: [
@@ -196,7 +196,7 @@ struct BibleReferenceParserTests {
         ""
     ])
     func rejectsNonReferences(tail: String) {
-        #expect(BibleReferenceParser.matchSuffix(of: tail) == nil)
+        #expect(BibleReferenceParser.matchSuffix(of: tail, tailIsTruncated: false) == nil)
     }
 }
 

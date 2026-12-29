@@ -19,6 +19,8 @@ public enum SnippetSourceComposer {
         public var templates: PackTemplateMatcher?
         /// U7 — 각 항목·템플릿 팩이 어느 줄(내 채움글·팩 이름·내장 팩)의 것인지. 목록 행 표시 전용 — 로그·분석 금지
         public var origins: SnippetOrigins
+        /// 채움글 찾기 도구의 재료(v1.6.0) — 위 배열을 나눠 쓴다. 매처와 **같은 자리에서** 만들어 꺼 둔 팩·순서가 어긋나지 않는다
+        public var searchCatalog: SnippetSearchCatalog
     }
 
     /// 켜진 내장 문구 팩 하나 — 목록 행의 출처(「국가 상징문」·「인사·상용구」)를 알려고 팩 단위로 받는다
@@ -46,6 +48,7 @@ public enum SnippetSourceComposer {
         let slots = order.contains(.userSnippets) ? order : [.userSnippets] + order
         var entries: [SnippetEntry] = []
         var origins = SnippetOrigins()
+        var catalog = SnippetSearchCatalog()
         var templateSources: [PackTemplateMatcher.Source] = []
         var seenPacks = Set<String>()
         var userAdded = false
@@ -57,21 +60,25 @@ public enum SnippetSourceComposer {
                 userAdded = true
                 entries += userEntries
                 origins.appendEntries(count: userEntries.count, origin: .user)
+                catalog.append(entries: userEntries, origin: .user)
             case .pack(let id):
                 guard seenPacks.insert(id).inserted, let pack = packs[id] else { continue }
                 entries += pack.entries
                 origins.appendEntries(count: pack.entries.count, origin: .pack(name: pack.name))
+                catalog.append(entries: pack.entries, origin: .pack(name: pack.name))
                 if let template = pack.template {
                     templateSources.append(PackTemplateMatcher.Source(id: id, template: template))
                     origins.setTemplate(sourceID: id, origin: .pack(name: pack.name))
+                    catalog.append(template: template, origin: .pack(name: pack.name))
                 }
             }
         }
         for group in builtInGroups {
             entries += group.entries
             origins.appendEntries(count: group.entries.count, origin: .builtIn(id: group.packID))
+            catalog.append(builtIn: group.entries, packID: group.packID)
         }
         return Sources(entries: entries, templates: templateSources.isEmpty ? nil : PackTemplateMatcher(sources: templateSources),
-                       origins: origins)
+                       origins: origins, searchCatalog: catalog)
     }
 }

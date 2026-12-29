@@ -245,8 +245,10 @@ struct InputControllerModeTests {
             controller.handle(.symbols)
             if page == .symbolsAlternate { controller.handle(.symbolsAlternate) }
             #expect(controller.mode.isSymbols)
+            #expect(controller.letterLanguage == (start == .english ? .english : .hangul), "기호 자판에서는 돌아갈 언어")
             controller.handle(.toggleLanguage)
             #expect(controller.mode == expected, "\(start) → \(page)")
+            #expect(controller.letterLanguage == (expected == .english ? .english : .hangul), "저장하는 언어 = 바뀐 언어")
             controller.handle(.symbols)   // 다시 기호로 들어갔다 나오면 바뀐 언어로 돌아온다
             controller.handle(.symbols)
             #expect(controller.mode == expected)
@@ -301,19 +303,114 @@ struct InputControllerModeTests {
         let output = RecordingOutput()
         let controller = InputController(output: output)
 
-        controller.setStartsInEnglish(true)
+        controller.setLetterLanguage(.english)
         #expect(controller.mode == .english)
         controller.handle(.toggleLanguage)          // 사용자가 한글로 바꿀 수 있다
         #expect(controller.mode == .hangul)
 
         controller.setNumberPad(.plain)
-        controller.setStartsInEnglish(true)         // 패드 중 — 모드는 그대로
+        controller.setLetterLanguage(.english)         // 패드 중 — 모드는 그대로
         #expect(controller.mode == .numberPad(.plain))
         controller.setNumberPad(nil)
         #expect(controller.mode == .english, "복귀 목적지가 영어로 바뀌어 있었다")
 
-        controller.setStartsInEnglish(false)
+        controller.setLetterLanguage(.hangul)
         #expect(controller.mode == .hangul)
+    }
+
+    /// 시작 언어(v1.6.0, PDR last-language) — 기호 자판을 켠 채 칸을 옮기면 화면은 그대로 두고 나갈 언어만 바꾼다
+    @Test("쿼티형 기호 자판에서 언어를 바꾸면 화면은 그대로이고 나가면 새 언어다", arguments: [KeyEvent.symbols, .symbolsAlternate])
+    func letterLanguageInSymbolsChangesOnlyReturnMode(page: KeyEvent) {
+        for (start, target, expected) in Self.letterLanguageRows {
+            let controller = InputController(output: RecordingOutput(), startsInHangul: start == .hangul)
+            controller.handle(.symbols)
+            if page == .symbolsAlternate { controller.handle(.symbolsAlternate) }
+            let shown = controller.mode
+            controller.setLetterLanguage(target)
+            #expect(controller.mode == shown, "쓰던 기호 페이지가 바뀌지 않는다")
+            controller.handle(.symbols)
+            #expect(controller.mode == expected)
+        }
+    }
+
+    @Test("키패드형 기호 자판에서 언어를 바꾸면 화면은 그대로이고 나가면 새 언어다", arguments: [0, 2])
+    func letterLanguageInKeypadChangesOnlyReturnMode(page: Int) {
+        for (start, target, expected) in Self.letterLanguageRows {
+            let controller = InputController(output: RecordingOutput(), startsInHangul: start == .hangul)
+            controller.symbolKeyboardStyle = .keypad
+            controller.handle(.symbols)
+            for _ in 0..<page { controller.handle(.keypadPageNext) }
+            controller.setLetterLanguage(target)
+            #expect(controller.mode == .keypadPad(page: page))
+            controller.handle(.symbols)
+            #expect(controller.mode == expected)
+        }
+    }
+
+    @Test("숫자 패드에서 언어를 바꾸면 화면은 그대로이고 나가면 새 언어다")
+    func letterLanguageInNumberPadChangesOnlyReturnMode() {
+        for (start, target, expected) in Self.letterLanguageRows {
+            let controller = InputController(output: RecordingOutput(), startsInHangul: start == .hangul)
+            controller.setNumberPad(.phone)
+            controller.setLetterLanguage(target)
+            #expect(controller.mode == .numberPad(.phone))
+            controller.setNumberPad(nil)
+            #expect(controller.mode == expected)
+        }
+    }
+
+    /// (시작 언어, 바꿀 언어, 나갔을 때 모드)
+    private static let letterLanguageRows: [(LetterLanguage, LetterLanguage, InputMode)] = [
+        (.hangul, .english, .english), (.english, .hangul, .hangul),
+        (.hangul, .hangul, .hangul), (.english, .english, .english)
+    ]
+
+    @Test("같은 언어로 다시 정하면 조합이 끊기지 않고, 다른 언어면 글자를 바꾸지 않고 조합만 확정한다")
+    func letterLanguageCommitsOnlyWhenChanged() {
+        let output = RecordingOutput()
+        let controller = InputController(output: output)
+        controller.handle(.character("r"))
+        controller.handle(.character("k"))
+        let revision = controller.documentRevision
+        controller.setLetterLanguage(.hangul)
+        #expect(controller.isComposing)
+        controller.setLetterLanguage(.english)
+        #expect(!controller.isComposing)
+        #expect(output.text == "가")
+        #expect(controller.documentRevision == revision, "확정은 문서 글자를 바꾸지 않는다")
+    }
+
+    @Test("한글에서 시프트를 켠 채 영어로 바뀌면 시프트가 꺼져 첫 글자가 소문자다")
+    func letterLanguageChangeTurnsShiftOff() {
+        let output = RecordingOutput()
+        let controller = InputController(output: output)
+        controller.handle(.shift)
+        #expect(controller.shift == .once)
+        controller.setLetterLanguage(.english)
+        #expect(controller.shift == .off)
+        controller.handle(.character("a"))
+        #expect(output.text == "a")
+    }
+
+    @Test("영어로 시작한 빈 칸은 문장 첫 글자 규칙에서 시프트가 켜져 있고, 한 글자 뒤 꺼진다")
+    func startingInEnglishCapitalizesFirstLetter() {
+        let output = RecordingOutput()
+        let controller = InputController(output: output, startsInHangul: false)
+        controller.syncWithDocument(documentTail: nil)
+        controller.setLetterLanguage(.english)
+        controller.autoCapitalization = .sentences
+        #expect(controller.shift == .once)
+        controller.handle(.character("a"))
+        controller.handle(.character("b"))
+        #expect(output.text == "Ab")
+    }
+
+    @Test("영어로 시작해 숫자 패드에 들렀다 나오면 영어다")
+    func startingInEnglishSurvivesNumberPad() {
+        let controller = InputController(output: RecordingOutput(), startsInHangul: false)
+        controller.setNumberPad(.plain)
+        controller.setNumberPad(nil)
+        #expect(controller.mode == .english)
     }
 
     @Test("리턴이 조합을 확정하고 줄바꿈을 넣는다")

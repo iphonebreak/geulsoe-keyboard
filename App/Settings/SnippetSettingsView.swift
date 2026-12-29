@@ -51,7 +51,8 @@ struct SnippetSettingsView: View {
                     themeID: settings.selectedThemeID,
                     appearance: settings.appearance,
                     showsKeyPreview: settings.showsKeyPreview,
-                    showsLongPressHints: settings.longPressSymbolsEnabled
+                    showsLongPressHints: settings.longPressSymbolsEnabled,
+                    keysOnly: settings.themeColorsKeysOnly
                 )
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
@@ -60,7 +61,7 @@ struct SnippetSettingsView: View {
             Section {
                 Toggle("채움글 사용", isOn: $settings.snippetsEnabled)
             } footer: {
-                Text("단축어를 치면 전문이 툴바 후보로 떠요. 예) \"창세기 1장 1절\", \"창 1:1\", \"애국가 1절\", \"새해인사\", \"헌법 전문\", \"오늘 날짜\"")
+                Text("단축어를 치면 전문이 툴바 후보로 떠요. 예) \"창세기 1장 1절\", \"창 1:1\", \"삿 11 4\", \"애국가 1절\", \"새해인사\", \"헌법 전문\", \"오늘 날짜\"")
             }
 
             Section {
@@ -500,10 +501,11 @@ struct SnippetPackInfo {
             usage: [
                 ("창세기 1장 1절", "정식 이름 + 장 + 절"),
                 ("창 1:1", "약칭 + 콜론"),
+                ("삿 11 4", "장과 절을 띄어 써도 돼요"),
                 ("요한복음3장16절", "띄어쓰기 없이도 돼요"),
                 ("계시록 21:4", "통용 별칭도 받아요")
             ],
-            note: "머리말을 켜면 본문 앞에 출처가 함께 들어가요. \"창세기 1장 1절\"이라고 치면 [창세기 1장 1절] 처럼 친 그대로 들어가요."),
+            note: "머리말을 켜면 본문 앞에 출처가 함께 들어가요. \"창세기 1장 1절\"은 친 그대로 [창세기 1장 1절], \"삿 11 4\"는 [삿 11:4]로 들어가요."),
         SnippetPackInfo(
             id: SnippetPack.anthem, name: SnippetPackName.anthem,
             summary: "애국가 1~4절, 국기에 대한 맹세, 대한민국 헌법 전문과 제1조부터 제130조까지 전 조문, 기미독립선언서 서두를 담았어요. 공유 저작물과 저작권 보호를 받지 않는 공공 저작물이에요.",

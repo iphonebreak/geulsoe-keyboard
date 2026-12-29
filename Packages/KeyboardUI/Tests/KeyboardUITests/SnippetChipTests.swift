@@ -217,6 +217,7 @@ struct SnippetChipTextTests {
     func previewLine() {
         #expect(SnippetChipTitle.previewLine("\n\n첫 줄\n둘째 줄") == "첫 줄")
         #expect(SnippetChipTitle.previewLine("") == "")
+        #expect(SnippetChipTitle.previewLine("\n   \n첫 줄\n둘째 줄") == "첫 줄", "공백뿐인 줄도 건너뛴다")
     }
 
     private func candidate(_ title: String, origin: SnippetOrigin, trigger: String = "새해인사") -> SnippetCandidate {
@@ -417,8 +418,8 @@ struct SnippetChipRenderTests {
         for forbidden in ["_ConditionalContent", "Swift.Optional<SwiftUI.", "AnyView", "ForEach"] {
             #expect(!types[0].contains(forbidden), "\(forbidden) — \(types[0])")
         }
-        // 기대 구조: HStack(제목 Text · 미리보기 Text) + 배경 캡슐 + 늘 붙은 점선 오버레이(투명도)
-        #expect(types[0].contains("HStack<SwiftUI.TupleView<(") && types[0].contains("_OverlayModifier")
+        // 기대 구조: 칩 한 줄 레이아웃(제목 Text · 「+n」 Text · 미리보기 Text — v1.6.0부터 늘 셋) + 배경 캡슐 + 늘 붙은 점선 오버레이(투명도)
+        #expect(types[0].contains("KeyboardUI.SnippetChipRowLayout") && types[0].contains("SwiftUI.TupleView<(") && types[0].contains("_OverlayModifier")
                 && types[0].contains("StrokeBorderShapeView") && types[0].contains("_OpacityEffect"), "\(types[0])")
     }
 

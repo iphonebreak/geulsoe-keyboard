@@ -13,8 +13,8 @@ enum ToolGlyph: Equatable {
 ///
 /// 버튼 아이콘은 **누르면 갈 다음 위치**를 보인다(사장님 결정 2026-12-07 — 예전엔 지금 위치). 지금 위치는
 /// `KeypadPlacement.position`(아이폰 세로에 저장된 가운데는 끔 — 16절)이고 다음은 `KeypadPlacement.toolDestination`이다:
-/// 넓은 화면은 왼쪽이면 오른쪽, 오른쪽이면 가운데, 가운데·끔이면 왼쪽 그림. 아이폰 세로는 가운데를 건너뛰어 오른쪽이면 왼쪽
-/// (2026-12-13). 가운데를 넣을지는 KeyboardCore `KeypadPlacement.Kind.offersMiddle` 한 곳이 정한다 — 실제로 옮기는
+/// 넓은 화면은 왼쪽이면 오른쪽, 오른쪽이면 가운데, 가운데면 끔(키보드 기호), 끔이면 왼쪽 그림. 아이폰 세로는 가운데를 건너뛰어
+/// 오른쪽이면 끔, 끔(저장된 가운데 포함)이면 왼쪽(2026-12-13, **2026-12-22 개정 — 순환에 끔이 든다**). 가운데를 넣을지는 KeyboardCore `KeypadPlacement.Kind.offersMiddle` 한 곳이 정한다 — 실제로 옮기는
 /// `KeypadPositionModel.advance(kind:)`와 같은 식이다. VoiceOver 값은 지금 위치, 힌트는 다음 위치를 말한다.
 /// 가운데는 끔(키보드 기호)과 구별되게 키보드 양옆에 안쪽 삼각형을 단다(PDR `toolbar-pages.md` 「가운데 아이콘」).
 /// 설정 앱 순서 편집은 `ToolbarTool.oneHanded.symbolName`(왼쪽 한 손 기호) 고정이다.
@@ -50,12 +50,12 @@ enum OneHandedToolIcon {
         placement.position.displayName
     }
 
-    /// VoiceOver 힌트 — 누르면 갈 위치(순환은 끔으로 가지 않는다)
+    /// VoiceOver 힌트 — 누르면 갈 위치(순환의 끝에서는 '누르면 한 손 키보드를 꺼요' — 2026-12-22)
     static func accessibilityHint(for placement: KeypadPlacement) -> String {
         moveHint(to: placement.toolDestination)
     }
 
-    /// 그 위치로 옮기는 VoiceOver 힌트 — 툴바 도구가 갈 위치로 쓴다(순환은 끔으로 가지 않지만 값마다 문장을 둔다)
+    /// 그 위치로 옮기는 VoiceOver 힌트 — 툴바 도구가 갈 위치로 쓴다(끔으로 갈 때는 끈다고 말한다)
     static func moveHint(to destination: KeypadPosition) -> String {
         switch destination {
         case .left: "누르면 왼쪽으로 옮겨요"
