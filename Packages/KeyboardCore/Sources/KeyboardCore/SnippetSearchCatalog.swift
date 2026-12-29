@@ -3,7 +3,8 @@ import TadakDomain
 /// 채움글 찾기의 재료 — 매처를 만들 때 메모리에 있는 **그 배열을 나눠 쓴다**(PDR `snippet-search-tool.md` 3-1·8절).
 ///
 /// 내 채움글·켜 둔 외부 팩·켜 둔 기본 제공 문구 팩만 든다(성경·날짜 없음). 묶음 순서는 `SnippetSourceComposer.compose`의 순서 그대로다.
-/// **낱말로 찾을 때는 기본 제공 묶음을 보지 않는다**(2026-12-21 사장님 결정 — `isWordSearchable`). 훑어보기·'넣을 글 없음' 판정은 모든 묶음을 본다.
+/// **기본 제공 묶음은 단축어와 제목으로만 찾는다**(2026-12-29 사장님 결정 — `searchesBody`. 그 전 2026-12-21에는 아예 찾지 않았다).
+/// 훑어보기·'넣을 글 없음' 판정은 모든 묶음을 본다.
 /// 본문이 빈 항목은 뺀다. 찾은 자리는 `SnippetSearchItemID`로만 들고 글은 그릴 때 꺼낸다.
 public struct SnippetSearchCatalog: Sendable {
 
@@ -17,9 +18,10 @@ public struct SnippetSearchCatalog: Sendable {
         public let origin: SnippetOrigin
         let items: Items
 
-        /// 낱말로 찾는 묶음인가 — 가져온 팩과 내 채움글만. 기본 제공 문구(국가 상징문, 인사와 상용구)는 훑어보기에만 나온다
-        /// (2026-12-21 사장님 결정, PDR `snippet-search-tool.md` '2026-12-21 개정')
-        public var isWordSearchable: Bool {
+        /// 내용까지 찾는 묶음인가 — 가져온 팩과 내 채움글은 참. 기본 제공 문구(국가 상징문, 인사와 상용구)는 거짓이라
+        /// **단축어와 제목만** 보고, 숫자만 친 낱말은 그 숫자가 통째로 같은 번호일 때만 맞는다(`SnippetSearcher.hits`)
+        /// (2026-12-29 사장님 결정, PDR `snippet-search-tool.md` '2026-12-29 개정' — 헌법 조문이 '사랑'에 섞이지 않게)
+        public var searchesBody: Bool {
             if case .builtIn = origin { return false }
             return true
         }
@@ -41,8 +43,11 @@ public struct SnippetSearchCatalog: Sendable {
 
     public var itemCount: Int { sections.reduce(0) { $0 + $1.count } }
 
-    /// 낱말로 찾을 재료가 있나 — 켜 둔 가져온 팩이나 내 채움글이 하나라도 있으면 참. 없으면 낱말이 있어도 훑어보기를 연다
-    public var hasWordSearchMaterial: Bool { sections.contains { $0.isWordSearchable } }
+    /// 켜 둔 가져온 팩이나 내 채움글이 하나라도 있나 — 찾아서 0개일 때 '찾은 채움글이 없어요'를 보일지, 훑어보기를 열지 가른다
+    /// (2026-12-29 — 기본 제공 문구만 켜 둔 사람은 훑어보기, `SnippetSearchGate.toolTap`)
+    public var hasImportedOrOwnSnippets: Bool {
+        sections.contains { if case .builtIn = $0.origin { false } else { true } }
+    }
 
     /// 화면에 보일 항목 하나. 번호가 어긋나면 nil
     public func item(_ id: SnippetSearchItemID) -> SnippetSearchItem? {
@@ -87,15 +92,31 @@ public struct SnippetSearchCatalog: Sendable {
         sections.append(Section(origin: origin, items: .template(usable)))
     }
 
-    /// 기본 제공 팩 — 띄어쓰기만 다른 옛 중복이 있어 **같은 팩 안에서 제목과 본문이 같으면 앞의 하나만** 싣는다
+    /// 기본 제공 팩 — 띄어쓰기만 다른 옛 중복이 있어 **같은 팩 안에서 제목과 본문이 같으면 앞의 하나만** 싣는다.
+    /// 뒤의 중복은 버리지 않고 **단축어를 앞 항목에 모은다**(2026-12-29 — '국기맹세'가 '국기에 대한 맹세'에 합쳐지며 사라졌다).
+    /// 띄어쓰기를 빼면 같은 단축어(`SnippetEntry.normalizedTrigger`)는 하나만. 항목 수·차례·제목·본문은 그대로다
     mutating func append(builtIn entries: [SnippetEntry], packID: String) {
-        var bodiesByTitle: [String: [String]] = [:]
-        let unique = entries.filter { entry in
-            if bodiesByTitle[entry.title]?.contains(entry.body) == true { return false }
-            bodiesByTitle[entry.title, default: []].append(entry.body)
-            return true
+        var unique: [SnippetEntry] = []
+        var keptIndex: [TitleAndBody: Int] = [:]
+        for entry in entries {
+            let key = TitleAndBody(title: entry.title, body: entry.body)
+            guard let index = keptIndex[key] else {
+                keptIndex[key] = unique.count
+                unique.append(entry)
+                continue
+            }
+            let kept = unique[index]
+            var seen = Set(kept.triggers.map(SnippetEntry.normalizedTrigger))
+            let added = entry.triggers.filter { seen.insert(SnippetEntry.normalizedTrigger($0)).inserted }
+            guard !added.isEmpty else { continue }
+            unique[index] = SnippetEntry(triggers: kept.triggers + added, title: kept.title, body: kept.body)
         }
         append(entries: unique, origin: .builtIn(id: packID))
+    }
+
+    private struct TitleAndBody: Hashable {
+        let title: String
+        let body: String
     }
 }
 

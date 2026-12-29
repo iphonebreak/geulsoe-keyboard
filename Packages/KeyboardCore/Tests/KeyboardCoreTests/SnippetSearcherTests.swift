@@ -179,13 +179,14 @@ struct SnippetSearcherTests {
         return SnippetSearchHits(query: query, titles: [], bodies: fullBodies(query, .anywhere, in: catalog, excluding: []), bodyRule: .anywhere)
     }
 
-    /// 낱말로 찾는 묶음의 모든 항목에서 내용만 `rule`로
+    /// 내용까지 찾는 묶음(기본 제공이 아닌 것)의 모든 항목에서 내용만 `rule`로 — 2026-12-29 기본 제공 문구의 내용은 안 본다
     static func fullBodies(
         _ query: SnippetSearchQuery, _ rule: SnippetBodyRule, in catalog: SnippetSearchCatalog, excluding: Set<SnippetSearchItemID>
     ) -> [SnippetSearchItemID] {
         let scanner = SnippetTextScanner(query: query.text)
         var found: [SnippetSearchItemID] = []
-        for (section, value) in catalog.sections.enumerated() where value.isWordSearchable {
+        for (section, value) in catalog.sections.enumerated() {
+            if case .builtIn = value.origin { continue }
             for item in 0..<value.count {
                 let id = SnippetSearchItemID(section: section, item: item)
                 guard !excluding.contains(id), let body = catalog.body(id), scanner.firstWordStart(in: body, rule: rule) != nil else { continue }
@@ -199,7 +200,7 @@ struct SnippetSearcherTests {
     func narrowedScanMatchesFullScan() {
         // 씨앗을 고정한다 — 단계별 개수 단언이 실행마다 흔들리지 않게(2026-12-23)
         var generator = SnippetSeededGenerator(seed: 0x2026_1223)
-        let alphabet = ["가", "가", "나", "나", "다", "A", "a", "4", " ", " ", " ", ".", "ㅅ", "ᆢ", "e\u{301}", "\u{600}", "😀", "\n"]
+        let alphabet = ["가", "가", "나", "나", "다", "A", "a", "4", "4", "1", " ", " ", " ", ".", "ㅅ", "ᆢ", "e\u{301}", "\u{600}", "😀", "\n"]
         func make(_ upper: Int) -> String { (0..<Int.random(in: 0...upper, using: &generator)).map { _ in alphabet.randomElement(using: &generator)! }.joined() }
         var multiWordHits = 0
         var rules: [SnippetBodyRule: Int] = [:]
@@ -220,7 +221,11 @@ struct SnippetSearcherTests {
             let songs = ExternalPack(name: "노래", license: "", mode: .numbered, template: PackTemplate(
                 patterns: [TemplatePattern(prefix: "노래", suffix: "장")], titleFormat: "노래 {n}장",
                 items: [4, 44].map { PackTemplateItem(n: $0, title: make(5), body: body()) }))
-            let catalog = Self.catalog(user: (0..<4).map { _ in Self.entry([make(4)], make(5), body()) }, packs: ["song": songs])
+            // 기본 제공 묶음도 섞는다(2026-12-29 — 단축어·제목만 보고 내용은 어느 단계에서도 안 본다)
+            let builtIn = SnippetSourceComposer.BuiltInGroup(packID: SnippetPack.greetings, entries: (0..<3).map { _ in
+                Self.entry([make(4)], make(5), body())
+            })
+            let catalog = Self.catalog(user: (0..<4).map { _ in Self.entry([make(4)], make(5), body()) }, packs: ["song": songs], builtIn: [builtIn])
             let windows = SnippetSearchQuery.windows(inTail: tail, isTruncated: false)
             let result = SnippetSearcher.search(windows, in: catalog)
             #expect(result == Self.longestFirst(windows, in: catalog))
@@ -230,6 +235,39 @@ struct SnippetSearcherTests {
         #expect(multiWordHits > 500, "여러 낱말이 걸리는 경우가 실제로 나와야 한다")
         #expect(rules[.joined, default: 0] > 40, "붙인 말로 걸리는 경우가 실제로 나와야 한다")
         #expect(rules[.anywhere, default: 0] > 5, "모두 무시로 걸리는 경우가 실제로 나와야 한다")
+    }
+
+    @Test("마지막 낱말이 숫자뿐이어도 긴 말은 모든 항목에서 찾는다 — 기본 제공 '헌법 10조'는 '1'로는 안 걸려도 '헌법 1'로는 걸린다(2026-12-29)")
+    func numberLastWordDoesNotNarrow() {
+        let group = SnippetSourceComposer.BuiltInGroup(packID: SnippetPack.anthem, entries: [
+            Self.entry(["헌법 1조"], "헌법 제1조", "본문"), Self.entry(["헌법 10조"], "헌법 제10조", "본문"),
+        ])
+        let catalog = Self.catalog(order: [], packs: [:], builtIn: [group])
+        #expect(find("1", in: catalog)?.hits.titles == [id(0, 0)])
+        let result = find("헌법 1", in: catalog)
+        #expect(result?.hits.titles == [id(0, 0), id(0, 1)])
+        #expect(result?.lastWord?.titles == [id(0, 0)], "마지막 낱말 칩은 '1' 하나를 친 것과 같다")
+        let windows = SnippetSearchQuery.windows(inTail: "헌법 1", isTruncated: false)
+        #expect(SnippetSearcher.search(windows, in: catalog) == Self.longestFirst(windows, in: catalog))
+    }
+
+    @Test("★ 숫자 낱말로 끝나는 꼬리 — 지름길로 봐도 모든 항목을 본 것과 같다, 기본 제공 묶음 섞음(무작위 3,000번, 2026-12-29)")
+    func numberTailsMatchFullScan() {
+        var generator = SnippetSeededGenerator(seed: 0x2026_1229)
+        let alphabet = ["가", "나", " ", " ", "1", "4", "4", "14"]
+        func make(_ upper: Int) -> String { (0..<Int.random(in: 1...upper, using: &generator)).map { _ in alphabet.randomElement(using: &generator)! }.joined() }
+        var numberLastMultiWord = 0
+        for _ in 0..<3_000 {
+            // 낱말 + 띄어쓰기 + 숫자 — '가 1'이 '가 14'에 맞는데 '1'은 통째로 같은 번호가 아닌 꼴이 자주 나온다
+            let tail = make(4) + " " + ["1", "4", "14", "41", "44"].randomElement(using: &generator)!
+            let builtIn = SnippetSourceComposer.BuiltInGroup(packID: SnippetPack.anthem, entries: (0..<4).map { _ in Self.entry([make(5)], make(5), make(6)) })
+            let catalog = Self.catalog(user: [Self.entry([make(4)], make(5), make(6))], builtIn: [builtIn])
+            let windows = SnippetSearchQuery.windows(inTail: tail, isTruncated: false)
+            let result = SnippetSearcher.search(windows, in: catalog)
+            #expect(result == Self.longestFirst(windows, in: catalog), "\(tail)")
+            if windows.last?.number != nil, let result, result.hits.query.wordCount > 1 { numberLastMultiWord += 1 }
+        }
+        #expect(numberLastMultiWord > 300, "숫자로 끝나는 여러 낱말 말이 실제로 걸려야 한다")
     }
 
     @Test("옛 결합형 낱자에 붙은 말 — 마지막 낱말만으로는 안 걸려도 긴 말은 찾는다")
@@ -249,14 +287,16 @@ struct SnippetSearcherTests {
 
     // MARK: 순서·재료
 
-    @Test("첫머리 → 가운데 → 내용, 층 안은 채움글 순서·항목 순서. 기본 제공 묶음은 마지막에 있지만 낱말로는 찾지 않는다(2026-12-21)")
+    @Test("첫머리 → 가운데 → 내용, 층 안은 채움글 순서·항목 순서. 기본 제공 묶음은 같은 층에서 마지막, 내용은 안 본다(2026-12-29)")
     func order() {
-        let group = SnippetSourceComposer.BuiltInGroup(packID: SnippetPack.greetings, entries: [Self.entry(["사랑해요"], "인사", "본문")])
+        let group = SnippetSourceComposer.BuiltInGroup(packID: SnippetPack.greetings, entries: [
+            Self.entry(["사랑해요"], "인사", "본문"), Self.entry(["축하"], "큰 사랑", "본문"), Self.entry(["감사"], "감사", "사랑합니다"),
+        ])
         let catalog = Self.catalog(
             order: [.pack("song"), .userSnippets], user: [Self.entry(["내사랑"], "내것", "본문"), Self.entry(["사랑"], "둘째", "본문")], builtIn: [group])
         let result = find("사랑", in: catalog)
-        #expect(result?.hits.titles == [id(0, 2), id(1, 1), id(0, 0), id(1, 0)])
-        #expect(result?.hits.bodies == [id(0, 1)])
+        #expect(result?.hits.titles == [id(0, 2), id(1, 1), id(2, 0), id(0, 0), id(1, 0), id(2, 1)])
+        #expect(result?.hits.bodies == [id(0, 1)], "기본 제공의 내용 '사랑합니다'는 안 걸린다")
         #expect(catalog.sections.map(\.origin) == [.pack(name: "노래"), .user, .builtIn(id: SnippetPack.greetings)])
     }
 
@@ -320,6 +360,18 @@ struct SnippetSearcherTests {
                 Array(t[i..<(i + n.count)]) == n && (i == 0 || !isWord(t[i - 1]))
             }
         }
+        /// 숫자만인 찾을 말 — 원문에서 앞뒤 글자가 ASCII 숫자가 아닌 자리만. nil = 안 걸림, true = 첫머리(앞이 띄어쓰기뿐)
+        static func wholeNumber(_ needle: String, _ text: String) -> Bool? {
+            let n = Array(needle), t = Array(text)
+            guard t.count >= n.count else { return nil }
+            func isDigit(_ c: Character) -> Bool { c.isASCII && c.isNumber }
+            let starts = (0...(t.count - n.count)).filter { i in
+                Array(t[i..<(i + n.count)]) == n && (i == 0 || !isDigit(t[i - 1])) && (i + n.count == t.count || !isDigit(t[i + n.count]))
+            }
+            guard let first = starts.first else { return nil }
+            return t[..<first].allSatisfy(\.isWhitespace)
+        }
+
         /// nil = 안 걸림, true = 첫머리
         static func compact(_ needle: String, _ text: String) -> Bool? {
             let n = needle.filter { !$0.isWhitespace }.map(fold), t = text.filter { !$0.isWhitespace }.map(fold)
@@ -329,10 +381,10 @@ struct SnippetSearcherTests {
         }
     }
 
-    @Test("★ 바이트 찾기 = 글자 단위 정답 — 무작위 4,000번")
+    @Test("★ 바이트 찾기 = 글자 단위 정답 — 무작위 4,000번, 내 채움글과 기본 제공 묶음 둘 다(2026-12-29)")
     func matchesReference() {
-        let pieces = ["사랑", "사", "랑", "은혜", "a", "A", "b", "7", " ", "\n", "\u{3000}", ",", "·", "“", "ㅅ", "ㆍ", "🙂", "é", "愛"]
-        let words = ["사랑", "사", "a", "Ab", "7", "사랑 은혜", "랑 사", "은혜", "愛", "사,랑"]
+        let pieces = ["사랑", "사", "랑", "은혜", "a", "A", "b", "7", " ", "\n", "\u{3000}", ",", "·", "“", "ㅅ", "ㆍ", "🙂", "é", "愛", "1", "0", "17"]
+        let words = ["사랑", "사", "a", "Ab", "7", "사랑 은혜", "랑 사", "은혜", "愛", "사,랑", "1", "17", "0", "사1"]
         var random = SplitMix(seed: 7)
         func make(_ upper: Int) -> String {
             (0..<Int.random(in: 1...upper, using: &random)).map { _ in pieces.randomElement(using: &random)! }.joined()
@@ -345,6 +397,17 @@ struct SnippetSearcherTests {
             let heads = [Reference.compact(word, entry.triggers[0]), Reference.compact(word, entry.title)].compactMap { $0 }
             #expect(hits.titles.count == (heads.isEmpty ? 0 : 1), "\(word) / \(entry)")
             #expect(hits.bodies.count == (heads.isEmpty && Reference.body(word, entry.body) ? 1 : 0), "\(word) / \(entry)")
+
+            // 기본 제공 묶음 — 단축어·제목만, 숫자만 친 낱말은 통째로 같은 수만. 머리 여부는 같은 첫머리 둘과 견줘 본다
+            let lead = Self.entry([word], word, "본문")
+            // (뒤에 둔 `lead`는 늘 첫머리 — 앞의 항목이 첫머리면 앞, 가운데면 `lead` 뒤에 온다)
+            let builtIn = Self.catalog(order: [], packs: [:], builtIn: [.init(packID: SnippetPack.greetings, entries: [entry, lead])])
+            let builtInHits = SnippetSearcher.hits(for: query, in: builtIn)
+            let isNumber = Int(word).map { String($0) == word } ?? false
+            let named = [entry.triggers[0], entry.title].compactMap { isNumber ? Reference.wholeNumber(word, $0) : Reference.compact(word, $0) }
+            let expected = named.isEmpty ? [id(0, 1)] : named.contains(true) ? [id(0, 0), id(0, 1)] : [id(0, 1), id(0, 0)]
+            #expect(builtInHits.titles == expected, "\(word) / \(entry)")
+            #expect(builtInHits.bodies.isEmpty, "\(word) / \(entry)")
         }
     }
 

@@ -211,6 +211,25 @@ struct SnippetTextScanner {
         }
     }
 
+    /// 숫자만인 찾을 말이 **통째로 같은 수**로 든 첫 자리 — 숫자가 띄어쓰기 없이 이어져 있고 바로 앞뒤 글자가 ASCII 숫자가 아닐 때만
+    /// (2026-12-29, 기본 제공 문구). '1'은 '헌법 1조'·'애국가 1절'에 맞고 '헌법 10조'·'헌법 21조'에는 안 맞는다
+    func wholeNumberMatch(in text: String) -> (range: Range<Int>, isHead: Bool)? {
+        Self.withBytes(of: text) { bytes in
+            var from = 0
+            while let match = nextCompact(in: bytes, from: from) {
+                let before = match.range.lowerBound > 0 ? bytes[match.range.lowerBound - 1] : 0
+                let after = match.range.upperBound < bytes.count ? bytes[match.range.upperBound] : 0
+                let isContiguous = match.range.count == compactNeedle.count
+                if isContiguous, !Self.isASCIIDigit(before), !Self.isASCIIDigit(after) { return match }
+                from = match.range.lowerBound + 1
+            }
+            return nil
+        }
+    }
+
+    @inline(__always)
+    private static func isASCIIDigit(_ byte: UInt8) -> Bool { (0x30...0x39).contains(byte) }
+
     private func nextCompact(in bytes: UnsafeBufferPointer<UInt8>, from: Int) -> (range: Range<Int>, isHead: Bool)? {
         guard let first = compactNeedle.first else { return nil }
         var isHead = from == 0

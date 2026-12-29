@@ -32,7 +32,8 @@ public struct SnippetSearchResult: Equatable, Sendable {
 
 /// 채움글 찾기(PDR `snippet-search-tool.md` 3절, 띄어쓰기 규칙은 `joined-space-search.md` 4절) — 도구를 **누를 때 한 번** 찾는다.
 /// 도구 아이콘의 개수(2026-12-21, `SnippetSearchToolBadge`)도 이 함수를 그대로 부른다 — 누를 때 다시 찾아도 같은 값이다.
-/// 범위는 가져온 팩과 내 채움글뿐이다(기본 제공 묶음은 건너뛴다, `SnippetSearchCatalog.Section.isWordSearchable`).
+/// 가져온 팩과 내 채움글은 단축어·제목·번호·내용을, 기본 제공 묶음은 **단축어와 제목만** 본다(2026-12-29 —
+/// `SnippetSearchCatalog.Section.searchesBody`. 내용은 아래 어느 단계에서도 보지 않는다).
 ///
 /// ## 한 창의 결과 = 단축어·제목 ∪ 내용 (2026-12-23)
 ///
@@ -47,6 +48,9 @@ public struct SnippetSearchResult: Equatable, Sendable {
 ///
 /// 긴 말은 마지막 낱말로 끝나므로 긴 말이 걸리는 항목에는 마지막 낱말도 들어 있다 — 나머지 항목은 볼 필요가 없다.
 /// - **똑같은 말 단계**: 마지막 낱말이 (제목에 어디든, 또는 내용에 낱말 첫머리로) 걸린 항목만 본다(지금 그대로).
+///   마지막 낱말이 숫자뿐이면 **기본 제공 묶음의 항목은 모두 더해** 본다 — 그 묶음의 숫자는 통째로 같은 번호만 맞아('1'은
+///   '헌법 10조'에 안 맞는데 '헌법 1'은 맞는다) 전제가 서지 않는다. 단축어와 제목만 보므로 거의 공짜다(2026-12-29).
+///   가져온 팩과 내 채움글은 숫자도 어디든 맞아 전제가 그대로 선다.
 /// - **붙인 말·모두 무시 단계**: 내용이 '이름으로'면 '으로'는 낱말 첫머리가 아니라 위 항목에서 빠진다. 그래서 **마지막 낱말이
 ///   내용에 띄어쓰기를 빼고 어디든 들어 있는 항목**만 본다(처음 쓸 때 한 번 모은다, `containsCompact`).
 ///   붙인 말·모두 무시로 긴 말이 맞으면 그 끝에 마지막 낱말이 띄어쓰기만 끼어 들어 있다. 그런 항목이 없으면 더 훑지 않는다.
@@ -61,7 +65,11 @@ public enum SnippetSearcher {
     static func search(_ windows: [SnippetSearchQuery], in catalog: SnippetSearchCatalog) -> SnippetSearchResult? {
         guard let lastWord = windows.last else { return nil }
         let lastHits = hits(for: lastWord, in: catalog)
-        let exactCandidates = endsWithWholeWord(windows) ? Set(lastHits.titles + lastHits.bodies) : nil
+        // 마지막 낱말이 숫자뿐이면 기본 제공 묶음의 항목을 모두 더한다 — 그 묶음에서 '1'은 통째로 같은 번호만 맞아('헌법 10조'는 아님)
+        // '헌법 1'이 걸리는 항목에 '1'이 걸린다는 전제가 거기서만 깨진다(2026-12-29). 가져온 팩과 내 채움글은 지름길 그대로
+        let exactCandidates = endsWithWholeWord(windows)
+            ? Set(lastHits.titles + lastHits.bodies).union(lastWord.number == nil ? [] : builtInItems(in: catalog))
+            : nil
         var spaced = SpacedCandidates(lastWord: lastWord, catalog: catalog)
         func lastWordResult() -> SnippetSearchHits {
             lastHits.count > 0 ? lastHits : anywhereHits(for: lastWord, in: catalog, among: spaced.items)
@@ -109,6 +117,13 @@ public enum SnippetSearcher {
         return SnippetSearchHits(query: query, titles: [], bodies: anywhere, bodyRule: .anywhere)
     }
 
+    /// 기본 제공 묶음(내용을 보지 않는 묶음)의 모든 항목
+    private static func builtInItems(in catalog: SnippetSearchCatalog) -> [SnippetSearchItemID] {
+        catalog.sections.indices.filter { !catalog.sections[$0].searchesBody }.flatMap { section in
+            (0..<catalog.sections[section].count).map { SnippetSearchItemID(section: section, item: $0) }
+        }
+    }
+
     /// 긴 말 안에서도 마지막 낱말이 낱말 첫머리인가. 옛 결합형 낱자에 바로 붙은 말(`가ᆢ나`)은 아니어서 항목을 줄이지 않고 모두 본다
     private static func endsWithWholeWord(_ windows: [SnippetSearchQuery]) -> Bool {
         guard let longest = windows.first, let lastWord = windows.last else { return true }
@@ -154,9 +169,9 @@ public enum SnippetSearcher {
         }
     }
 
-    /// 낱말로 찾는 묶음의 항목 본문을 차례대로
+    /// 내용까지 찾는 묶음의 항목 본문을 차례대로 — 기본 제공 묶음은 건너뛴다(붙인 말·모두 무시 단계도 그 내용을 보지 않는다)
     private static func forEachBody(in catalog: SnippetSearchCatalog, _ body: (SnippetSearchItemID, String) -> Void) {
-        for (sectionIndex, section) in catalog.sections.enumerated() where section.isWordSearchable {
+        for (sectionIndex, section) in catalog.sections.enumerated() where section.searchesBody {
             switch section.items {
             case .entries(let entries):
                 for index in entries.indices { body(SnippetSearchItemID(section: sectionIndex, item: index), entries[index].body) }
@@ -190,11 +205,15 @@ public enum SnippetSearcher {
             case nil: break
             }
         }
-        // 기본 제공 묶음은 낱말로 찾지 않는다(2026-12-21) — 묶음 번호는 그대로 두고 건너뛰기만 한다(훑어보기 번호와 같은 자리)
-        for (sectionIndex, section) in catalog.sections.enumerated() where section.isWordSearchable {
+        // 기본 제공 묶음은 단축어와 제목만, 숫자만 친 낱말은 통째로 같은 번호만(2026-12-29) — 묶음 차례 그대로라 같은 층에서 마지막이다
+        for (sectionIndex, section) in catalog.sections.enumerated() {
+            let searchesBody = section.searchesBody
             switch section.items {
             case .entries(let entries):
-                for index in entries.indices { add(rank(entries[index], scanner), sectionIndex, index) }
+                let wholeNumber = !searchesBody && number != nil
+                for index in entries.indices {
+                    add(rank(entries[index], scanner, searchesBody: searchesBody, wholeNumber: wholeNumber), sectionIndex, index)
+                }
             case .template(let template):
                 for index in template.items.indices { add(rank(template.items[index], scanner, number: number), sectionIndex, index) }
             }
@@ -202,18 +221,25 @@ public enum SnippetSearcher {
         return SnippetSearchHits(query: query, titles: heads + middles, bodies: bodies)
     }
 
-    private static func rank(_ entry: SnippetEntry, _ scanner: SnippetTextScanner) -> Rank? {
+    /// - Parameters:
+    ///   - searchesBody: 거짓이면(기본 제공 묶음) 단축어와 제목만 본다
+    ///   - wholeNumber: 숫자만 친 낱말이 단축어·제목에 **통째로 같은 수**로 들 때만 맞는다 — 기본 제공 묶음만(`1`로 '헌법 10조'가 걸리지 않게)
+    private static func rank(_ entry: SnippetEntry, _ scanner: SnippetTextScanner, searchesBody: Bool, wholeNumber: Bool) -> Rank? {
+        func match(_ text: String) -> (range: Range<Int>, isHead: Bool)? {
+            wholeNumber ? scanner.wholeNumberMatch(in: text) : scanner.compactMatch(in: text)
+        }
         var isMiddle = false
         for trigger in entry.triggers {
-            guard let match = scanner.compactMatch(in: trigger) else { continue }
-            if match.isHead { return .head }
+            guard let found = match(trigger) else { continue }
+            if found.isHead { return .head }
             isMiddle = true
         }
-        if let match = scanner.compactMatch(in: entry.title) {
-            if match.isHead { return .head }
+        if let found = match(entry.title) {
+            if found.isHead { return .head }
             isMiddle = true
         }
         if isMiddle { return .middle }
+        guard searchesBody else { return nil }
         return scanner.firstWordStart(in: entry.body) == nil ? nil : .body
     }
 

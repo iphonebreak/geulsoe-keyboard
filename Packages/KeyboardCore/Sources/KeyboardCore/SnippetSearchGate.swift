@@ -21,7 +21,8 @@ public enum SnippetSearchGate {
 
     /// 도구를 누름. 순서: 열려 있으면 닫기 → 비밀번호 칸이면 없음 → 꺼짐 → 넣을 글 없음 → 훑어보기 → 찾기(**여기서 한 번**).
     ///
-    /// 낱말로 찾을 재료(가져온 팩, 내 채움글)가 하나도 없으면 낱말이 있어도 훑어보기다(2026-12-21 — 기본 제공 문구만 켜 둔 사람).
+    /// 기본 제공 문구도 단축어와 제목으로 찾는다(2026-12-29). 찾아서 0개면 가져온 팩이나 내 채움글이 있을 때 '찾은 채움글이 없어요',
+    /// 둘 다 없으면(기본 제공 문구만 켜 둔 사람) 훑어보기다 — 2026-12-21 답 '팩이 없을 때만 훑어보기' 그대로.
     /// '넣을 글 없음'은 기본 제공까지 센 재료로 본다(그대로).
     ///
     /// 선택 영역이 있거나 방금 채움글을 넣었으면 찾지 않고 훑어보기를 연다 — 찾은 목록의 줄은 `insertSnippet`이 거절해
@@ -41,8 +42,9 @@ public enum SnippetSearchGate {
             return open(.browse)
         }
         let windows = SnippetSearchQuery.windows(inTail: tail, isTruncated: tailIsTruncated)
-        guard catalog.hasWordSearchMaterial, let lastWord = windows.last else { return open(.browse) }
-        return open(SnippetSearcher.search(windows, in: catalog).map { .results($0) } ?? .notFound(query: lastWord.text))
+        guard let lastWord = windows.last else { return open(.browse) }
+        if let result = SnippetSearcher.search(windows, in: catalog) { return open(.results(result)) }
+        return open(catalog.hasImportedOrOwnSnippets ? .notFound(query: lastWord.text) : .browse)
     }
 
     /// 판을 열어 둘까 — 비밀번호 칸이면 모두 닫는다. **목록만** 꼬리·보류·선택 영역을 본다(눌러도 거절되는 판을 남기지 않는다).
