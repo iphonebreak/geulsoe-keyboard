@@ -8,6 +8,8 @@ import Foundation
 ///    제로폭 공백 `U+200B`, 단어 접합 `U+2060`, 본문 중 `U+FEFF`
 /// 4. **보존** — ZWJ `U+200D`(가족 이모지)·ZWNJ `U+200C`·변이 선택자
 /// 5. 맨 앞·맨 뒤에 홀로 선 ZWJ 제거
+/// 6. 풀어 쓴 한글 자모(NFD)를 완성형으로 묶는다(1.6.1, `HangulJamoComposer`) — 자모가 없는 글은 그대로다.
+///    지운 것이 아니라 `removed`에 세지 않는다(가져오기 화면의 수가 이 때문에 바뀌지 않는다). 상한은 묶은 글로 센다
 ///
 /// `removed`는 미리보기의 「정리 N건」(조용히 바꾸지 않는다) — 줄끝 통일(CRLF→LF)은 정상 표기라 세지 않는다.
 /// 정리 **뒤에** 상한·빈 값·중복을 다시 검사하는 것은 부르는 쪽(가져오기)이다.
@@ -48,6 +50,6 @@ public enum PackTextSanitizer {
         }
         var result = ""
         result.unicodeScalars.append(contentsOf: scalars)
-        return (result, removed)
+        return (HangulJamoComposer.compose(result), removed)
     }
 }
