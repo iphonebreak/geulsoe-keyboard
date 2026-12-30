@@ -5,8 +5,8 @@ import Testing
 @testable import KeyboardCore
 
 /// 낱말로 찾는 범위와 도구 아이콘의 개수 — 2026-12-21 사장님 결정(개수, 팩이 없을 때만 훑어보기)에
-/// 2026-12-29 개정(기본 제공 문구도 단축어와 제목으로 찾는다, 내용은 안 본다)을 더한 것
-/// (PDR `snippet-search-tool.md` '2026-12-21 개정'·'2026-12-29 개정'). 본문은 시험용으로 지어낸 글이다
+/// 2026-12-29 개정(기본 제공 문구도 단축어와 제목으로 찾는다)과 2026-12-31 개정(헌법만 빼고 내용까지)을 더한 것
+/// (PDR `snippet-search-tool.md` '2026-12-21 개정'·'2026-12-29 개정'·'2026-12-31 개정'). 본문은 시험용으로 지어낸 글이다
 @Suite("채움글 찾기 — 찾는 범위와 도구 개수")
 struct SnippetSearchToolBadgeTests {
 
@@ -16,6 +16,8 @@ struct SnippetSearchToolBadgeTests {
     ])
     private static let anthem = SnippetSourceComposer.BuiltInGroup(packID: SnippetPack.anthem, entries: [
         SnippetSearcherTests.entry(["애국가"], "애국가 1절", "동해 물과 사랑"),
+        // 헌법 항목(단축어가 '헌법'으로 시작) — 단축어와 제목만, 내용 '모든 국민은 사랑'은 보지 않는다(2026-12-31)
+        SnippetSearcherTests.entry(["헌법 1조"], "헌법 제1조", "모든 국민은 사랑"),
     ])
     private static let user = [SnippetSearcherTests.entry(["내사랑"], "내것", "본문"), SnippetSearcherTests.entry([], "둘째", "나의 사랑 노래")]
 
@@ -53,20 +55,24 @@ struct SnippetSearchToolBadgeTests {
 
     // MARK: 찾는 범위
 
-    @Test("기본 제공 문구(국가 상징문, 인사와 상용구)는 단축어와 제목으로만 걸린다 — 내용은 안 본다, 목록과 마지막 낱말 모두(2026-12-29)")
-    func builtInsByTriggerAndTitleOnly() throws {
+    @Test("기본 제공 문구는 헌법만 빼고 내용까지 걸린다 — 헌법은 단축어와 제목만, 목록과 마지막 낱말 모두(2026-12-31)")
+    func builtInsByBodyExceptConstitution() throws {
         let catalog = Self.full
         #expect(catalog.sections.map(\.origin) == [.user, .pack(name: "노래"), .builtIn(id: SnippetPack.greetings), .builtIn(id: SnippetPack.anthem)])
         let builtIns = Self.builtInSections(catalog)
         #expect(builtIns == [2, 3])
-        for tail in ["사랑", "사랑.", "나의 사랑", "감사", "애국가", "동해 물과 사랑", "감사합니다", "1"] {
+        for tail in ["사랑", "사랑.", "나의 사랑", "감사", "애국가", "동해 물과 사랑", "감사합니다", "1", "모든 국민", "헌법"] {
             guard case .results(let result) = Self.content(Self.tap(tail: tail)) else {
                 #expect(Self.content(Self.tap(tail: tail)) == .notFound(query: SnippetSearchQuery.windows(inTail: tail, isTruncated: false).last?.text ?? ""))
                 continue
             }
             for hits in [result.hits] + (result.lastWord.map { [$0] } ?? []) {
                 let scanner = SnippetTextScanner(query: hits.query.text)
-                #expect(!hits.bodies.contains { builtIns.contains($0.section) }, "\(tail) — 기본 제공은 내용으로 안 걸린다")
+                for id in hits.bodies where builtIns.contains(id.section) {
+                    let item = try #require(catalog.item(id))
+                    #expect(!item.triggers.contains { $0.hasPrefix("헌법") }, "\(tail) — 헌법은 내용으로 안 걸린다")
+                    #expect(scanner.firstWordStart(in: item.body, rule: hits.bodyRule) != nil, "\(tail)")
+                }
                 for id in hits.titles where builtIns.contains(id.section) {
                     let item = try #require(catalog.item(id))
                     #expect(item.triggers.contains { scanner.compactMatch(in: $0) != nil } || scanner.compactMatch(in: item.ownTitle) != nil, "\(tail)")
@@ -74,33 +80,40 @@ struct SnippetSearchToolBadgeTests {
             }
         }
         guard case .results(let love) = Self.content(Self.tap(tail: "사랑")) else { throw Unexpected() }
-        #expect(love.hits.count == 6, "내 채움글 둘 + 노래 셋 + 제목 '사랑 인사' — 애국가 내용의 '사랑'은 세지 않는다")
+        #expect(love.hits.count == 7, "내 채움글 둘 + 노래 셋 + 제목 '사랑 인사' + 애국가 내용 — 헌법 내용의 '사랑'은 세지 않는다")
         // 첫머리 층: 노래 '사랑의 빛' → 인사 '사랑인사'(기본 제공이 층 안 마지막), 가운데 층: '내사랑' → '큰 사랑 노래'
         #expect(love.hits.titles == [SnippetSearchItemID(section: 1, item: 2), SnippetSearchItemID(section: 2, item: 0),
                                      SnippetSearchItemID(section: 0, item: 0), SnippetSearchItemID(section: 1, item: 0)])
         guard case .results(let thanks) = Self.content(Self.tap(tail: "감사")) else { throw Unexpected() }
         #expect(thanks.hits.titles == [SnippetSearchItemID(section: 2, item: 1)])
-        #expect(Self.content(Self.tap(tail: "감사합니다")) == .notFound(query: "감사합니다"), "인사 내용에만 있는 말")
-        #expect(Self.content(Self.tap(tail: "동해")) == .notFound(query: "동해"), "애국가 내용에만 있는 말")
+        #expect(love.hits.bodies.last == SnippetSearchItemID(section: 3, item: 0), "애국가 내용은 내용 층 끝(기본 제공이 층 안 마지막)")
+        guard case .results(let thanksBody) = Self.content(Self.tap(tail: "감사합니다")) else { throw Unexpected() }
+        #expect(thanksBody.hits.bodies == [SnippetSearchItemID(section: 2, item: 1)], "인사 내용에만 있는 말")
+        guard case .results(let east) = Self.content(Self.tap(tail: "동해")) else { throw Unexpected() }
+        #expect(east.hits.bodies == [SnippetSearchItemID(section: 3, item: 0)], "애국가 내용에만 있는 말")
+        #expect(Self.content(Self.tap(tail: "모든 국민")) == .notFound(query: "국민"), "헌법 내용에만 있는 말")
         guard case .results(let one) = Self.content(Self.tap(tail: "1")) else { throw Unexpected() }
-        #expect(one.hits.titles == [SnippetSearchItemID(section: 3, item: 0)], "'애국가 1절' — 통째로 같은 번호")
+        #expect(one.hits.titles == [SnippetSearchItemID(section: 3, item: 0), SnippetSearchItemID(section: 3, item: 1)],
+                "'애국가 1절', '헌법 1조' — 통째로 같은 번호")
     }
 
     @Test("훑어보기는 그대로 — 기본 제공 묶음도 칩으로 나온다")
     func browseKeepsBuiltIns() throws {
         for action in [Self.tap(tail: ""), Self.tap(tail: "사랑", selected: true), Self.tap(tail: "사랑", held: true)] {
             guard case .open(let panel) = action, panel.content == .browse else { throw Unexpected() }
-            #expect(panel.filters.map(\.chipLabel) == ["내 채움글(2)", "노래(3)", "인사와 상용구(2)", "국가 상징문(1)"])
+            #expect(panel.filters.map(\.chipLabel) == ["내 채움글(2)", "노래(3)", "인사와 상용구(2)", "국가 상징문(2)"])
             #expect(panel.selecting(.section(2)).rows.count == 2)
         }
     }
 
-    @Test("기본 제공만 켜 둬도 단축어와 제목으로 찾는다 — 안 걸리면 훑어보기, 가져온 팩이나 내 채움글이 있는데 안 걸리면 '찾은 채움글이 없어요'")
+    @Test("기본 제공만 켜 둬도 찾는다(헌법만 빼고 내용까지) — 안 걸리면 훑어보기, 가져온 팩이나 내 채움글이 있는데 안 걸리면 '찾은 채움글이 없어요'")
     func builtInOnlySearchesThenBrowses() throws {
         #expect(!Self.builtInOnly.hasImportedOrOwnSnippets && !Self.builtInOnly.isEmpty)
         guard case .results(let love) = Self.content(Self.tap(catalog: Self.builtInOnly, tail: "사랑")) else { throw Unexpected() }
-        #expect(love.hits.titles == [SnippetSearchItemID(section: 0, item: 0)] && love.hits.bodies.isEmpty, "제목 '사랑 인사'만")
-        #expect(Self.content(Self.tap(catalog: Self.builtInOnly, tail: "동해")) == .browse, "내용에만 있는 말")
+        #expect(love.hits.titles == [SnippetSearchItemID(section: 0, item: 0)], "제목 '사랑 인사'")
+        #expect(love.hits.bodies == [SnippetSearchItemID(section: 1, item: 0)], "애국가 내용 — 헌법 내용은 아니다")
+        guard case .results = Self.content(Self.tap(catalog: Self.builtInOnly, tail: "동해")) else { throw Unexpected() }
+        #expect(Self.content(Self.tap(catalog: Self.builtInOnly, tail: "모든 국민")) == .browse, "헌법 내용에만 있는 말")
         #expect(Self.content(Self.tap(catalog: Self.builtInOnly, tail: "컴퓨터")) == .browse)
         #expect(Self.content(Self.tap(catalog: Self.full, tail: "컴퓨터")) == .notFound(query: "컴퓨터"))
         // '넣을 글 없음'은 기본 제공까지 센 재료 — 그대로
@@ -118,20 +131,27 @@ struct SnippetSearchToolBadgeTests {
         #expect(Self.content(Self.tap(catalog: Self.userOnly, tail: "컴퓨터")) == .notFound(query: "컴퓨터"))
     }
 
-    @Test("옛 조립 경로(id 없는 기본 제공)도 기본 제공과 같다 — 제목으로 걸리고 내용은 안 본다")
+    @Test("옛 조립 경로(id 없는 기본 제공)도 기본 제공과 같다 — 제목과 내용으로 걸리고, 헌법은 내용을 안 본다")
     func legacyBuiltInLikeBuiltIn() throws {
-        let legacy = SnippetSourceComposer.compose(order: [], userEntries: [], packs: [:], builtIn: [SnippetSearcherTests.entry(["가"], "사랑", "은혜")]).searchCatalog
+        let legacy = SnippetSourceComposer.compose(order: [], userEntries: [], packs: [:], builtIn: [
+            SnippetSearcherTests.entry(["가"], "사랑", "은혜"), SnippetSearcherTests.entry(["헌법 1조"], "헌법 제1조", "은혜 조문"),
+        ]).searchCatalog
         #expect(!legacy.hasImportedOrOwnSnippets)
         guard case .results(let result) = Self.content(Self.tap(catalog: legacy, tail: "사랑")) else { throw Unexpected() }
         #expect(result.hits.titles == [SnippetSearchItemID(section: 0, item: 0)])
-        #expect(Self.content(Self.tap(catalog: legacy, tail: "은혜")) == .browse)
+        guard case .results(let grace) = Self.content(Self.tap(catalog: legacy, tail: "은혜")) else { throw Unexpected() }
+        #expect(grace.hits.bodies == [SnippetSearchItemID(section: 0, item: 0)], "헌법의 '은혜 조문'은 안 걸린다")
+        #expect(Self.content(Self.tap(catalog: legacy, tail: "조문")) == .browse)
     }
 
-    @Test("실제 기본 제공 팩만 켜 두면 '사랑'은 훑어보기(내용에만 있다), '새해인사'는 목록")
+    @Test("실제 기본 제공 팩만 켜 두면 '사랑'은 내용으로 셋(헌법 없음), '새해인사'는 목록, 헌법 내용에만 있는 말은 훑어보기")
     func bundledOnly() throws {
         let catalog = try SnippetSearcherTests.bundledCatalog()
-        #expect(Self.content(Self.tap(catalog: catalog, tail: "사랑")) == .browse)
-        #expect(Self.badge(catalog: catalog, tail: "사랑") == nil)
+        guard case .results(let love) = Self.content(Self.tap(catalog: catalog, tail: "사랑")) else { throw Unexpected() }
+        #expect(love.hits.titles.isEmpty && love.hits.bodies.count == 3)
+        #expect(Self.badge(catalog: catalog, tail: "사랑") == 3)
+        #expect(Self.content(Self.tap(catalog: catalog, tail: "민주공화국")) == .browse)
+        #expect(Self.badge(catalog: catalog, tail: "민주공화국") == nil)
         guard case .results(let result) = Self.content(Self.tap(catalog: catalog, tail: "새해인사")) else { throw Unexpected() }
         #expect(Self.badge(catalog: catalog, tail: "새해인사") == result.hits.count && result.hits.count == 1)
     }
@@ -140,7 +160,7 @@ struct SnippetSearchToolBadgeTests {
 
     @Test("개수 = 지금 누르면 목록 판 '전체' 칩의 수 — 기본 제공만 켜 둔 재료도", arguments: [
         "사랑", "사랑.", "사랑ㅎ", "나의 사랑", "나 같은 사랑", "노래", "405", "40", "빛", "첫", "내사랑ㅎ", "(사랑",
-        "감사", "애국가", "1", "동해", "감사 인사", "사랑인사",
+        "감사", "애국가", "1", "동해", "감사 인사", "사랑인사", "감사합니다", "동해 물과", "모든 국민", "헌법", "헌법 1",
     ])
     func badgeEqualsListCount(tail: String) throws {
         for catalog in [Self.full, Self.userOnly, Self.builtInOnly] {
@@ -199,7 +219,7 @@ struct SnippetSearchToolBadgeTests {
         clock.now += 0.1
         controller.handle(.space)   // 조합만 끝내고 공백 없음
         #expect(output.text == "사랑" && controller.textTail == "사랑")
-        #expect(Self.badge(Self.full, controller: controller) == 6)   // 2026-12-29부터 제목 '사랑 인사'도 센다
+        #expect(Self.badge(Self.full, controller: controller) == 7)   // 2026-12-29부터 제목 '사랑 인사', 2026-12-31부터 애국가 내용도 센다
         guard case .results(let result) = Self.tapContent(Self.full, controller: controller) else { throw Unexpected() }
         #expect(result.hits.query.deletion == "사랑")
 
@@ -213,7 +233,8 @@ struct SnippetSearchToolBadgeTests {
     @Test("무작위 꼬리 2,000번 — 개수가 있으면 늘 목록 판이고 그 '전체' 수와 같다(기본 제공만 켜 둔 재료 포함)")
     func badgeEqualsListCountRandom() {
         var generator = SystemRandomNumberGenerator()
-        let pieces = ["사랑", "나", "의", " ", "노래", "빛", "405", "ㅎ", ".", "감사", "애국가", "내사랑", "본문", "\n", "첫", "1", "인사", "동해"]
+        let pieces = ["사랑", "나", "의", " ", "노래", "빛", "405", "ㅎ", ".", "감사", "애국가", "내사랑", "본문", "\n", "첫", "1", "인사", "동해",
+                      "모든", "국민", "헌법"]
         for _ in 0..<2_000 {
             let tail = (0..<Int.random(in: 0...6, using: &generator)).map { _ in pieces.randomElement(using: &generator)! }.joined()
             let truncated = Bool.random(using: &generator)
@@ -229,19 +250,21 @@ struct SnippetSearchToolBadgeTests {
 
     @Test("개수 없는 때 — 낱말 없음, 0개, 선택 영역, 방금 넣음, 채움글 꺼짐, 비밀번호 칸, 넣을 글 없음, 도구 줄에 없음")
     func noBadge() {
-        #expect(Self.badge(tail: "사랑") == 6)
+        #expect(Self.badge(tail: "사랑") == 7)
         #expect(Self.badge(tail: "") == nil, "낱말 없음")
         #expect(Self.badge(tail: "ㅋㅋ !!") == nil, "낱말 없음")
         #expect(Self.badge(tail: "컴퓨터") == nil, "0개")
-        #expect(Self.badge(tail: "감사합니다") == nil, "기본 제공 내용에만 있는 말은 0개")
+        #expect(Self.badge(tail: "감사합니다") == 1, "기본 제공 내용도 센다(2026-12-31)")
+        #expect(Self.badge(tail: "모든 국민") == nil, "헌법 내용에만 있는 말은 0개")
         #expect(Self.badge(tail: "감사") == 1, "기본 제공 단축어는 센다(2026-12-29)")
         #expect(Self.badge(tail: "사랑", selected: true) == nil, "선택 영역")
         #expect(Self.badge(tail: "사랑", held: true) == nil, "방금 채움글을 넣음")
         #expect(Self.badge(catalog: nil, tail: "사랑", enabled: false) == nil, "채움글 꺼짐")
         #expect(Self.badge(tail: "사랑", enabled: false) == nil, "채움글 꺼짐")
         #expect(Self.badge(tail: "사랑", secure: true) == nil, "비밀번호 칸")
-        #expect(Self.badge(catalog: Self.builtInOnly, tail: "사랑") == 1, "기본 제공만 켜 둬도 센다(2026-12-29)")
-        #expect(Self.badge(catalog: Self.builtInOnly, tail: "동해") == nil, "기본 제공만 — 내용에만 있는 말은 0개")
+        #expect(Self.badge(catalog: Self.builtInOnly, tail: "사랑") == 2, "기본 제공만 켜 둬도 센다 — 제목 '사랑 인사' + 애국가 내용")
+        #expect(Self.badge(catalog: Self.builtInOnly, tail: "동해") == 1, "기본 제공만 — 애국가 내용(2026-12-31)")
+        #expect(Self.badge(catalog: Self.builtInOnly, tail: "모든 국민") == nil, "기본 제공만 — 헌법 내용에만 있는 말은 0개")
         #expect(Self.badge(catalog: SnippetSearchCatalog(), tail: "사랑") == nil, "넣을 글 없음")
         #expect(Self.badge(tail: "사랑", inRow: false) == nil, "도구가 툴바에 없거나 도구 줄이 안 보임")
     }
@@ -387,7 +410,7 @@ struct SnippetSearchToolBadgeTests {
         let output = RecordingOutput()
         let controller = InputController(output: output)
         for key in "tkfkd" { controller.handle(.character(String(key))) }   // 사랑
-        #expect(Self.badge(Self.full, controller: controller) == 6)   // 2026-12-29부터 제목 '사랑 인사'도 센다
+        #expect(Self.badge(Self.full, controller: controller) == 7)   // 2026-12-29부터 제목 '사랑 인사', 2026-12-31부터 애국가 내용도 센다
         controller.syncWithDocument()   // 커서 도구가 하는 것 — 조합·꼬리를 버리고 호스트의 다음 알림을 기다린다
         #expect(Self.badge(Self.full, controller: controller) == nil)
         #expect(Self.tapContent(Self.full, controller: controller) == .browse)

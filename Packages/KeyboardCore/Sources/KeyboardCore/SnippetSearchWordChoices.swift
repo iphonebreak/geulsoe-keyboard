@@ -56,7 +56,7 @@ public struct SnippetSearchWordChoices: Equatable, Sendable {
     ///   - tail: 판을 열 때의 꼬리 — 도구 누름이 조합을 확정한 **뒤**(`InputController.textTail`)
     ///   - isTruncated: 48자 상한으로 꼬리 앞이 잘렸나 — 잘렸으면 맨 앞 낱말은 조각이라 칩이 되지 않는다
     ///   - first: 처음 결과(판을 연 그 결과). 꼬리가 그 지울 글로 끝나지 않으면 nil(판이 곧 닫힌다)
-    ///   - catalog: 판의 재료 — 찾기와 같은 범위(`SnippetSearcher.wordHits` — 기본 제공 묶음은 단축어와 제목만)
+    ///   - catalog: 판의 재료 — 찾기와 같은 범위(`SnippetSearcher.wordHits` — 기본 제공 묶음의 헌법은 단축어와 제목만)
     /// - Returns: 낱말 칩이 하나라도 남으면 값, 아니면 nil. 도중에 취소되면 nil
     public static func make(
         tail: String, isTruncated: Bool, first: SnippetSearchResult, catalog: SnippetSearchCatalog

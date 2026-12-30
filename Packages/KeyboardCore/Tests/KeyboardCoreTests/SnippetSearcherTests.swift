@@ -179,16 +179,19 @@ struct SnippetSearcherTests {
         return SnippetSearchHits(query: query, titles: [], bodies: fullBodies(query, .anywhere, in: catalog, excluding: []), bodyRule: .anywhere)
     }
 
-    /// 내용까지 찾는 묶음(기본 제공이 아닌 것)의 모든 항목에서 내용만 `rule`로 — 2026-12-29 기본 제공 문구의 내용은 안 본다
+    /// 모든 항목에서 내용만 `rule`로. 기본 제공 묶음은 헌법 항목(단축어가 '헌법'으로 시작)과 숫자만 친 낱말일 때 내용을 안 본다
+    /// (2026-12-31 — 그 전 2026-12-29에는 기본 제공 묶음의 내용을 하나도 안 봤다). 헌법 판정은 재료의 표시가 아니라 항목 단축어로 따로 한다
     static func fullBodies(
         _ query: SnippetSearchQuery, _ rule: SnippetBodyRule, in catalog: SnippetSearchCatalog, excluding: Set<SnippetSearchItemID>
     ) -> [SnippetSearchItemID] {
         let scanner = SnippetTextScanner(query: query.text)
         var found: [SnippetSearchItemID] = []
         for (section, value) in catalog.sections.enumerated() {
-            if case .builtIn = value.origin { continue }
             for item in 0..<value.count {
                 let id = SnippetSearchItemID(section: section, item: item)
+                if case .builtIn = value.origin {
+                    guard query.number == nil, let entry = catalog.item(id), !entry.triggers.contains(where: { $0.hasPrefix("헌법") }) else { continue }
+                }
                 guard !excluding.contains(id), let body = catalog.body(id), scanner.firstWordStart(in: body, rule: rule) != nil else { continue }
                 found.append(id)
             }
@@ -221,9 +224,9 @@ struct SnippetSearcherTests {
             let songs = ExternalPack(name: "노래", license: "", mode: .numbered, template: PackTemplate(
                 patterns: [TemplatePattern(prefix: "노래", suffix: "장")], titleFormat: "노래 {n}장",
                 items: [4, 44].map { PackTemplateItem(n: $0, title: make(5), body: body()) }))
-            // 기본 제공 묶음도 섞는다(2026-12-29 — 단축어·제목만 보고 내용은 어느 단계에서도 안 본다)
-            let builtIn = SnippetSourceComposer.BuiltInGroup(packID: SnippetPack.greetings, entries: (0..<3).map { _ in
-                Self.entry([make(4)], make(5), body())
+            // 기본 제공 묶음도 섞는다 — 헌법 항목(단축어가 '헌법'으로 시작)은 단축어·제목만, 나머지는 내용까지(2026-12-31)
+            let builtIn = SnippetSourceComposer.BuiltInGroup(packID: SnippetPack.greetings, entries: (0..<4).map { index in
+                Self.entry([(index.isMultiple(of: 2) ? "헌법" : "") + make(4)], make(5), body())
             })
             let catalog = Self.catalog(user: (0..<4).map { _ in Self.entry([make(4)], make(5), body()) }, packs: ["song": songs], builtIn: [builtIn])
             let windows = SnippetSearchQuery.windows(inTail: tail, isTruncated: false)
@@ -260,7 +263,9 @@ struct SnippetSearcherTests {
         for _ in 0..<3_000 {
             // 낱말 + 띄어쓰기 + 숫자 — '가 1'이 '가 14'에 맞는데 '1'은 통째로 같은 번호가 아닌 꼴이 자주 나온다
             let tail = make(4) + " " + ["1", "4", "14", "41", "44"].randomElement(using: &generator)!
-            let builtIn = SnippetSourceComposer.BuiltInGroup(packID: SnippetPack.anthem, entries: (0..<4).map { _ in Self.entry([make(5)], make(5), make(6)) })
+            let builtIn = SnippetSourceComposer.BuiltInGroup(packID: SnippetPack.anthem, entries: (0..<4).map { index in
+                Self.entry([(index.isMultiple(of: 2) ? "헌법 " : "") + make(5)], make(5), make(6))
+            })
             let catalog = Self.catalog(user: [Self.entry([make(4)], make(5), make(6))], builtIn: [builtIn])
             let windows = SnippetSearchQuery.windows(inTail: tail, isTruncated: false)
             let result = SnippetSearcher.search(windows, in: catalog)
@@ -287,16 +292,17 @@ struct SnippetSearcherTests {
 
     // MARK: 순서·재료
 
-    @Test("첫머리 → 가운데 → 내용, 층 안은 채움글 순서·항목 순서. 기본 제공 묶음은 같은 층에서 마지막, 내용은 안 본다(2026-12-29)")
+    @Test("첫머리 → 가운데 → 내용, 층 안은 채움글 순서·항목 순서. 기본 제공 묶음은 같은 층에서 마지막, 내용은 헌법만 안 본다(2026-12-31)")
     func order() {
         let group = SnippetSourceComposer.BuiltInGroup(packID: SnippetPack.greetings, entries: [
             Self.entry(["사랑해요"], "인사", "본문"), Self.entry(["축하"], "큰 사랑", "본문"), Self.entry(["감사"], "감사", "사랑합니다"),
+            Self.entry(["헌법 1조"], "헌법 제1조", "사랑의 조문"),
         ])
         let catalog = Self.catalog(
             order: [.pack("song"), .userSnippets], user: [Self.entry(["내사랑"], "내것", "본문"), Self.entry(["사랑"], "둘째", "본문")], builtIn: [group])
         let result = find("사랑", in: catalog)
         #expect(result?.hits.titles == [id(0, 2), id(1, 1), id(2, 0), id(0, 0), id(1, 0), id(2, 1)])
-        #expect(result?.hits.bodies == [id(0, 1)], "기본 제공의 내용 '사랑합니다'는 안 걸린다")
+        #expect(result?.hits.bodies == [id(0, 1), id(2, 2)], "기본 제공의 내용 '사랑합니다'는 내용 층 끝에, 헌법의 '사랑의 조문'은 안 걸린다")
         #expect(catalog.sections.map(\.origin) == [.pack(name: "노래"), .user, .builtIn(id: SnippetPack.greetings)])
     }
 
@@ -381,7 +387,7 @@ struct SnippetSearcherTests {
         }
     }
 
-    @Test("★ 바이트 찾기 = 글자 단위 정답 — 무작위 4,000번, 내 채움글과 기본 제공 묶음 둘 다(2026-12-29)")
+    @Test("★ 바이트 찾기 = 글자 단위 정답 — 무작위 4,000번, 내 채움글과 기본 제공 묶음(헌법과 나머지) 모두(2026-12-31)")
     func matchesReference() {
         let pieces = ["사랑", "사", "랑", "은혜", "a", "A", "b", "7", " ", "\n", "\u{3000}", ",", "·", "“", "ㅅ", "ㆍ", "🙂", "é", "愛", "1", "0", "17"]
         let words = ["사랑", "사", "a", "Ab", "7", "사랑 은혜", "랑 사", "은혜", "愛", "사,랑", "1", "17", "0", "사1"]
@@ -398,16 +404,21 @@ struct SnippetSearcherTests {
             #expect(hits.titles.count == (heads.isEmpty ? 0 : 1), "\(word) / \(entry)")
             #expect(hits.bodies.count == (heads.isEmpty && Reference.body(word, entry.body) ? 1 : 0), "\(word) / \(entry)")
 
-            // 기본 제공 묶음 — 단축어·제목만, 숫자만 친 낱말은 통째로 같은 수만. 머리 여부는 같은 첫머리 둘과 견줘 본다
+            // 기본 제공 묶음 — 숫자만 친 낱말은 단축어·제목에서 통째로 같은 수만, 내용은 헌법이 아니고 숫자만 친 낱말이 아닐 때만
+            // (2026-12-31). 머리 여부는 같은 첫머리 둘과 견줘 본다
             let lead = Self.entry([word], word, "본문")
-            // (뒤에 둔 `lead`는 늘 첫머리 — 앞의 항목이 첫머리면 앞, 가운데면 `lead` 뒤에 온다)
-            let builtIn = Self.catalog(order: [], packs: [:], builtIn: [.init(packID: SnippetPack.greetings, entries: [entry, lead])])
-            let builtInHits = SnippetSearcher.hits(for: query, in: builtIn)
             let isNumber = Int(word).map { String($0) == word } ?? false
-            let named = [entry.triggers[0], entry.title].compactMap { isNumber ? Reference.wholeNumber(word, $0) : Reference.compact(word, $0) }
-            let expected = named.isEmpty ? [id(0, 1)] : named.contains(true) ? [id(0, 0), id(0, 1)] : [id(0, 1), id(0, 0)]
-            #expect(builtInHits.titles == expected, "\(word) / \(entry)")
-            #expect(builtInHits.bodies.isEmpty, "\(word) / \(entry)")
+            for constitution in [false, true] {
+                let target = constitution ? Self.entry(["헌법" + entry.triggers[0]], entry.title, entry.body) : entry
+                // (뒤에 둔 `lead`는 늘 첫머리 — 앞의 항목이 첫머리면 앞, 가운데면 `lead` 뒤에 온다)
+                let builtIn = Self.catalog(order: [], packs: [:], builtIn: [.init(packID: SnippetPack.greetings, entries: [target, lead])])
+                let builtInHits = SnippetSearcher.hits(for: query, in: builtIn)
+                let named = [target.triggers[0], target.title].compactMap { isNumber ? Reference.wholeNumber(word, $0) : Reference.compact(word, $0) }
+                let byBody = named.isEmpty && !constitution && !isNumber && Reference.body(word, target.body)
+                let expected = named.isEmpty ? [id(0, 1)] : named.contains(true) ? [id(0, 0), id(0, 1)] : [id(0, 1), id(0, 0)]
+                #expect(builtInHits.titles == expected, "\(word) / \(target)")
+                #expect(builtInHits.bodies == (byBody ? [id(0, 0)] : []), "\(word) / \(target)")
+            }
         }
     }
 
