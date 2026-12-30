@@ -16,26 +16,26 @@ public enum KeyboardBackdrop: Equatable, Sendable {
     /// 칠하지 않는다 — 시스템 판이 그대로 보인다(입력 뷰에는 눈에 안 보이는 색을 깐다, `inputViewColor`)
     case clear
 
-    /// 배경을 비워도 시스템 판과 어긋나지 않는 테마 — 글쇠 기본 테마(`Themes.json`의 첫 항목)
-    private static let systemThemeID = "system"
-    /// 둥근 모서리(pt). 펼친 화면에서 24면 왼쪽 아래 '123' 키 모서리가 배경 밖으로 나간다(그림 실측)
-    private static let roundedRadius: CGFloat = 16
-
     /// - Parameters:
     ///   - isUnfoldedPhone: 펼친 듀오인가 — 높이·안전 여백이 보는 `KeypadPlacementRule.isUnfoldedPhone` 그 값
     ///   - themeID: **실제로 쓰는** 테마의 id(저장된 id가 없는 테마면 저장소가 기본 테마로 물러난 뒤의 값)
     ///   - appearance: 설정 '모드'. 고정(라이트·다크)이면 시스템 판과 밝기가 어긋날 수 있어 기본 테마도 칠한다
     ///   - keysOnly: 설정 '키만 테마 색'. 켜면 화면·테마·모드와 상관없이 칠하지 않는다(PDR `keys-only-theme-color.md`)
+    ///
+    /// 판정은 TadakDomain `KeyboardBackdropRule.shape` 하나다(1.6.1) — 설정 앱의 그림(모형 키보드·테마 카드)도 같은 함수를 쓴다.
+    /// 여기는 그 답을 이 타입의 값으로 옮기기만 한다
     public static func style(isUnfoldedPhone: Bool, themeID: String, appearance: Appearance, keysOnly: Bool) -> KeyboardBackdrop {
-        if keysOnly { return .clear }
-        guard isUnfoldedPhone else { return .square }
-        return themeID == systemThemeID && appearance == .system ? .clear : .rounded
+        switch KeyboardBackdropRule.shape(isUnfoldedPhone: isUnfoldedPhone, themeID: themeID, appearance: appearance, keysOnly: keysOnly) {
+        case .square: .square
+        case .rounded: .rounded
+        case .clear: .clear
+        }
     }
 
     /// 배경을 칠하나 — 안 칠하면 배경 위 글자와 키의 색이 달라진다(`ResolvedTheme.backdropText`)
     public var isPainted: Bool { self != .clear }
 
-    public var cornerRadius: CGFloat { self == .rounded ? Self.roundedRadius : 0 }
+    public var cornerRadius: CGFloat { self == .rounded ? CGFloat(KeyboardBackdropRule.roundedCornerRadius) : 0 }
 
     /// 칠하지 않을 때 입력 뷰에 까는 색 — 눈에는 안 보인다(0.5%).
     ///

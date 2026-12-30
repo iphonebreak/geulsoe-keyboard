@@ -242,7 +242,15 @@ struct KeysOnlyThemeTests {
         let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .appendingPathComponent("../../../../App/Settings/MockKeyboardView.swift").standardizedFileURL
         let source = try String(contentsOf: url, encoding: .utf8)
-        #expect(source.contains(##"functionKeyPressedOpacity = keysOnly && isDarkPanel && functionKeySurface == Color(themeHex: "#000000") ? 0.35 : 0.6"##))
+        // `unpainted` = 배경을 칠하지 않음(`KeyboardBackdropRule.shape`, 1.6.1) — 키보드의 `!paintsBackground`와 같은 조건
+        #expect(source.contains(##"functionKeyPressedOpacity = unpainted && isDarkPanel && functionKeySurface == Color(themeHex: "#000000") ? 0.35 : 0.6"##))
+        #expect(source.contains("let unpainted = !shape.isPainted"))
+        // ★ 칠하나·모서리는 키보드와 같은 함수 하나(TadakDomain `KeyboardBackdropRule`, 1.6.1) — 그림 쪽에 규칙을 따로 두지 않는다
+        let card = try String(contentsOf: url.deletingLastPathComponent().appendingPathComponent("ThemePreviewCard.swift"), encoding: .utf8)
+        for text in [source, card] {
+            #expect(text.contains("KeyboardBackdropRule.shape(isUnfoldedPhone:"))
+            #expect(!text.contains("\"system\""))   // 기본 테마 id를 그림 쪽에서 견주지 않는다
+        }
         #expect(source.contains("base.opacity(key.isFunctionKey ? palette.functionKeyPressedOpacity : 0.6)"))
     }
 

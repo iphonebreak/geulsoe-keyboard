@@ -27,6 +27,8 @@ struct SnippetIntroAnimationView: View {
     static let cornerRadius: CGFloat = 10
 
     @State private var scene: SnippetIntroScene = .initial(.birthday)
+    /// 앱이 떠 있는 화면(창 아님)의 짧은 변 — 펼친 듀오면 실제 키보드처럼 배경 모양을 바꾼다(1.6.1). 접고 펴면 읽개가 다시 알린다
+    @State private var screenShortSide: Double? = ScreenShortSideReader.currentScreenShortSide()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var colorScheme
@@ -44,7 +46,9 @@ struct SnippetIntroAnimationView: View {
             spec: Self.themeRepository.theme(id: themeID),
             appearance: appearance,
             systemColorScheme: colorScheme,
-            keysOnly: keysOnly
+            keysOnly: keysOnly,
+            isUnfoldedPhone: KeyboardBackdropRule.isUnfoldedPhone(isPhone: UIDevice.current.userInterfaceIdiom == .phone,
+                                                                 screenShortSide: screenShortSide)
         )
         GeometryReader { geometry in
             let fit = geometry.size.width / Self.canvasSize.width
@@ -62,6 +66,7 @@ struct SnippetIntroAnimationView: View {
         }
         .aspectRatio(Self.canvasSize.width / Self.canvasSize.height, contentMode: .fit)
         .background(Color(.secondarySystemGroupedBackground))
+        .background(ScreenShortSideReader(shortSide: $screenShortSide))   // 보이지 않는 읽개 — 그림 뒤에 깔린다
         .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("채움글 사용 예")

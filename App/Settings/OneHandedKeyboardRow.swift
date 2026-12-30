@@ -162,7 +162,8 @@ private enum OneHandedKeyboardChoice {
 ///   내비게이션 전환이 끝나 뒤 화면 읽개가 떨어질 때 '모름'을 알리면 앞 화면 읽개의 값을 지워 넓은 화면 목록에서 가운데가 사라졌다.
 ///   언제 무엇을 알릴지는 TadakDomain `ScreenShortSideReport`(시험 있음)가 정한다.
 /// - 알림은 다음 메인 차례로 미룬다 — SwiftUI 갱신 도중(레이아웃 패스) 상태를 바꾸면 정의되지 않은 동작 경고가 난다.
-private struct ScreenShortSideReader: UIViewRepresentable {
+/// 채움글 안내 그림·테마 카드도 이 읽개로 펼친 화면인지 안다(1.6.1, `KeyboardBackdropRule.isUnfoldedPhone`)
+struct ScreenShortSideReader: UIViewRepresentable {
 
     @Binding var shortSide: Double?
 
@@ -193,7 +194,7 @@ private struct ScreenShortSideReader: UIViewRepresentable {
     }
 }
 
-private final class ScreenShortSideReaderView: UIView {
+final class ScreenShortSideReaderView: UIView {
 
     var onChange: ((Double) -> Void)?
     /// 언제 무엇을 알릴지 — 창이 없으면 알리지 않고, 같은 값은 다시 알리지 않는다

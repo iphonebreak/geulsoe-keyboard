@@ -29,6 +29,18 @@ struct ThemePreviewCard: View {
     let isSelected: Bool
     /// 설정 '키만 테마 색' — 켜면 바깥 판은 iOS 키보드 판의 색이고, 키는 판 위에서 쓰는 색이다(키보드와 같은 `Palette.keySurfaces`)
     let keysOnly: Bool
+    /// 설정 '모드' — 펼친 듀오에서 기본 테마를 칠하지 않는지 가른다(`KeyboardBackdropRule.shape`)
+    var appearance: Appearance = .system
+    /// 펼친 듀오인가(`KeyboardBackdropRule.isUnfoldedPhone`) — 기본 테마에 모드 '시스템'이면 실제 키보드처럼 배경을 칠하지 않은 그림이다.
+    /// **모서리는 따라 하지 않는다** — 카드의 판은 어느 기기에서나 이미 8pt 둥근 네모라, 둥근 모서리로는 펼친 화면을 구별해 보여 줄 수 없다.
+    /// 배경색만 실제 키보드와 맞춘다
+    var isUnfoldedPhone = false
+
+    /// 배경을 칠하지 않는 그림인가 — '키만 테마 색'이거나 펼친 듀오의 기본 테마에 모드 '시스템'
+    private var paintsBackground: Bool {
+        KeyboardBackdropRule.shape(isUnfoldedPhone: isUnfoldedPhone, themeID: theme.id, appearance: appearance,
+                                   keysOnly: keysOnly).isPainted
+    }
 
     /// 접근성 큰 글자에서 **두 미리보기를 세로로 쌓는다.** 가로로 두면 폭이 모자라 잘린다.
     /// 수용 기준 4번이 "AX3 이상에서 잘리지 않는다(스크롤 허용, 고정 높이 가정 없음)"다 —
@@ -89,9 +101,9 @@ struct ThemePreviewCard: View {
                 .foregroundStyle(.secondary)
             MiniKeyboardPreview(
                 palette: palette,
-                background: keysOnly ? (onDarkPanel ? ThemeSpec.systemPanelDark : ThemeSpec.systemPanelLight) : palette.keyboardBackground,
-                characterKey: keysOnly ? panelKeys.character : palette.characterKey,
-                functionKey: keysOnly ? panelKeys.function : palette.functionKey,
+                background: paintsBackground ? palette.keyboardBackground : (onDarkPanel ? ThemeSpec.systemPanelDark : ThemeSpec.systemPanelLight),
+                characterKey: paintsBackground ? palette.characterKey : panelKeys.character,
+                functionKey: paintsBackground ? palette.functionKey : panelKeys.function,
                 cornerRadius: theme.keyCornerRadius)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

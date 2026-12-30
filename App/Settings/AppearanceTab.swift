@@ -30,7 +30,8 @@ struct AppearanceTab: View {
                 }
 
                 Section("테마") {
-                    ThemeRows(selectedThemeID: $settings.selectedThemeID, keysOnly: settings.themeColorsKeysOnly)
+                    ThemeRows(selectedThemeID: $settings.selectedThemeID, keysOnly: settings.themeColorsKeysOnly,
+                              appearance: settings.appearance)
                 }
             }
             .settingsFormWidth()
