@@ -120,7 +120,7 @@ enum SnippetChipTitle {
         Text(badge(alternativeCount: alternativeCount))
             .font(.system(size: 12, weight: .bold))
             .monospacedDigit()
-            .foregroundStyle(theme.keyText.opacity(0.55))
+            .foregroundStyle(theme.chipBadgeText)   // 칩 바탕 위 대비 4.5 이상(1.6.1, `FaintTextContrast`)
     }
 
     /// 본문 첫 줄(빈 줄 건너뜀) — 칩 미리보기·패널 행 둘째 줄
