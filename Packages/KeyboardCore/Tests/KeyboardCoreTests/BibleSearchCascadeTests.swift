@@ -349,6 +349,12 @@ struct BibleSearchCascadeTests {
         #expect(result?.matches.count == 1)
     }
 
+    @Test("★ '오늘 날'은 붙이지 않는다 — '날'은 조사가 아니다(1.6.1), 한 글자 낱말은 똑같은 말로도 안 센다")
+    func unfinishedOneLetterTailDoesNotJoin() {
+        // 가지치기 2는 끝 두 낱말을 규칙과 무관하게 훑지만 그 결과는 답으로 쓰지 않는다
+        #expect(cascade(["오늘날 우리가", "날이 저물매"]).0.search(tail: "오늘 날") == nil)
+    }
+
     @Test("★ '주 기도'는 붙이지 않는다 — 한 글자 + 두 글자는 뜻이 바뀌기 쉽다")
     func oneLetterThenTwoLettersDoesNotJoin() {
         let result = cascade().0.search(tail: "주 기도")

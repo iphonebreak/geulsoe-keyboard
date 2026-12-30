@@ -71,6 +71,22 @@ struct SnippetJoinedSpaceTests {
         #expect(found?.hits.bodyRule == .exact)
     }
 
+    @Test("★ 1.6.1 세 글자는 뒤 글자가 조사나 '님'일 때만 붙인다 — '오늘 날'은 '오늘날'을 찾지 않는다",
+          arguments: ["오늘 날", "기도 나", "삼가 고", "바다 보", "아파 하"])
+    func threeLetterUnfinishedWordNotJoined(tail: String) {
+        let joinedBody = tail.replacingOccurrences(of: " ", with: "") + " 우리가"
+        let found = find(tail, in: catalog(entry("가", joinedBody)))
+        #expect(found?.hits.bodies.contains(id(0)) != true)
+        #expect(found?.hits.query.text != tail)
+    }
+
+    @Test("★ 1.6.1 뒤 글자가 조사나 '님'이면 그대로 붙인다", arguments: ["사랑 을", "이름 이", "하나 님"])
+    func threeLetterParticleStillJoined(tail: String) {
+        let found = find(tail, in: catalog(entry("가", "그 " + tail.replacingOccurrences(of: " ", with: "") + " 노래")))
+        #expect(found?.hits.bodies == [id(0)])
+        #expect(found?.hits.bodyRule == .joined)
+    }
+
     @Test("세 글자 규칙 — '사랑 을'은 붙이고 '주 기도'는 안 붙인다")
     func threeLetterRule() {
         let songs = catalog(entry("가", "주의 사랑을 노래해"), entry("나", "주기도 하네"), entry("다", "기도 하자"))

@@ -187,7 +187,9 @@ struct BibleSearchBenchmark {
             guard !query.contains(where: \.isNewline) else { return false }   // 줄바꿈은 띄운 자리가 아니다
             let parts = query.split(whereSeparator: { $0.isWhitespace })
             guard parts.count >= 2 else { return false }
-            return letters(query) >= 4 || (letters(query) == 3 && parts.count == 2 && parts[1].count == 1)
+            return letters(query) >= 4
+                || (letters(query) == 3 && parts.count == 2 && parts[1].count == 1
+                    && BibleJoinedSpaceTests.joinableEndings.contains(parts[1].first!))
         }
         let lastWordHit = exact(lastWord)
         if lastWordHit == false { return anywhere() }
