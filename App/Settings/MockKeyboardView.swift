@@ -22,8 +22,13 @@ import TadakDomain
 
 /// mirror: KeyboardUI/ResolvedTheme.swift ResolvedTheme
 struct MockKeyboardPalette: Equatable {
-    /// 키보드 바깥 판 — 테마 배경색. '키만 테마 색'이면 실제 키보드가 비워 두는 자리라 iOS 판의 색으로 그린다
+    /// 키보드 바깥 판 — 테마 배경색. 배경을 칠하지 않는 때('키만 테마 색', 펼친 듀오의 기본 테마)는 실제 키보드가 비워 두는
+    /// 자리라 iOS 판의 색으로 그린다
     let backdrop: Color
+    /// 바깥 판의 모서리 — 펼친 듀오에서 칠할 때만 16pt(`KeyboardBackdropRule.Shape.cornerRadius`), 그 밖은 0
+    let backdropCornerRadius: CGFloat
+    /// 둥근 바깥 판 뒤에 비치는 색 — 둥글 때는 iOS 판의 색, 아니면 `backdrop` 그대로(네모라 비치는 곳이 없다)
+    let backdropUnderlay: Color
     /// 바깥 판 위에 바로 놓이는 글자·아이콘·줄 (mirror: ResolvedTheme.backdropText)
     let backdropText: Color
     /// 후보 내리기(X) (mirror: ResolvedTheme.backdropText(.close))
@@ -44,8 +49,12 @@ struct MockKeyboardPalette: Equatable {
     let isDark: Bool
 
     /// 팔레트 선택 규칙은 키보드와 같다 — 모드가 강제(light/dark)면 그것을, 시스템이면 호스트 colorScheme을 따른다.
-    /// `keysOnly`('키만 테마 색')면 바깥 판과 그 위 글자는 모드가 아니라 **화면 밝기**를 따른다.
-    init(spec: ThemeSpec, appearance: Appearance, systemColorScheme: ColorScheme, keysOnly: Bool) {
+    /// 배경을 칠하지 않으면(`KeyboardBackdropRule.shape` — '키만 테마 색', 펼친 듀오의 기본 테마에 모드 '시스템') 바깥 판과
+    /// 그 위 글자는 모드가 아니라 **화면 밝기**를 따른다.
+    init(spec: ThemeSpec, appearance: Appearance, systemColorScheme: ColorScheme, keysOnly: Bool, isUnfoldedPhone: Bool = false) {
+        let shape = KeyboardBackdropRule.shape(isUnfoldedPhone: isUnfoldedPhone, themeID: spec.id, appearance: appearance,
+                                               keysOnly: keysOnly)
+        let unpainted = !shape.isPainted
         let usesDarkPalette: Bool
         switch appearance {
         case .light: usesDarkPalette = false
@@ -53,19 +62,22 @@ struct MockKeyboardPalette: Equatable {
         case .system: usesDarkPalette = (systemColorScheme == .dark)
         }
         let themePalette = usesDarkPalette ? spec.dark : spec.light
-        let palette = keysOnly ? themePalette.onSystemPanel : themePalette
+        let palette = unpainted ? themePalette.onSystemPanel : themePalette
         let isDarkPanel = systemColorScheme == .dark
         keyboardBackground = Color(themeHex: palette.keyboardBackground)
         characterKey = Color(themeHex: palette.characterKey)
         functionKey = Color(themeHex: palette.functionKey)
         let surfaces = themePalette.keySurfaces(onDarkPanel: isDarkPanel)
-        characterKeySurface = keysOnly ? Color(themeHex: surfaces.character) : characterKey
-        functionKeySurface = keysOnly ? Color(themeHex: surfaces.function) : functionKey
-        functionKeyPressedOpacity = keysOnly && isDarkPanel && functionKeySurface == Color(themeHex: "#000000") ? 0.35 : 0.6
+        characterKeySurface = unpainted ? Color(themeHex: surfaces.character) : characterKey
+        functionKeySurface = unpainted ? Color(themeHex: surfaces.function) : functionKey
+        functionKeyPressedOpacity = unpainted && isDarkPanel && functionKeySurface == Color(themeHex: "#000000") ? 0.35 : 0.6
         keyText = Color(themeHex: palette.keyText)
-        backdrop = keysOnly ? Color(themeHex: isDarkPanel ? ThemeSpec.systemPanelDark : ThemeSpec.systemPanelLight) : keyboardBackground
-        backdropText = keysOnly ? (isDarkPanel ? .white : .black) : keyText
-        closeMark = backdropText.opacity(keysOnly && isDarkPanel ? 0.65 : 0.6)
+        let systemPanel = Color(themeHex: isDarkPanel ? ThemeSpec.systemPanelDark : ThemeSpec.systemPanelLight)
+        backdrop = unpainted ? systemPanel : keyboardBackground
+        backdropCornerRadius = CGFloat(shape.cornerRadius)
+        backdropUnderlay = shape == .rounded ? systemPanel : backdrop
+        backdropText = unpainted ? (isDarkPanel ? .white : .black) : keyText
+        closeMark = backdropText.opacity(unpainted && isDarkPanel ? 0.65 : 0.6)
         accent = Color(themeHex: palette.accent)
         keyCornerRadius = CGFloat(spec.keyCornerRadius)
         isDark = usesDarkPalette
@@ -185,7 +197,9 @@ struct MockKeyboardView: View {
                 .padding(.bottom, Self.bottomPadding)
         }
         .frame(width: Self.width, height: Self.height)
-        .background(palette.backdrop)
+        // mirror: KeyboardUI/KeyboardBackdrop — 펼친 듀오에서 칠하면 모서리 16pt, 그 뒤는 iOS 판. 네모일 때는 반지름 0에 같은 색이라 예전 그림 그대로다
+        .background(palette.backdrop, in: RoundedRectangle(cornerRadius: palette.backdropCornerRadius, style: .continuous))
+        .background(palette.backdropUnderlay)
     }
 }
 

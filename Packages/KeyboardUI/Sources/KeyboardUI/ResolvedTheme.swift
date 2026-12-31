@@ -23,6 +23,9 @@ public struct ResolvedTheme: Equatable {
     /// 누르는 동안 기능 키 표면에 곱하는 진하기. 어두운 iOS 판 위의 **검은** 키만 더 옅게 한다 — 60%면 판과 섞여도 거의 검정이라 눌린 줄 모른다
     public let functionKeyPressedOpacity: Double
     public let keyText: Color
+    /// 채움글 칩의 '+n' — `keyText`를 흐리되 칩 바탕(`characterKey`) 위에서 대비 4.5를 넘는 가장 흐린 값(`FaintTextContrast`).
+    /// 0.55로 넘는 팔레트는 0.55 그대로다
+    public let chipBadgeText: Color
     public let accent: Color
     /// 바탕 없이 **키보드 배경 위에 바로** 놓이는 글자·아이콘·줄의 색(툴바, 추천단어, 판의 머리글과 안내). 키와 자기 바탕이 있는 칩·줄·단추는 `keyText`.
     /// 배경을 칠할 때는 `keyText`와 같다. 안 칠하면 뒤가 iOS 판이라 테마도 설정 '모드'도 아니고 **판의 밝기**(화면 밝기)만 본다
@@ -56,6 +59,7 @@ public struct ResolvedTheme: Equatable {
         let isBlackOnDarkPanel = !paintsBackground && isDarkScreen && functionKeySurface == Color(hex: "#000000")
         self.functionKeyPressedOpacity = isBlackOnDarkPanel ? 0.35 : Self.keyPressedOpacity
         self.keyText = Color(hex: palette.keyText)
+        self.chipBadgeText = keyText.opacity(FaintTextContrast.opacity(text: palette.keyText, on: palette.characterKey))
         self.accent = Color(hex: palette.accent)
         self.backdropText = paintsBackground ? keyText : (isDarkScreen ? .white : .black)
         self.paintsBackground = paintsBackground

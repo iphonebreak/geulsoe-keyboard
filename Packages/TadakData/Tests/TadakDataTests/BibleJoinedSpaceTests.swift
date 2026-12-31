@@ -127,6 +127,33 @@ struct BibleJoinedSpaceTests {
         #expect(result?.count == 59)
     }
 
+    /// ★ `KeyboardCore.SpacedQueryRule.joinableSingleLetterEndings`와 같은 목록 — TadakData는 KeyboardCore를 import하지 못한다.
+    /// 이 시험 모듈의 사본은 이것 하나다 — `BibleSearchBenchmark`의 차례 사본도 이 목록을 쓴다.
+    static let joinableEndings: Set<Character> = ["을", "를", "이", "가", "은", "는", "의", "에", "도", "로",
+                                                   "과", "와", "만", "아", "야", "여", "께", "님", "으"]
+
+    // MARK: - ★ 1.6.1 세 글자 문턱 — 뒤 글자가 조사나 '님'일 때만
+
+    @Test("★ 1.6.1 그대로인 세 글자 — 뒤 글자가 조사나 '님'", arguments: [
+        ("사랑 을", "사랑 을", 45), ("이름 이", "이름 이", 98), ("하나 님", "하나 님", 1_000),
+        // '으'(진행자 결정 2026-12-30) — '이름 으로'를 치는 도중 '로' 전에도 수가 붙어 있다(1.6.0과 같은 수)
+        ("이름 으", "이름 으", 160), ("사랑 으", "사랑 으", 10),
+        ("주 이름 으", "이름 으", 160), ("주의 사랑 으", "사랑 으", 10),
+    ])
+    func threeLetterParticleUnchanged(tail: String, query: String, count: Int) {
+        let result = cascade(tail)
+        #expect(result?.query == query)
+        #expect(result?.count == count)
+    }
+
+    @Test("★ 1.6.1 붙이지 않는 세 글자 — '오늘 날'은 '오늘날' 209절을 띄우던 것", arguments: [
+        "오늘 날", "기도 나", "삼가 고", "바다 보", "아파 하",
+    ])
+    func threeLetterUnfinishedWordNoResult(tail: String) {
+        #expect(!searcher.searchJoiningTypedSpaces(tail, limit: all).isEmpty)   // 붙이면 걸리는 말이다
+        #expect(cascade(tail) == nil)                                           // 한 글자 낱말은 똑같은 말로도 안 센다
+    }
+
     /// 캐스케이드의 **가지치지 않은 차례**를 옮긴 것 — TadakData는 의존성 방향 때문에 KeyboardCore를 import하지 못한다.
     ///
     /// ★ `KeyboardCore.BibleSearchCascade`와 같은 차례여야 한다. 가지치기한 캐스케이드가 이 차례와 결과가 같다는 것은
@@ -143,7 +170,8 @@ struct BibleJoinedSpaceTests {
             guard !text.contains(where: \.isNewline) else { return false }   // 줄바꿈은 띄운 자리가 아니다
             let parts = text.split(whereSeparator: { $0.isWhitespace })
             guard parts.count >= 2 else { return false }
-            return letters(text) >= 4 || (letters(text) == 3 && parts.count == 2 && parts[1].count == 1)
+            return letters(text) >= 4
+                || (letters(text) == 3 && parts.count == 2 && parts[1].count == 1 && Self.joinableEndings.contains(parts[1].first!))
         }
         for candidate in windows.reversed() {
             if candidate.count >= 2 {

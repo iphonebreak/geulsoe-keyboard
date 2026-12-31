@@ -3,7 +3,8 @@ import TadakDomain
 /// 채움글 찾기의 재료 — 매처를 만들 때 메모리에 있는 **그 배열을 나눠 쓴다**(PDR `snippet-search-tool.md` 3-1·8절).
 ///
 /// 내 채움글·켜 둔 외부 팩·켜 둔 기본 제공 문구 팩만 든다(성경·날짜 없음). 묶음 순서는 `SnippetSourceComposer.compose`의 순서 그대로다.
-/// **기본 제공 묶음은 단축어와 제목으로만 찾는다**(2026-12-29 사장님 결정 — `searchesBody`. 그 전 2026-12-21에는 아예 찾지 않았다).
+/// **기본 제공 묶음은 헌법만 빼고 내용까지 찾는다**(2026-12-31 사장님 결정 — `Section.searchesBody(item:)`. 그 전 2026-12-29에는
+/// 기본 제공 묶음 전체가 단축어와 제목만, 2026-12-21에는 아예 찾지 않았다).
 /// 훑어보기·'넣을 글 없음' 판정은 모든 묶음을 본다.
 /// 본문이 빈 항목은 뺀다. 찾은 자리는 `SnippetSearchItemID`로만 들고 글은 그릴 때 꺼낸다.
 public struct SnippetSearchCatalog: Sendable {
@@ -17,13 +18,25 @@ public struct SnippetSearchCatalog: Sendable {
 
         public let origin: SnippetOrigin
         let items: Items
+        /// 내용을 보지 않는 항목 번호 — 기본 제공 묶음의 헌법 항목뿐이다. 재료를 만들 때(`append(builtIn:packID:)`) 한 번 정한다
+        let titleOnlyItems: Set<Int>
 
-        /// 내용까지 찾는 묶음인가 — 가져온 팩과 내 채움글은 참. 기본 제공 문구(국가 상징문, 인사와 상용구)는 거짓이라
-        /// **단축어와 제목만** 보고, 숫자만 친 낱말은 그 숫자가 통째로 같은 번호일 때만 맞는다(`SnippetSearcher.hits`)
-        /// (2026-12-29 사장님 결정, PDR `snippet-search-tool.md` '2026-12-29 개정' — 헌법 조문이 '사랑'에 섞이지 않게)
-        public var searchesBody: Bool {
-            if case .builtIn = origin { return false }
-            return true
+        init(origin: SnippetOrigin, items: Items, titleOnlyItems: Set<Int> = []) {
+            self.origin = origin
+            self.items = items
+            self.titleOnlyItems = titleOnlyItems
+        }
+
+        /// 이 항목의 내용까지 찾나 — 헌법 항목만 거짓이라 **단축어와 제목만** 본다(어느 단계에서도 내용을 안 본다).
+        /// 가져온 팩, 내 채움글, 헌법이 아닌 기본 제공 문구는 참이고 내용은 가져온 팩과 같은 규칙이다
+        /// (2026-12-31 사장님 결정 '헌법 빼고 내용까지 찾게', PDR `snippet-search-tool.md` '2026-12-31 개정' — 헌법 조문이 '사랑'에 섞이지 않게)
+        public func searchesBody(item: Int) -> Bool { !titleOnlyItems.contains(item) }
+
+        /// 숫자만 친 낱말이 단축어와 제목에서 **통째로 같은 번호**일 때만 맞고 내용은 보지 않는 묶음인가 — 기본 제공 문구 전체
+        /// (2026-12-29 결정 그대로, `1`로 '헌법 10조'가 걸리지 않게. 헌법인지와 상관없다 — `SnippetSearcher.hits`)
+        public var matchesWholeNumbersOnly: Bool {
+            if case .builtIn = origin { return true }
+            return false
         }
 
         public var count: Int {
@@ -94,7 +107,8 @@ public struct SnippetSearchCatalog: Sendable {
 
     /// 기본 제공 팩 — 띄어쓰기만 다른 옛 중복이 있어 **같은 팩 안에서 제목과 본문이 같으면 앞의 하나만** 싣는다.
     /// 뒤의 중복은 버리지 않고 **단축어를 앞 항목에 모은다**(2026-12-29 — '국기맹세'가 '국기에 대한 맹세'에 합쳐지며 사라졌다).
-    /// 띄어쓰기를 빼면 같은 단축어(`SnippetEntry.normalizedTrigger`)는 하나만. 항목 수·차례·제목·본문은 그대로다
+    /// 띄어쓰기를 빼면 같은 단축어(`SnippetEntry.normalizedTrigger`)는 하나만. 항목 수·차례·제목·본문은 그대로다.
+    /// 헌법 항목(`isConstitution`)은 여기서 한 번 가려 내용을 보지 않는 항목으로 적는다(2026-12-31) — 팩 id가 없는 옛 조립 경로도 이 길이다
     mutating func append(builtIn entries: [SnippetEntry], packID: String) {
         var unique: [SnippetEntry] = []
         var keptIndex: [TitleAndBody: Int] = [:]
@@ -111,7 +125,16 @@ public struct SnippetSearchCatalog: Sendable {
             guard !added.isEmpty else { continue }
             unique[index] = SnippetEntry(triggers: kept.triggers + added, title: kept.title, body: kept.body)
         }
-        append(entries: unique, origin: .builtIn(id: packID))
+        let usable = unique.filter { !$0.body.isEmpty }
+        guard !usable.isEmpty else { return }
+        let titleOnly = Set(usable.indices.filter { Self.isConstitution(usable[$0]) })
+        sections.append(Section(origin: .builtIn(id: packID), items: .entries(usable), titleOnlyItems: titleOnly))
+    }
+
+    /// 헌법 항목인가 — **기본 제공 묶음 안에서** 단축어가 '헌법'으로 시작하는 항목. 헌법 항목을 만드는 `tools/convert_constitution.py`가
+    /// 쓰는 기준과 같다(전문과 1~130조, 131개). 내 채움글과 가져온 팩의 '헌법…' 단축어에는 걸지 않는다(2026-12-31)
+    private static func isConstitution(_ entry: SnippetEntry) -> Bool {
+        entry.triggers.contains { $0.hasPrefix("헌법") }
     }
 
     private struct TitleAndBody: Hashable {

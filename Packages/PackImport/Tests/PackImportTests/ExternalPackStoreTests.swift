@@ -2168,3 +2168,57 @@ struct StoredPackCountTests {
         #expect(h.store.replacePack(ids[1], with: pack("팩1", chars: 6), source: .csv).isAccepted)
     }
 }
+
+/// 내 채움글 저장 — 풀어 쓴 한글(NFD)을 완성형으로 묶어 저장한다(1.6.1, 가져오기와 같은 `HangulJamoComposer`)
+@Suite("내 채움글 저장 — 풀어 쓴 한글 묶기")
+struct UserSnippetHangulComposeTests {
+
+    private func nfd(_ text: String) -> String { text.decomposedStringWithCanonicalMapping }
+    private func bytes(_ entry: SnippetEntry?) -> [[UInt8]] {
+        guard let entry else { return [] }
+        return entry.triggers.map { Array($0.utf8) } + [Array(entry.title.utf8), Array(entry.body.utf8)]
+    }
+    private let composed = SnippetEntry(triggers: ["주이름", "이름"], title: "주의 이름", body: "주의 이름으로 모였네")
+    private var decomposed: SnippetEntry {
+        SnippetEntry(triggers: composed.triggers.map(nfd), title: nfd(composed.title), body: nfd(composed.body))
+    }
+
+    @Test("★ 풀어 쓴 새 항목은 단축어, 제목, 본문 모두 완성형으로 저장된다")
+    func newEntryComposed() {
+        let h = Harness()
+        defer { h.sandbox.cleanup() }
+        #expect(bytes(decomposed) != bytes(composed))
+        #expect(h.store.saveUserSnippet(decomposed, editing: nil).isAccepted)
+        #expect(bytes(h.user.entries().first) == bytes(composed))
+    }
+
+    @Test("★ 완성형 항목은 바이트가 그대로다")
+    func composedUntouched() {
+        let h = Harness()
+        defer { h.sandbox.cleanup() }
+        let mixed = SnippetEntry(triggers: ["豈"], title: "\u{F900}", body: "e\u{0301} 사랑")
+        #expect(h.store.saveUserSnippet(mixed, editing: nil).isAccepted)
+        #expect(bytes(h.user.entries().first) == bytes(mixed))
+    }
+
+    @Test("★ 저장돼 있던 풀어 쓴 항목을 고쳐 저장하면 완성형이 된다")
+    func editedLegacyEntryComposed() {
+        let h = Harness(user: [decomposed])
+        defer { h.sandbox.cleanup() }
+        var edited = decomposed
+        edited.body = nfd("주의 이름으로 모였네 함께")
+        #expect(h.store.saveUserSnippet(edited, editing: decomposed).isAccepted)
+        #expect(h.user.entries().count == 1)
+        #expect(bytes(h.user.entries().first) == bytes(SnippetEntry(triggers: composed.triggers, title: composed.title,
+                                                                     body: "주의 이름으로 모였네 함께")))
+    }
+
+    @Test("저장돼 있던 풀어 쓴 항목을 고치지 않고 다시 저장하면 — 조사 결과를 고정한다")
+    func unchangedLegacyResave() {
+        let h = Harness(user: [decomposed])
+        defer { h.sandbox.cleanup() }
+        _ = h.store.saveUserSnippet(decomposed, editing: decomposed)
+        // Swift 글자 비교는 정준 등가라 묶은 항목과 옛 항목이 '같다' — 바뀐 것이 없다고 보고 쓰지 않는다
+        #expect(bytes(h.user.entries().first) == bytes(decomposed))
+    }
+}

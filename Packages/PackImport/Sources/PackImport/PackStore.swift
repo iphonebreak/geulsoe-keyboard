@@ -318,9 +318,12 @@ public final class PackStore: @unchecked Sendable {
     // MARK: - 내 채움글
 
     /// 추가·고치기 한 건. 규칙(겹치는 단축어 교체·제자리 고치기)은 `SnippetEntry.applying` 그대로다.
+    /// 풀어 쓴 한글(NFD)은 저장 전에 완성형으로 묶는다(1.6.1, 가져오기와 같은 `HangulJamoComposer`) — 상한·예산도 묶은 글로 센다
     @discardableResult
     public func saveUserSnippet(_ entry: SnippetEntry, editing original: SnippetEntry?, expectedRevision: Int? = nil) -> CommitResult {
-        perform(expectedRevision: expectedRevision) { state in
+        let entry = SnippetEntry(triggers: entry.triggers.map(HangulJamoComposer.compose),
+                                 title: HangulJamoComposer.compose(entry.title), body: HangulJamoComposer.compose(entry.body))
+        return perform(expectedRevision: expectedRevision) { state in
             let proposedUser = SnippetEntry.applying(entry, editing: original, to: state.user)
             // 겹쳐 함께 지워지는 **다른** 항목을 먼저 뺀 상태가 판정 기준이다 — 그 몫으로 새 추가가 통과하지 않게
             let originalID = original?.snippetListID

@@ -63,7 +63,21 @@ extension View {
     }
 
     /// 설정 탭의 Form에 붙인다 — 아이패드에서 행이 전폭으로 늘어나지 않게.
+    /// 아이폰에서는 듀오를 접거나 펴도 보던 줄을 지킨다(`ScrollAnchorKeeper`, v1.6.1 — 설정 목록 모두가 이 한 곳으로 받는다).
     func settingsFormWidth() -> some View {
         readableWidth(AdaptiveLayout.formMaxWidth, background: Color(.systemGroupedBackground))
+            .modifier(KeepsVisibleRowOnScreenChange())
+    }
+}
+
+/// 아이폰 설정 목록 뒤에 보던 줄 지키기를 깐다. 아이패드는 그대로다(접히지 않는다 — 지금 동작을 건드리지 않는다)
+private struct KeepsVisibleRowOnScreenChange: ViewModifier {
+
+    func body(content: Content) -> some View {
+        if AdaptiveLayout.isPad {
+            content
+        } else {
+            content.background(ScrollAnchorKeeperAttachment())
+        }
     }
 }

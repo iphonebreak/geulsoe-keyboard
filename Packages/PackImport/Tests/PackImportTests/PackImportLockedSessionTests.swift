@@ -231,6 +231,26 @@ struct PackImportLockedSessionTests {
         #expect(!PackImportFileTypes.isLockedPack(URL(fileURLWithPath: "/tmp/a.gspack.csv")))
         #expect(!PackImportFileTypes.isLockedPack(URL(fileURLWithPath: "/tmp/a.csv")))
     }
+
+    /// 1.6.1 — 풀어 쓴 한글(NFD)도 잠금 파일 경로에서 완성형으로 묶인다(`PackTextSanitizer` 끝의 묶기).
+    /// `String ==`은 정준 동치라 NFD와 NFC를 같다고 보므로 utf8 바이트로 견준다.
+    @Test("★ 풀어 쓴 CSV를 잠금 파일로 받아도 단축어, 제목, 본문이 완성형이 된다")
+    func lockedPackComposesDecomposedHangul() throws {
+        let composed = (trigger: "주이름", title: "주의 이름", body: "주의 이름으로 모였네")
+        let csv = "단축어,제목,본문\n\(composed.trigger),\(composed.title),\(composed.body)\n"
+        let decomposed = csv.decomposedStringWithCanonicalMapping
+        #expect(Array(decomposed.utf8) != Array(csv.utf8))   // 봉투 안 글이 정말 풀어 쓴 글인지
+
+        let spy = KDFSpy()
+        var session = startedLocked(try lockedPack(Data(decomposed.utf8)))
+        #expect(unlock(&session, rightPassword, spy: spy))
+        let draft = try #require(session.preview?.draft)
+        #expect(draft.readFromLockedPack)
+        let entry = try #require(draft.entries.first)
+        #expect(entry.triggers.map { Array($0.utf8) } == [Array(composed.trigger.utf8)])
+        #expect(Array(entry.title.utf8) == Array(composed.title.utf8))
+        #expect(Array(entry.body.utf8) == Array(composed.body.utf8))
+    }
 }
 
 @Suite("받은 편지함 사본 정리 (12-10 ③)")

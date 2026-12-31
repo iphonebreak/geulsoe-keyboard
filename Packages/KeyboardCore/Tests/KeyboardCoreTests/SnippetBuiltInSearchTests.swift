@@ -3,9 +3,9 @@ import TadakDomain
 import Testing
 @testable import KeyboardCore
 
-/// 2026-12-29 사장님 결정 — 기본 제공 문구(국가 상징문, 인사와 상용구)도 **단축어와 제목으로** 찾는다. 내용은 보지 않는다
-/// (PDR `snippet-search-tool.md` '2026-12-29 개정'). 실제 내장 JSON 두 개를 읽는다
-@Suite("채움글 찾기 — 기본 제공 문구는 단축어와 제목으로")
+/// 기본 제공 문구(국가 상징문, 인사와 상용구)도 찾는다 — 2026-12-29에는 단축어와 제목만, **2026-12-31(1.6.1)부터 헌법만 빼고 내용까지**
+/// (사장님 '헌법 빼고 내용까지 찾게 1.6.1에 넣자', PDR `snippet-search-tool.md` '2026-12-31 개정'). 실제 내장 JSON 두 개를 읽는다
+@Suite("채움글 찾기 — 기본 제공 문구는 헌법만 빼고 내용까지")
 struct SnippetBuiltInSearchTests {
 
     private static let resources = URL(fileURLWithPath: #filePath)
@@ -122,34 +122,111 @@ struct SnippetBuiltInSearchTests {
         #expect(catalog.item(SnippetSearchItemID(section: 0, item: 0))?.triggers == ["가"])
     }
 
-    // MARK: 내용은 보지 않는다
+    // MARK: 내용 — 헌법만 빼고
 
-    /// (꼬리, 그 꼬리가 내용에서 걸리는 단계) — 같은 본문을 내 채움글로 넣으면 그 단계로 걸린다(대조)
-    static let bodyOnlyTails: [(tail: String, rule: SnippetBodyRule)] = [
-        ("사랑", .exact), ("민주공화국", .exact), ("민주 공화국", .joined), ("주권은국민에게", .anywhere),
+    private static func isConstitution(_ item: SnippetSearchItem) -> Bool {
+        if case .builtIn = item.origin { return item.triggers.contains { $0.hasPrefix("헌법") } }
+        return false
+    }
+
+    private static func titles(_ tail: String, in catalog: SnippetSearchCatalog) -> [String] {
+        ids(find(tail, in: catalog)).compactMap { catalog.item($0)?.title }
+    }
+
+    @Test("★ 실제 두 JSON — 내용까지 찾는 항목 31개, 단축어와 제목만 보는 항목(헌법) 131개. 옛 조립 경로(팩 id 없음)도 같다")
+    func bodySearchableItemCounts() throws {
+        let raw = try Self.rawEntries()
+        let legacy = SnippetSourceComposer.compose(order: [], userEntries: [], packs: [:], builtIn: raw.flatMap(\.entries)).searchCatalog
+        for catalog in [try SnippetSearcherTests.bundledCatalog(), try Self.bundledWithPack(), legacy] {
+            var searchable = 0, titleOnly = 0
+            for (sectionIndex, section) in catalog.sections.enumerated() {
+                for item in 0..<section.count {
+                    let id = SnippetSearchItemID(section: sectionIndex, item: item)
+                    let builtIn = try #require(catalog.item(id))
+                    guard case .builtIn = section.origin else {
+                        #expect(section.searchesBody(item: item), "가져온 팩은 늘 내용까지")
+                        continue
+                    }
+                    #expect(section.searchesBody(item: item) == !Self.isConstitution(builtIn), "\(builtIn.title)")
+                    if section.searchesBody(item: item) { searchable += 1 } else { titleOnly += 1 }
+                }
+            }
+            #expect(searchable == 31 && titleOnly == 131)
+        }
+        #expect(legacy.sections.map(\.count) == [162], "옛 경로는 한 묶음 — 차례도 그대로")
+    }
+
+    @Test("★ 실제 데이터 — 기본 제공 문구의 내용으로 찾는다. 똑같은 말, 붙인 말, 모두 무시")
+    func builtInBodies() throws {
+        let catalog = try SnippetSearcherTests.bundledCatalog()
+        #expect(Self.titles("새해 복", in: catalog) == ["새해 인사"])
+        #expect(Self.find("새해 복", in: catalog)?.hits.bodyRule == .exact)
+        #expect(Self.titles("동해물과 백두산이", in: catalog) == ["애국가 1절"])
+        #expect(Self.titles("축하드립니다", in: catalog) == ["생일 축하", "결혼 축하", "출산 축하", "합격 축하", "승진 축하", "개업 축하", "졸업 축하", "입학 축하"])
+        let love = try #require(Self.find("사랑", in: catalog))
+        #expect(love.hits.titles.isEmpty, "제목에 걸리는 것 없음")
+        #expect(love.hits.bodies.compactMap { catalog.item($0)?.title } == ["애국가 4절", "생일 축하", "어버이날 인사"], "국가 상징문이 앞, 헌법 없음")
+        let joined = try #require(Self.find("보름 달처럼", in: catalog))
+        #expect(joined.hits.bodyRule == .joined)
+        #expect(joined.hits.bodies.compactMap { catalog.item($0)?.title } == ["추석 인사"])
+        let anywhere = try #require(Self.find("새해복많이", in: catalog))
+        #expect(anywhere.hits.bodyRule == .anywhere)
+        #expect(anywhere.hits.bodies.compactMap { catalog.item($0)?.title } == ["새해 인사"])
+        for tail in ["새해 복", "동해물과 백두산이", "축하드립니다", "사랑", "보름 달처럼", "새해복많이"] {
+            #expect(Self.badge(catalog, tail) == Self.find(tail, in: catalog)?.hits.count, "\(tail)")
+        }
+    }
+
+    /// (꼬리, 그 꼬리가 헌법 내용에서 걸리는 단계) — 헌법 본문을 내 채움글로 넣으면 그 단계로 걸린다(대조)
+    static let constitutionBodyTails: [(tail: String, rule: SnippetBodyRule)] = [
+        ("모든 국민", .exact), ("민주공화국", .exact), ("수 있다", .exact), ("민주 공화국", .joined), ("주권은국민에게", .anywhere),
     ]
 
-    @Test("★ 기본 제공 문구의 내용에만 있는 말로는 기본 제공 문구가 하나도 안 걸린다 — 똑같은 말, 붙인 말, 모두 무시 셋 다")
-    func bodyOnlyWordsMissBuiltIns() throws {
-        let raw = try Self.rawEntries()
+    @Test("★ 헌법의 내용에만 있는 말로는 헌법이 하나도 안 걸린다 — 똑같은 말, 붙인 말, 모두 무시 셋 다")
+    func constitutionBodyNotSearched() throws {
+        let bundled = try SnippetSearcherTests.bundledCatalog()
+        let constitution = (0..<bundled.sections[0].count).compactMap { bundled.item(SnippetSearchItemID(section: 0, item: $0)) }
+            .filter(Self.isConstitution)
+        #expect(constitution.count == 131)
         // 대조 — 같은 본문을 내 채움글로 넣으면 그 단계로 걸린다(그 단계까지 실제로 간다)
         let control = SnippetSearcherTests.catalog(
-            order: [.userSnippets], user: raw.flatMap(\.entries).map { SnippetSearcherTests.entry([], "제목", $0.body) }, packs: [:])
-        for (tail, rule) in Self.bodyOnlyTails {
+            order: [.userSnippets], user: constitution.map { SnippetSearcherTests.entry([], "제목", $0.body) }, packs: [:])
+        for (tail, rule) in Self.constitutionBodyTails {
             let result = try #require(Self.find(tail, in: control), "\(tail)")
             #expect(result.hits.bodyRule == rule && !result.hits.bodies.isEmpty, "\(tail)")
         }
-        let bundled = try SnippetSearcherTests.bundledCatalog()
         let withPack = try Self.bundledWithPack()
-        for (tail, _) in Self.bodyOnlyTails {
-            #expect(Self.find(tail, in: bundled) == nil, "\(tail)")
-            #expect(Self.builtInIDs(Self.find(tail, in: withPack), in: withPack).isEmpty, "\(tail)")
-            #expect(Self.badge(bundled, tail) == nil, "\(tail)")
+        for catalog in [bundled, withPack] {
+            for (tail, _) in Self.constitutionBodyTails {
+                let items = Self.ids(Self.find(tail, in: catalog)).compactMap(catalog.item)
+                #expect(!items.contains(where: Self.isConstitution), "\(tail)")
+                #expect(Self.badge(catalog, tail) == Self.find(tail, in: catalog)?.hits.count, "\(tail)")
+            }
         }
-        #expect(Self.tap(bundled, "사랑")?.content == .browse, "기본 제공만 — 안 걸리면 훑어보기")
+        #expect(Self.find("민주공화국", in: bundled) == nil)
+        #expect(Self.tap(bundled, "민주공화국")?.content == .browse, "기본 제공만 — 안 걸리면 훑어보기")
         #expect(Self.tap(withPack, "민주공화국")?.content == .notFound(query: "민주공화국"), "가져온 팩이 있으면 안내")
-        // 가져온 팩의 '사랑'(노래 셋)만 — 기본 제공 내용의 '사랑'은 섞이지 않는다
-        #expect(Self.find("사랑", in: withPack)?.hits.count == 3)
+        // 가져온 팩의 '사랑'(노래 셋)이 먼저, 기본 제공 내용의 '사랑' 셋이 뒤 — 헌법은 섞이지 않는다
+        let love = try #require(Self.find("사랑", in: withPack))
+        #expect(love.hits.count == 6)
+        #expect(Self.builtInIDs(love, in: withPack).compactMap { withPack.item($0)?.title } == ["애국가 4절", "생일 축하", "어버이날 인사"])
+    }
+
+    @Test("헌법을 단축어와 제목으로 찾는 것은 예전 그대로 — '헌법 1조', '헌법 전문'")
+    func constitutionNamesUnchanged() throws {
+        let catalog = try SnippetSearcherTests.bundledCatalog()
+        #expect(Self.titles("헌법 1조", in: catalog) == ["헌법 제1조"])
+        #expect(Self.titles("헌법 전문", in: catalog) == ["대한민국 헌법 전문"])
+        #expect(Self.titles("헌법전문", in: catalog) == ["대한민국 헌법 전문"])
+    }
+
+    @Test("내 채움글과 가져온 팩의 '헌법…' 단축어에는 걸지 않는다 — 내용을 계속 찾는다")
+    func userConstitutionTriggerKeepsBody() {
+        let mine = SnippetSearcherTests.entry(["헌법 메모"], "메모", "민주공화국 이야기")
+        let pack = ExternalPack(name: "법", license: "", mode: .phrases, entries: [SnippetSearcherTests.entry(["헌법 공부"], "공부", "민주공화국 정리")])
+        let catalog = SnippetSearcherTests.catalog(order: [.userSnippets, .pack("law")], user: [mine], packs: ["law": pack])
+        #expect(catalog.sections.allSatisfy { $0.searchesBody(item: 0) })
+        #expect(Self.find("민주공화국", in: catalog)?.hits.bodies == [SnippetSearchItemID(section: 0, item: 0), SnippetSearchItemID(section: 1, item: 0)])
     }
 
     // MARK: 숫자
@@ -169,6 +246,13 @@ struct SnippetBuiltInSearchTests {
         #expect(titles("헌법 1").count == 42)
         #expect(titles("헌법1").count == 42)
         #expect(titles("1조").contains("헌법 제11조"), "숫자만이 아니면 지금 규칙 그대로 어디든 — '1조'는 '제11조'에도 든다")
+        // 숫자만 친 낱말은 기본 제공 문구의 내용을 보지 않는다 — 헌법이 아닌 항목도(2026-12-31에도 그대로)
+        let numberBody = SnippetSourceComposer.compose(order: [], userEntries: [], packs: [:], builtInGroups: [
+            .init(packID: SnippetPack.greetings, entries: [SnippetSearcherTests.entry(["인사"], "인사", "2027년 새해 1 복")]),
+        ]).searchCatalog
+        #expect(Self.find("1", in: numberBody) == nil)
+        #expect(Self.find("2027", in: numberBody) == nil, "모두 무시 단계도")
+        #expect(Self.find("새해 1", in: numberBody)?.hits.bodies == [SnippetSearchItemID(section: 0, item: 0)], "글자가 섞이면 내용도 본다")
         for tail in ["1", "10", "130", "131", "헌법 1"] {
             #expect(Self.badge(catalog, tail) == Self.find(tail, in: catalog)?.hits.count, "\(tail)")
         }
@@ -202,7 +286,8 @@ struct SnippetBuiltInSearchTests {
 
     @Test("★ 개수 = 누르면 열리는 목록의 전체 수 — 기본 제공만, 팩과 함께, 단축어와 낱말 여럿", arguments: [
         "새해인사", "새해 인사", "인사", "축하", "헌법", "헌법 1", "1", "10", "131", "애국가", "국기맹세", "사랑", "민주공화국", "노래", "405", "컴퓨터",
-        "생일 축하 해요", "나의 감사 인사", "헌법 제1조",
+        "생일 축하 해요", "나의 감사 인사", "헌법 제1조", "새해 복", "동해물과 백두산이", "축하드립니다", "보름 달처럼", "새해복많이",
+        "모든 국민", "수 있다", "민주 공화국", "주권은국민에게", "헌법 전문", "2027",
     ])
     func badgeEqualsPanel(tail: String) throws {
         for catalog in [try SnippetSearcherTests.bundledCatalog(), try Self.bundledWithPack()] {
@@ -219,13 +304,31 @@ struct SnippetBuiltInSearchTests {
 
     // MARK: 낱말 칩
 
-    @Test("낱말 칩 '새해 인사' — 수는 새 범위(단축어와 제목)로 센다")
+    @Test("낱말 칩 '새해 인사' — 수는 새 범위(헌법만 빼고 내용까지)로 센다")
     func wordChipsUseNewScope() throws {
         let catalog = try SnippetSearcherTests.bundledCatalog()
         let first = try #require(Self.find("새해 인사", in: catalog))
         let choices = SnippetSearchWordChoices.make(tail: "새해 인사", isTruncated: false, first: first, catalog: catalog)
-        // '새해'는 인사 본문 여덟 곳에도 있지만 제목이 '새해 인사'인 하나만, '인사'는 제목에 든 열셋
-        #expect(SnippetWordFixture.summary(choices) == ["새해 인사|first|1", "새해|earlierWord|1", "인사|lastWord|13"])
+        // '새해'는 제목 '새해 인사' 하나 + 본문 첫머리 셋(설날, 연말, 크리스마스 — '새해에도'),
+        // '인사'는 제목에 든 열셋 + 본문 첫머리 하나('조문 답례'의 '인사드려야')
+        #expect(SnippetWordFixture.summary(choices) == ["새해 인사|first|1", "새해|earlierWord|4", "인사|lastWord|14"])
+    }
+
+    @Test("줄 글 — 기본 제공 문구가 내용으로 걸리면 걸린 낱말이 든 줄을 보이고 칠한다")
+    func builtInBodyRowText() throws {
+        let catalog = try SnippetSearcherTests.bundledCatalog()
+        let panel = try #require(Self.tap(catalog, "새해 복"))
+        let composer = SnippetSearchRowComposer(panel: panel, panelWidth: 375)
+        let rows = panel.rows.compactMap(composer.row)
+        #expect(rows.map(\.title.text) == ["새해 인사"])
+        let detail = try #require(rows.first?.detail)
+        #expect(detail.text.hasPrefix("새해 복 많이 받으세요."))
+        #expect(detail.highlights.map { String(detail.text[$0]) } == ["새해 복"])
+        #expect(rows.first?.badge == SnippetCandidateText.originName(.builtIn(id: SnippetPack.greetings)))
+        let lovePanel = try #require(Self.tap(catalog, "사랑"))
+        let anthem = try #require(lovePanel.rows.compactMap(SnippetSearchRowComposer(panel: lovePanel, panelWidth: 375).row).first)
+        #expect(anthem.title.text == "애국가 4절")
+        #expect(anthem.detail.highlights.map { String(anthem.detail.text[$0]) } == ["사랑"])
     }
 
     private struct Unexpected: Error {}

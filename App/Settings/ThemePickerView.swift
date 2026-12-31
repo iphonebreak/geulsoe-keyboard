@@ -22,6 +22,15 @@ struct ThemeRows: View {
     @Binding var selectedThemeID: String
     /// 설정 '키만 테마 색' — 카드의 바깥 판과 키 색이 따라 바뀐다
     let keysOnly: Bool
+    /// 설정 '모드' — 펼친 듀오에서 기본 테마 카드의 배경을 가른다
+    var appearance: Appearance = .system
+
+    /// 앱이 떠 있는 화면(창 아님)의 짧은 변 — 펼친 듀오면 카드 배경을 실제 키보드와 맞춘다(1.6.1)
+    @State private var screenShortSide: Double? = ScreenShortSideReader.currentScreenShortSide()
+
+    private var isUnfoldedPhone: Bool {
+        KeyboardBackdropRule.isUnfoldedPhone(isPhone: UIDevice.current.userInterfaceIdiom == .phone, screenShortSide: screenShortSide)
+    }
 
     private let themes = BundledThemeRepository().availableThemes()
 
@@ -30,7 +39,9 @@ struct ThemeRows: View {
             Button {
                 selectedThemeID = theme.id
             } label: {
-                ThemePreviewCard(theme: theme, isSelected: theme.id == selectedThemeID, keysOnly: keysOnly)
+                ThemePreviewCard(theme: theme, isSelected: theme.id == selectedThemeID, keysOnly: keysOnly,
+                                 appearance: appearance, isUnfoldedPhone: isUnfoldedPhone)
+                    .background(ScreenShortSideReader(shortSide: $screenShortSide))   // 보이지 않는 읽개 — 접고 펴면 다시 알린다
             }
             .buttonStyle(.plain)
         }
