@@ -117,7 +117,7 @@ public struct SnippetSuggestion: Equatable, Sendable {
 /// ## ★ 단어 경계 (2026-10-08 사장님 결정, 1.3.0)
 ///
 /// 맞은 구간 첫 글자의 **바로 앞 글자**가 줄 처음·공백·문장부호/기호일 때만 맞은 것으로 친다(`SnippetWordBoundary`) —
-/// 「서울주소」 끝의 「주소」에는 칩이 없고 「서울 주소」·「(주소」에는 뜬다. 문구·날짜·번호형 틀·U7 후보에 적용, **성경 참조는 제외**(띄어 친 모양만 쓴다, v1.6.0).
+/// 「서울주소」 끝의 「주소」에는 칩이 없고 「서울 주소」·「(주소」에는 뜬다. 문구·날짜·번호형 틀·U7 후보에 적용, **성경 참조는 제외**(띄어 친 모양만 앞 글자를 아는 자리에서 쓴다, v1.6.0 — 꼬리 앞이 잘려 모를 때는 막지 않는다, 2027-01-02).
 /// 단축어 **안**의 띄어쓰기 무시·지울 길이·칩 탭 꼬리 정합은 그대로다. 긴 needle이 경계에 걸리면 그 needle은 「안 맞은」 것이라
 /// **더 짧은 needle**이 경계를 통과하면 그쪽이 맞는다(「그새해 인사」 → 「인사」) — 「첫 매치가 곧 최선」은 「경계를 통과한 첫 매치」가 된다.
 ///
@@ -142,7 +142,7 @@ public struct SnippetMatcher: Sendable {
         let characters: [Character]
         /// 비공백 글자와 그 글자의 원문 인덱스, 꼬리 끝에서부터. 줄바꿈에서 멈춘다
         let reversed: [(character: Character, index: Int)]
-        /// 꼬리 앞이 잘렸나 — 꼬리 맨 앞에서 시작한 구간은 앞 글자를 모른다(단어 경계)
+        /// 꼬리 앞이 잘렸나 — 꼬리 맨 앞에서 시작한 구간은 앞 글자를 모른다(단어 경계). 문구·날짜·번호 틀만 보고 성경은 보지 않는다
         let tailIsTruncated: Bool
 
         /// 비공백 `length`글자로 맞은 구간이 단어 경계에서 시작하나 — 같은 길이면 같은 구간이라 답도 같다
@@ -420,7 +420,7 @@ public struct SnippetMatcher: Sendable {
             }
         }
 
-        if count < limit, let bible = bibleSuggestion(scan.tail, tailIsTruncated: scan.tailIsTruncated) {
+        if count < limit, let bible = bibleSuggestion(scan.tail) {
             if let chip {
                 if bible.trigger == chip.trigger { add({ bible }, { .bible }) }
             } else {
@@ -438,9 +438,9 @@ public struct SnippetMatcher: Sendable {
     }
 
     /// 성경 참조 칩 — 본문이 없거나 빈 절이면 nil(`body(for:in:)`)
-    private func bibleSuggestion(_ tail: String, tailIsTruncated: Bool) -> SnippetSuggestion? {
+    private func bibleSuggestion(_ tail: String) -> SnippetSuggestion? {
         guard let bible,
-              let match = BibleReferenceParser.matchSuffix(of: tail, tailIsTruncated: tailIsTruncated),
+              let match = BibleReferenceParser.matchSuffix(of: tail),
               let text = Self.body(for: match, in: bible)
         else { return nil }
         // 머리말은 **사용자가 친 단축어 원문 그대로**다 (사용자 보고 2026-09-14).

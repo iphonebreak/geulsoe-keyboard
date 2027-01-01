@@ -62,9 +62,9 @@ struct TemplateBibleCollisionTests {
     func rangeCounterexample() throws {
         let raw = "창세기1장50~{n}절"
         let pattern = try TemplatePatternSpec.parse(raw).get()
-        #expect(BibleReferenceParser.matchSuffix(of: "창세기1장50~1절", tailIsTruncated: false) == nil)
-        #expect(BibleReferenceParser.matchSuffix(of: "창세기1장50~10절", tailIsTruncated: false) == nil)
-        #expect(BibleReferenceParser.matchSuffix(of: "창세기1장50~51절", tailIsTruncated: false) != nil)
+        #expect(BibleReferenceParser.matchSuffix(of: "창세기1장50~1절") == nil)
+        #expect(BibleReferenceParser.matchSuffix(of: "창세기1장50~10절") == nil)
+        #expect(BibleReferenceParser.matchSuffix(of: "창세기1장50~51절") != nil)
         let first = try #require(TemplatePatternSpec.firstBibleCollision(pattern, raw: raw))
         #expect((50...51).contains(first))
     }
@@ -84,9 +84,9 @@ struct TemplateBibleCollisionTests {
         let raw = "창 세 기 {n}장 1절"
         let pattern = try TemplatePatternSpec.parse(raw).get()
         #expect(pattern == TemplatePattern(prefix: "창세기", suffix: "장1절"))
-        #expect(BibleReferenceParser.matchSuffix(of: "창세기1장1절", tailIsTruncated: false) != nil)
-        #expect(BibleReferenceParser.matchSuffix(of: "창 세 기 1장 1절", tailIsTruncated: false) == nil)
-        #expect(BibleReferenceParser.matchSuffix(of: "창세기 1 장1절", tailIsTruncated: false) == nil)
+        #expect(BibleReferenceParser.matchSuffix(of: "창세기1장1절") != nil)
+        #expect(BibleReferenceParser.matchSuffix(of: "창 세 기 1장 1절") == nil)
+        #expect(BibleReferenceParser.matchSuffix(of: "창세기 1 장1절") == nil)
         #expect(TemplatePatternSpec.firstBibleCollision(pattern, raw: raw) == 1)
     }
 
