@@ -50,11 +50,10 @@ public enum BibleReferenceParser {
 
     /// 꼬리의 접미사가 성경 참조 구문이면 Match를 낸다. 쌍점·「장·절」이 있는 두 모양(`matchMarkedSuffix`)을 먼저 보고,
     /// 아닐 때만 띄어 친 모양(`matchSpaced`)을 본다 — 지금 되던 모양의 결과는 하나도 바뀌지 않는다.
-    /// - Parameter tailIsTruncated: 꼬리 앞이 잘렸나(`InputController.textTailIsTruncated`) — **띄어 친 모양만** 본다.
-    ///   기본값을 두지 않는다 — 넘기는 것을 잊으면 앞 글자를 모르는 줄에서 조용히 칩이 뜬다.
-    public static func matchSuffix(of tail: String, tailIsTruncated: Bool) -> Match? {
+    /// 꼬리 앞이 잘렸는지(`InputController.textTailIsTruncated`)는 두 모양 모두 보지 않는다(2027-01-02, `matchSpaced` 주석).
+    public static func matchSuffix(of tail: String) -> Match? {
         let chars = Array(tail)
-        return matchMarked(chars) ?? matchSpaced(chars, tailIsTruncated: tailIsTruncated)
+        return matchMarked(chars) ?? matchSpaced(chars)
     }
 
     /// 쌍점이나 「장·절」로 **표시가 있는** 두 모양만 본다(v1.5.0까지의 `matchSuffix`). 받는 형태:
@@ -100,9 +99,11 @@ public enum BibleReferenceParser {
     ///
     /// 장과 절 사이는 띄어쓰기 **정확히 한 칸**이다. 쌍점도 「장·절」도 없어 뜻이 덜 분명하므로 이 모양에만
     /// **앞 글자 규칙**을 더한다 — 책 이름 바로 앞이 문자나 숫자면 받지 않는다(`3시 10 20`, `5단 2 3`).
-    /// 꼬리 앞이 잘려 앞 글자를 모를 때도 받지 않는다(내 채움글·날짜·번호 틀과 같은 판정).
+    /// 꼬리 앞이 잘려 앞 글자를 **모를 때는 막지 않는다** — 쌍점 모양과 같다(2027-01-02 사장님 결정, 2026-12-17에 더한 막음을 걷음).
+    /// 알림을 안 보내는 앱(메모·사파리)에서 지우기로 빈 줄에 올라가면 키보드는 앞을 모른다고 보고, 줄 처음인데도 칩이 안 떴다.
+    /// 대가: 그런 앱에서 글 바로 뒤로 지워 올라간 줄(`서울`, 리턴, 지우기, `롬 12 1`)에도 칩이 뜬다. 문구·날짜·번호 틀은 그대로 막는다.
     /// 머리말 글은 친 책 이름 + 한 칸 + `장:절`이고, 범위 구분자는 친 글자(양옆 공백은 뺀다)다.
-    private static func matchSpaced(_ chars: [Character], tailIsTruncated: Bool) -> Match? {
+    private static func matchSpaced(_ chars: [Character]) -> Match? {
         var i = chars.count - 1
         guard i >= 0 else { return nil }
         let endsWithJeol = chars[i] == "절"
@@ -112,7 +113,8 @@ public enum BibleReferenceParser {
         i -= 1
         guard let chapter = readNumberBackward(chars, &i),
               let name = readBookBackward(chars, &i),
-              SnippetWordBoundary.allows(start: name.start, in: chars, tailIsTruncated: tailIsTruncated)
+              // 앞 글자를 아는 자리만 본다 — 꼬리 맨 앞(잘렸든 아니든)은 줄 처음처럼 받는다
+              SnippetWordBoundary.allows(start: name.start, in: chars, tailIsTruncated: false)
         else { return nil }
 
         // 접힌 범위(`4-4`)는 한 절로 적는다

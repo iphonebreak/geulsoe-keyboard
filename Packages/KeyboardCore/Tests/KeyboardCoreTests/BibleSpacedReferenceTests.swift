@@ -73,7 +73,7 @@ struct BibleSpacedReferenceParserTests {
 
     @Test("받는 모양 — 책·장·절·끝 절·지울 글자 수·머리말 글", arguments: accepted)
     func accepts(_ expected: Accepted) throws {
-        let match = try #require(BibleReferenceParser.matchSuffix(of: expected.tail, tailIsTruncated: false))
+        let match = try #require(BibleReferenceParser.matchSuffix(of: expected.tail))
         #expect(match.book == expected.book && match.chapter == expected.chapter)
         #expect(match.verse == expected.verse && match.endVerse == expected.endVerse)
         #expect(match.matchedLength == expected.trigger.count)
@@ -102,14 +102,14 @@ struct BibleSpacedReferenceParserTests {
         "우유 2 3", "아이 3 4"                // 책 이름이 아님
     ])
     func rejects(tail: String) {
-        #expect(BibleReferenceParser.matchSuffix(of: tail, tailIsTruncated: false) == nil)
+        #expect(BibleReferenceParser.matchSuffix(of: tail) == nil)
     }
 
     @Test("지금 되던 모양은 머리말 글이 없고(= 친 그대로), 두 모양만 보는 함수와 결과가 같다", arguments: [
         "창세기 1장 1절", "창 1:1", "롬12:3", "창1:1~13", "창세기 1장 1절~13절", "요한 계시록 1:1", "1창세기1:1", "a창 1:1"
     ])
     func markedFormsUnchanged(tail: String) throws {
-        let match = try #require(BibleReferenceParser.matchSuffix(of: tail, tailIsTruncated: false))
+        let match = try #require(BibleReferenceParser.matchSuffix(of: tail))
         #expect(match.prefixLabel == nil)
         #expect(BibleReferenceParser.matchMarkedSuffix(of: tail) == match)
     }
@@ -176,16 +176,23 @@ struct BibleSpacedReferenceSnippetTests {
         #expect(matcher.suggestion(forTail: "삿 11 39-40") != nil)
     }
 
-    // MARK: 앞 글자를 모르는 줄(꼬리 앞이 잘림) — 내 채움글·날짜·번호 틀과 같은 규칙
+    // MARK: 앞 글자를 모르는 줄(꼬리 앞이 잘림) — 쌍점 모양과 같이 막지 않는다(2027-01-02 사장님 결정)
 
-    @Test("꼬리가 잘렸으면 맨 앞에서 시작한 띄어 친 모양은 칩도 후보도 없다", arguments: BibleSpacedReferenceParserTests.accepted)
+    @Test("꼬리가 잘렸어도 맨 앞에서 시작한 띄어 친 모양은 칩과 후보가 뜬다 — 잘리지 않았을 때와 같다",
+          arguments: BibleSpacedReferenceParserTests.accepted)
     func truncatedTailStart(_ expected: BibleSpacedReferenceParserTests.Accepted) {
         let chip = matcher.suggestion(forTail: expected.tail, isSecureTextEntry: false, tailIsTruncated: true)
         let list = matcher.candidates(forTail: expected.tail, isSecureTextEntry: false, tailIsTruncated: true)
-        // 꼬리 안에서 시작했으면 앞 글자를 안다 — 그대로 뜬다
-        let startsAtTailStart = expected.trigger == expected.tail
-        #expect((chip == nil) == startsAtTailStart)
-        #expect(list.isEmpty == startsAtTailStart)
+        #expect(chip?.trigger == expected.trigger)
+        #expect(chip == matcher.suggestion(forTail: expected.tail, isSecureTextEntry: false, tailIsTruncated: false))
+        #expect(!list.isEmpty)
+    }
+
+    @Test("꼬리가 잘렸어도 앞 글자를 아는 자리에서 문자나 숫자가 붙어 있으면 막는다",
+          arguments: ["3시 10 20", "5단 2 3", "오늘말씀삿 11 4", "가삿 11 4"])
+    func truncatedTailKnownPreviousStillBlocks(tail: String) {
+        #expect(matcher.suggestion(forTail: tail, isSecureTextEntry: false, tailIsTruncated: true) == nil)
+        #expect(matcher.candidates(forTail: tail, isSecureTextEntry: false, tailIsTruncated: true).isEmpty)
     }
 
     @Test("예전 두 모양은 꼬리가 잘려도 그대로 뜬다", arguments: ["삿 11:4", "삿 11장 4절", "삿11:4~6", "요한 계시록 1:1"])
@@ -208,7 +215,7 @@ struct BibleSpacedReferenceSnippetTests {
         for event in [KeyEvent.character("1"), .character("1"), .space, .character("4")] { controller.handle(event) }
     }
 
-    @Test("「오」 리턴 지우기 「삿 11 4」 — 문서는 「오삿 11 4」라 칩이 없다")
+    @Test("문맥을 못 읽는 호스트의 「오」 리턴 지우기 「삿 11 4」 — 알림 전에는 칩이 뜨고, 문서로 맞추면 「오삿 11 4」라 칩이 없다")
     func returnBackspaceThenReference() {
         let document = RecordingOutput()
         let controller = InputController(output: document)
@@ -218,13 +225,14 @@ struct BibleSpacedReferenceSnippetTests {
         typeReference(controller)
         #expect(document.text == "오삿 11 4")
         #expect(controller.textTail == "삿 11 4" && controller.textTailIsTruncated, "전제 — 키보드는 앞 글자를 모른다")
-        #expect(chip(controller) == nil)
-        // 호스트가 글 바뀜을 알려 꼬리가 문서로 다시 서도 같은 답이다
+        // 앞 글자를 모른다는 까닭만으로는 막지 않는다 — 쌍점 모양과 같다(사장님이 알고 승인한 오판)
+        #expect(chip(controller)?.trigger == "삿 11 4")
+        // 호스트가 글 바뀜을 알려 꼬리가 문서로 다시 서면 앞 글자(「오」)를 알아 막는다
         controller.syncWithDocument(documentTail: document.text)
         #expect(chip(controller) == nil)
     }
 
-    @Test("48자를 넘긴 뒤 「삿 11 4」까지 지워 온 줄 — 앞에 글이 붙어 있어 칩이 없다")
+    @Test("48자를 넘긴 뒤 「삿 11 4」까지 지워 온 줄 — 알림 전에는 칩이 뜨고, 문서로 맞추면 앞에 글이 붙어 있어 칩이 없다")
     func deletedBackFromLongLine() {
         let document = RecordingOutput()
         let controller = InputController(output: document)
@@ -237,7 +245,57 @@ struct BibleSpacedReferenceSnippetTests {
         for _ in 0..<42 { controller.handle(.backspace) }
         #expect(document.text == front + "삿 11 4")
         #expect(controller.textTail == "삿 11 4" && controller.textTailIsTruncated, "전제 — 키보드는 앞 글자를 모른다")
+        // 앞 글자를 모른다는 까닭만으로는 막지 않는다(사장님이 알고 승인한 오판 — 책 이름 바로 앞에서 잘린 드문 경우)
+        #expect(chip(controller)?.trigger == "삿 11 4")
+        controller.syncWithDocument(documentTail: document.text)
         #expect(chip(controller) == nil)
+    }
+
+    /// 빈 줄 바로 아래 줄에 글을 쳤다가 지우기로 그 글과 줄바꿈을 지워 빈 줄로 올라간 뒤 친다(SE2 재현의 가장 짧은 차례).
+    /// 알림 없는 호스트 — `syncWithDocument`를 부르지 않는다(메모·사파리·글쇠 앱 칸이 그렇다).
+    private func upToBlankLine(_ controller: InputController, front: [String]) {
+        for key in front { controller.handle(.character(key)) }
+        controller.handle(.return)
+        controller.handle(.return)
+        controller.handle(.symbols)
+        for key in ["1", "2"] { controller.handle(.character(key)) }
+        for _ in 0..<3 { controller.handle(.backspace) }
+        controller.handle(.symbols)   // 한글 자판으로 돌아온다
+    }
+
+    @Test("지우기로 빈 줄에 올라간 뒤 「삿 11 4」 — 알림 없는 호스트에서도 칩이 뜬다",
+          arguments: [(false, false), (true, false), (false, true), (true, true)])
+    func blankLineAfterBackspace(returnKeyIsDefault: Bool, readsContext: Bool) {
+        let document: TextOutput & AnyObject = readsContext ? ContextReadingOutput() : RecordingOutput()
+        let controller = InputController(output: document)
+        controller.returnKeyIsDefault = returnKeyIsDefault
+        upToBlankLine(controller, front: ["r", "k", "s", "k", "e", "k"])   // 가나다
+        typeReference(controller)
+        #expect(Self.text(of: document) == "가나다\n삿 11 4")
+        #expect(controller.textTail == "삿 11 4")
+        #expect(chip(controller)?.trigger == "삿 11 4")
+    }
+
+    @Test("같은 차례에서 앞 글자를 아는 줄은 그대로 막는다 — 「3시 10 20」",
+          arguments: [(false, false), (true, false), (false, true), (true, true)])
+    func blankLineAfterBackspaceKnownPrevious(returnKeyIsDefault: Bool, readsContext: Bool) {
+        let document: TextOutput & AnyObject = readsContext ? ContextReadingOutput() : RecordingOutput()
+        let controller = InputController(output: document)
+        controller.returnKeyIsDefault = returnKeyIsDefault
+        upToBlankLine(controller, front: ["r", "k", "s", "k", "e", "k"])
+        controller.handle(.symbols)
+        controller.handle(.character("3"))
+        controller.handle(.symbols)
+        for key in ["t", "l"] { controller.handle(.character(key)) }   // 시
+        controller.handle(.space)
+        controller.handle(.symbols)
+        for event in [KeyEvent.character("1"), .character("0"), .space, .character("2"), .character("0")] { controller.handle(event) }
+        #expect(Self.text(of: document) == "가나다\n3시 10 20")
+        #expect(chip(controller) == nil)
+    }
+
+    private static func text(of output: TextOutput) -> String {
+        (output as? RecordingOutput)?.text ?? (output as? ContextReadingOutput)?.text ?? ""
     }
 
     @Test("새 줄에서 치면 뜬다 — 줄 처음은 아는 자리다")
@@ -296,4 +354,13 @@ struct BibleSpacedReferenceSnippetTests {
         #expect(!controller.insertSnippet(chip), "퇴장 중인 칩을 또 눌러도 아무 일 없다")
         #expect(document.text == expected)
     }
+}
+
+/// 문맥은 읽어 주지만 키보드 자신의 편집에 알림(textDidChange)을 보내지 않는 호스트 — SE2의 메모·사파리 칸
+@MainActor
+private final class ContextReadingOutput: TextOutput {
+    private(set) var text = ""
+    func insertText(_ inserted: String) { text += inserted }
+    func deleteBackward(_ count: Int) { text = String(text.dropLast(count)) }
+    var documentContextBeforeInput: String? { text.isEmpty ? nil : text }
 }
